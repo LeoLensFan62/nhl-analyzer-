@@ -326,6 +326,25 @@ table.ptab tr[data-pid]{cursor:pointer}
 .ticker{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12px;box-shadow:0 4px 14px rgba(11,34,56,.07)}
 .tickt{color:var(--red);font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:1px;margin-bottom:4px}
 
+.scl{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px}
+.scl .l{color:var(--muted);font-size:11px}
+.scl .v{font-family:'Oswald',sans-serif;letter-spacing:.3px}
+.scl .v i{font-style:normal;color:var(--muted);font-size:11px}
+.scl .sep{margin:0 6px;opacity:.5}
+.fat{display:inline-block;margin-left:5px;font-size:10px;white-space:nowrap;opacity:.9}
+
+.fiab{margin-top:16px}
+.fi-t{font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ice);margin-bottom:8px}
+.fi-g{display:flex;align-items:center;gap:12px}
+.fi-b{font-family:'Oswald',sans-serif;font-size:38px;font-weight:700;line-height:1;color:var(--fg)}
+.fi-d{font-size:13px;line-height:1.45}
+.fi-d .small{margin-top:2px}
+.fi-l{font-size:11px;color:var(--muted);margin:12px 0 2px;text-transform:uppercase;letter-spacing:.8px;font-family:'Oswald',sans-serif}
+.fi-r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dotted var(--line);font-size:12.5px}
+.fi-r:last-of-type{border-bottom:0}
+.fi-v{font-family:'Oswald',sans-serif;font-size:16px;font-weight:700;color:var(--red)}
+.fi-v.ok{color:#2e7d4f}
+
 /* ============ MAILLOT & VESTIAIRE : le theme du site ============ */
 body.thJ{--bg:#15100b;--panel:#1a2535;--panel2:#223047;--fg:#eef4fb;--muted:#9bb0c8;--line:#32455f;--ice:#2f6fd0;--red:#d8323f;
 --jersey:#14243d;--jersey2:#1d3457;--stripe:#c8102e;--stripe2:#f2f6fb;--gold:#e8c468;--encre:#0b121c;
@@ -517,6 +536,13 @@ body.thJ.liiga .search .ask{color:var(--encre)}
 body.thJ .legbtn{background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--fg);border:1px solid var(--line);border-left:4px solid var(--stripe);font-weight:600}
 body.thJ .legbtn span{color:var(--stripe2)}
 body.thJ .goalies{color:var(--muted)}
+body.thJ .fi-t{color:var(--stripe2)}
+body.thJ .fi-b{color:#fff}
+body.thJ .fi-v{color:#ff8a93}
+body.thJ .fi-v.ok{color:#67d49a}
+body.thJ .fi-r{border-bottom-color:rgba(255,255,255,.1)}
+body.thJ .scl .v b{color:#fff}
+body.thJ .fat{background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--muted)}
 body.thJ .ticker{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-left:4px solid var(--stripe);color:var(--fg);box-shadow:0 6px 16px rgba(0,0,0,.38)}
 body.thJ .tickt{color:var(--stripe2)}
 body.thJ .ticker .pl{color:var(--fg)}

@@ -393,6 +393,72 @@ def club_cached(team):
         if r.get("sk") or r.get("g") or r.get("last5"):
             _clc[team]=(time.time(),r); return r
         return c[1] if c else r
+MOYL=3.05  # buts par equipe et par match : repere quand une equipe a peu joue
+def _rate(b,m,ref,poids):
+    """Moyenne regressee : avec peu de matchs on reste proche de la reference."""
+    try: m=float(m or 0); b=float(b or 0)
+    except Exception: return ref
+    if m<=0: return ref
+    return (b+ref*poids)/(m+poids)
+def ha(t,home):
+    """Buts marques et encaisses par match, du cote ou se joue la rencontre.
+    Un bilan a domicile ne porte que sur une demi-saison : on le ramene vers
+    la moyenne globale de l'equipe pour ne pas surreagir."""
+    f=t.get("bpm") or MOYL; c=t.get("bcm") or MOYL
+    pr="h" if home else "a"
+    gp=t.get(pr+"gp")
+    if not gp: return f,c
+    return _rate(t.get(pr+"gf"),gp,f,8.0),_rate(t.get(pr+"ga"),gp,c,8.0)
+def repos(j):
+    """Fraicheur -> (attaque, defense) selon les jours depuis le dernier match."""
+    if j is None: return 1.0,1.0
+    if j<=1: return 0.94,1.07   # deuxieme match en deux soirs
+    if j==2: return 0.99,1.01
+    return 1.0,1.0
+def scores_probables(xd,xe,n=3):
+    """Les scores les plus probables, tires de la meme grille que le pourcentage."""
+    out=[]
+    for i in range(9):
+        pi=poisson(i,xd)
+        for j in range(9): out.append((pi*poisson(j,xe),i,j))
+    out.sort(key=lambda z:-z[0])
+    return [{"d":i,"e":j,"p":round(pp*100,1)} for pp,i,j in out[:n]]
+def repos_map(matchs):
+    """matchs : [(jour AAAA-MM-JJ, dom, ext)] -> {(equipe,jour): jours de repos}"""
+    par={}
+    for j,a,b in matchs:
+        if not j: continue
+        for t in (a,b):
+            if t: par.setdefault(t,set()).add(j)
+    out={}
+    for t,js in par.items():
+        L=sorted(js)
+        for i,j in enumerate(L):
+            if i==0: continue
+            try: out[(t,j)]=(datetime.fromisoformat(j)-datetime.fromisoformat(L[i-1])).days
+            except Exception: pass
+    return out
+_rec={"t":0.0,"d":None}; _lk_rec=threading.Lock()
+def nhl_recents():
+    """Les matchs des 3 derniers jours : sert a reperer les seconds matchs en deux soirs."""
+    if _rec["d"] is not None and time.time()-_rec["t"]<1800: return _rec["d"]
+    with _lk_rec:
+        if _rec["d"] is not None and time.time()-_rec["t"]<1800: return _rec["d"]
+        out=[]
+        auj=datetime.now(ET).date()
+        for k in (1,2,3):
+            j=(auj-timedelta(days=k)).isoformat()
+            try:
+                for g in getj(NHL+"/score/"+j).get("games",[]) or []:
+                    out.append((j,pname((g.get("homeTeam") or {}).get("abbrev")),pname((g.get("awayTeam") or {}).get("abbrev"))))
+            except Exception as e:
+                print("matchs recents KO",j,e)
+        _rec["d"]=out; _rec["t"]=time.time(); return out
+def _sv(e,*ks):
+    """La NHL n'ecrit pas toujours ces champs pareil : on essaie les variantes."""
+    for k in ks:
+        if e.get(k) is not None: return e.get(k)
+    return None
 def ff(t): return 1+(((t.get("l10v",0)*2+t.get("l10dp",0))/20.0)-0.5)*0.3
 # chances d'un joueur DANS ce match : son rythme de la saison x (buts attendus de son equipe ce soir / sa moyenne)
 def adj_players(sk,xg,bpm):
@@ -408,12 +474,18 @@ def adj_players(sk,xg,bpm):
         for k in ("rg","ra","rp","pos","pts"): q.pop(k,None)
         out.append(q)
     return out
-def analyse_match(dom,ext,heure,eq,cl,extra=None):
+def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None):
     d=eq[dom]; x=eq[ext]
     gd=cl.get(dom,{}).get("g"); ge=cl.get(ext,{}).get("g")
-    xd=round(((d["bpm"]+x["bcm"])/2+0.3)*ff(d)*gfactor(ge),1)
-    xe=round(((x["bpm"]+d["bcm"])/2)*ff(x)*gfactor(gd),1)
-    r={"dom":dom,"ext":ext,"heure":heure,"pd":proba(xd,xe),"xd":xd,"xe":xe,"jd":adj_players(cl.get(dom,{}).get("sk",[]),xd,d["bpm"]),"je":adj_players(cl.get(ext,{}).get("sk",[]),xe,x["bpm"]),"gd":gd,"ge":ge}
+    ctx=ctx or {}
+    fd,cd=ha(d,True); fx,cx=ha(x,False)
+    # l'avantage du terrain est deja contenu dans les moyennes a domicile
+    av=0.12 if d.get("hgp") else 0.30
+    ad,dd=repos(ctx.get("rd")); ax,dx=repos(ctx.get("re"))
+    xd=round(((fd+cx)/2+av)*ff(d)*gfactor(ge)*ad*dx,1)
+    xe=round(((fx+cd)/2)*ff(x)*gfactor(gd)*ax*dd,1)
+    r={"dom":dom,"ext":ext,"heure":heure,"pd":proba(xd,xe),"xd":xd,"xe":xe,"jd":adj_players(cl.get(dom,{}).get("sk",[]),xd,d["bpm"]),"je":adj_players(cl.get(ext,{}).get("sk",[]),xe,x["bpm"]),"gd":gd,"ge":ge,
+       "sc":scores_probables(xd,xe),"rd":ctx.get("rd"),"re":ctx.get("re"),"ha":bool(d.get("hgp") and x.get("agp"))}
     if extra: r.update(extra)
     return r
 # ---- les 2 prochaines soirees de matchs (apres celle de l'onglet Matchs) ----
@@ -451,7 +523,15 @@ def avenir_data():
     if teams:
         with ThreadPoolExecutor(max_workers=6) as exe:
             for t,r in zip(teams,list(exe.map(club_cached,teams))): cl[t]=r
-    return [{"date":dt_,"games":[analyse_match(dom,ext,heure,eq,cl,{"jour":jour,"id":gid,"utc":iso,"night":dt_}) for dom,ext,heure,jour,iso,gid in gl]} for dt_,gl in plan]
+    tous=list(nhl_recents())
+    for d_ in days:
+        j_=(d_.get("date") or "")[:10]
+        for g_ in d_.get("games") or []:
+            tous.append((j_,pname((g_.get("homeTeam") or {}).get("abbrev")),pname((g_.get("awayTeam") or {}).get("abbrev"))))
+    try: rm=repos_map(tous)
+    except Exception: rm={}
+    return [{"date":dt_,"games":[analyse_match(dom,ext,heure,eq,cl,{"jour":jour,"id":gid,"utc":iso,"night":dt_},
+                                               {"rd":rm.get((dom,dt_)),"re":rm.get((ext,dt_))}) for dom,ext,heure,jour,iso,gid in gl]} for dt_,gl in plan]
 _av={"t":0.0,"d":None,"ttl":1800}; _lk_av=threading.Lock()
 def avenir_cached():
     if _av["d"] is not None and time.time()-_av["t"]<_av["ttl"]: return _av["d"]
@@ -488,7 +568,7 @@ def get_data():
     for e in st:
         ab=txt(e.get("teamAbbrev"),"?"); gp=e.get("gamesPlayed",0)
         logo=e.get("teamLogo","") or ("https://assets.nhle.com/logos/nhl/svg/"+ab+"_light.svg")
-        eq[ab]={"nom":txt(e.get("teamName"),ab),"logo":logo,"gp":gp,"v":e.get("wins",0),"d":e.get("losses",0),"dp":e.get("otLosses",0),"pts":e.get("points",0),"bpm":(e.get("goalFor",0)/gp) if gp>0 else 0,"bcm":(e.get("goalAgainst",0)/gp) if gp>0 else 0,"l10v":e.get("l10Wins",0),"l10d":e.get("l10Losses",0),"l10dp":e.get("l10OtLosses",0),"serie":(e.get("streakCode","") or "")+str(e.get("streakCount","")),"last5":[]}
+        eq[ab]={"nom":txt(e.get("teamName"),ab),"logo":logo,"gp":gp,"v":e.get("wins",0),"d":e.get("losses",0),"dp":e.get("otLosses",0),"pts":e.get("points",0),"bpm":(e.get("goalFor",0)/gp) if gp>0 else 0,"bcm":(e.get("goalAgainst",0)/gp) if gp>0 else 0,"l10v":e.get("l10Wins",0),"l10d":e.get("l10Losses",0),"l10dp":e.get("l10OtLosses",0),"serie":(e.get("streakCode","") or "")+str(e.get("streakCount","")),"last5":[],"hgp":_sv(e,"homeGamesPlayed","homeGP"),"hgf":_sv(e,"homeGoalsFor","homeGoalFor"),"hga":_sv(e,"homeGoalsAgainst","homeGoalAgainst"),"agp":_sv(e,"roadGamesPlayed","awayGamesPlayed","roadGP"),"agf":_sv(e,"roadGoalsFor","roadGoalFor","awayGoalsFor"),"aga":_sv(e,"roadGoalsAgainst","roadGoalAgainst","awayGoalsAgainst")}
     games=[]; night=""
     for j in sc:
         if j.get("games"): games=j["games"]; night=(j.get("date") or "")[:10]; break
@@ -509,7 +589,11 @@ def get_data():
             for t in fu: cl[t]=fu[t].result()
     for ab in cl:
         if ab in eq: eq[ab]["last5"]=cl[ab].get("last5",[])
-    an=[analyse_match(dom,ext,heure,eq,cl,{"id":gid,"utc":iso,"night":night}) for dom,ext,heure,gid,iso in base]
+    try: rm=repos_map(nhl_recents()+[(night,dom,ext) for dom,ext,_h,_g,_i in base])
+    except Exception as e:
+        print("repos KO",e); rm={}
+    an=[analyse_match(dom,ext,heure,eq,cl,{"id":gid,"utc":iso,"night":night},
+                      {"rd":rm.get((dom,night)),"re":rm.get((ext,night))}) for dom,ext,heure,gid,iso in base]
     def lead(c): return [{"nom":txt(p.get("lastName"),"?"),"prenom":txt(p.get("firstName"),""),"eq":txt(p.get("teamAbbrev"),""),"val":p.get("value",0),"photo":p.get("headshot",""),"id":p.get("id")} for p in ld.get(c,[])]
     return {"night":night,"eq":eq,"an":an,"but":lead("goals"),"pas":lead("assists"),"live":get_scores_cached(),"maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M")}
 
@@ -962,6 +1046,12 @@ def k_player(r,p,code):
 def k_build(core):
     teams=core["teams"]; codes=kcodes(teams)
     games=[k_ev(e,codes) for e in core["evs"]]; fin=[g for g in games if g["st"]=="finished"]
+    hd={}; ad={}
+    for g in fin:
+        for box,c_,pour,contre in ((hd,g["dom"],g["sd"],g["se"]),(ad,g["ext"],g["se"],g["sd"])):
+            b=box.setdefault(c_,[0,0,0]); b[0]+=1; b[1]+=pour; b[2]+=contre
+    try: rmk=repos_map([(kday(g["t"]),g["dom"],g["ext"]) for g in games])
+    except Exception: rmk={}
     eq={}; cl={}; players={}; tid={}
     for t,td,pl in zip(teams,core["dets"],core["pls"]):
         c=codes[str(t.get("id"))]; tid[c]=str(t.get("id")); st=kstat(td.get("stats"))
@@ -982,7 +1072,7 @@ def k_build(core):
             serie=("V" if wv else "D")+str(k)
         eq[c]={"id":str(t.get("id")),"nom":t.get("name") or c,"ville":t.get("location") or "","logo":t.get("image") or "","conf":t.get("conference") or "","div":t.get("division") or "",
                "gp":gp,"v":w,"d":l,"dp":max(0,gp-w-l),"pts":int(knum(st.get("pts"))),"gf":gf,"ga":ga,"bpm":gf/gp if gp else 0,"bcm":ga/gp if gp else 0,
-               "l10v":l10v,"l10d":l10d,"l10dp":l10dp,"serie":serie,"last5":last[-5:][::-1],"coach":td.get("coach"),"arena":td.get("arena")}
+               "l10v":l10v,"l10d":l10d,"l10dp":l10dp,"serie":serie,"last5":last[-5:][::-1],"coach":td.get("coach"),"arena":td.get("arena"),"hgp":hd.get(c,[0])[0] or None,"hgf":hd.get(c,[0,0,0])[1],"hga":hd.get(c,[0,0,0])[2],"agp":ad.get(c,[0])[0] or None,"agf":ad.get(c,[0,0,0])[1],"aga":ad.get(c,[0,0,0])[2]}
         det={str(p.get("id")):p for p in pl}; sk=[]; gk=None
         for r in td.get("players") or []:
             pid=str(r.get("id")); p=det.get(pid) or {}; P_=k_player(r,p,c); players[pid]=P_
@@ -1004,7 +1094,8 @@ def k_build(core):
         dt=datetime.fromtimestamp(g["t"],FUSEAU)
         ex={"id":g["id"],"utc":datetime.fromtimestamp(g["t"],timezone.utc).isoformat(),"night":kday(g["t"])}
         if jour: ex["jour"]=JOURS[dt.weekday()]+" "+dt.strftime("%d/%m")
-        return analyse_match(g["dom"],g["ext"],dt.strftime("%H:%M"),eq,cl,ex)
+        j_=kday(g["t"])
+        return analyse_match(g["dom"],g["ext"],dt.strftime("%H:%M"),eq,cl,ex,{"rd":rmk.get((g["dom"],j_)),"re":rmk.get((g["ext"],j_))})
     an=[ana(g,False) for g in days.get(today,[]) if g["dom"] in eq and g["ext"] in eq]
     av=[{"date":d_,"games":[ana(g,True) for g in days[d_] if g["dom"] in eq and g["ext"] in eq]} for d_ in sorted(x for x in days if x>today)[:2]]
     live=[{"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":{"in_progress":"LIVE","finished":"FINAL"}.get(g["st"],"FUT"),"per":g["per"] if (g["per"] or 0)>0 else 0,"clock":"","goals":[]} for g in days.get(today,[])]
@@ -1169,7 +1260,9 @@ class Store:
                           "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,created BIGINT NOT NULL,expires BIGINT NOT NULL)",
                           "CREATE TABLE IF NOT EXISTS picks(id "+pk+",user_id INTEGER NOT NULL,night TEXT NOT NULL,kind TEXT NOT NULL,game_id BIGINT NOT NULL,sel TEXT NOT NULL,label TEXT NOT NULL,team TEXT,opp TEXT,prob INTEGER,cote REAL,start_utc TEXT,status TEXT NOT NULL DEFAULT 'attente',points INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,UNIQUE(user_id,kind,game_id,sel))",
                           "CREATE INDEX IF NOT EXISTS picks_night ON picks(night)",
-                          "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY,n INTEGER NOT NULL DEFAULT 0)"):
+                          "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY,n INTEGER NOT NULL DEFAULT 0)",
+                          "CREATE TABLE IF NOT EXISTS prev(lg TEXT NOT NULL,gid TEXT NOT NULL,night TEXT NOT NULL,dom TEXT,ext TEXT,pd INTEGER NOT NULL,res TEXT,created BIGINT NOT NULL,PRIMARY KEY(lg,gid))",
+                          "CREATE INDEX IF NOT EXISTS prev_night ON prev(night)"):
                     self._run(q)
                 self.ready=True
             self.err=""
@@ -1352,6 +1445,70 @@ def settle(force=False):
         print("reglement KO",e)
     finally:
         _lk_settle.release()
+# ---- suivi des pronostics : on garde le % d'avant match, puis le resultat ----
+def _clef(m): return (m.get("night") or "")+"|"+(m.get("ext") or "")+"@"+(m.get("dom") or "")
+def suivi_une(lg,an,live,nuit):
+    """Enregistre les pronostics du jour, puis note qui a gagne."""
+    n_ins=n_maj=0
+    for a in an or []:
+        gid=_clef({"night":a.get("night") or nuit,"ext":a.get("ext"),"dom":a.get("dom")})
+        try:
+            DB.q("INSERT INTO prev(lg,gid,night,dom,ext,pd,res,created) VALUES(?,?,?,?,?,?,NULL,?) ON CONFLICT DO NOTHING",
+                 (lg,gid,a.get("night") or nuit,a.get("dom"),a.get("ext"),int(round(a.get("pd") or 50)),int(time.time())))
+            n_ins+=1
+        except Exception as e:
+            print("suivi insert KO",lg,e); return 0,0
+    for m in live or []:
+        if (m.get("etat") or "") not in ("FINAL","OFF"): continue
+        sd=m.get("sd") or 0; se=m.get("se") or 0
+        if sd==se: continue
+        gid=_clef({"night":nuit,"ext":m.get("ext"),"dom":m.get("dom")})
+        try:
+            n_maj+=DB.q("UPDATE prev SET res=? WHERE lg=? AND gid=? AND res IS NULL",("d" if sd>se else "e",lg,gid)) or 0
+        except Exception as e:
+            print("suivi maj KO",lg,e)
+    return n_ins,n_maj
+def suivi():
+    """Appele regulierement par le robot, pour les trois ligues."""
+    try:
+        d=get_data_cached() or {}
+        nuit=d.get("night") or datetime.now(FUSEAU).strftime("%Y-%m-%d")
+        suivi_une("nhl",d.get("an"),get_scores_cached(),nuit)
+    except Exception as e: print("suivi NHL KO",e)
+    try:
+        kc=k_cached()
+        if kc and kc.get("K"): suivi_une("khl",kc["K"].get("an"),k_live(),kc["K"].get("night"))
+    except Exception as e: print("suivi KHL KO",e)
+    try:
+        if liiga is not None:
+            lc=liiga.cached()
+            if lc: suivi_une("liiga",lc.get("an"),liiga.live(),lc.get("night"))
+    except Exception as e: print("suivi Liiga KO",e)
+TRANCHES=((50,60),(60,70),(70,80),(80,101))
+def fiabilite(lg=None,n=300):
+    """Taux de reussite reel du favori annonce, en tout et par tranche de confiance."""
+    try:
+        if lg: rows=DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL AND lg=? ORDER BY night DESC,created DESC LIMIT ?",(lg,n),"all")
+        else: rows=DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL ORDER BY night DESC,created DESC LIMIT ?",(n,),"all")
+    except Exception as e:
+        print("fiabilite KO",e); return None
+    L=[]
+    for pd_,res in rows or []:
+        pd_=int(pd_); p=max(pd_,100-pd_)
+        bon=(res=="d" and pd_>=50) or (res=="e" and pd_<50)
+        L.append((p,bon))
+    if not L: return {"n":0,"tranches":[]}
+    out={"n":len(L),"ok":sum(1 for _p,b in L if b)}
+    out["taux"]=round(100.0*out["ok"]/out["n"])
+    out["attendu"]=round(sum(p for p,_b in L)/len(L))
+    tr=[]
+    for a,b in TRANCHES:
+        sub=[x for x in L if a<=x[0]<b]
+        if len(sub)>=5:
+            tr.append({"a":a,"b":min(b,100),"n":len(sub),"taux":round(100.0*sum(1 for _p,ok_ in sub if ok_)/len(sub)),
+                       "attendu":round(sum(p for p,_o in sub)/len(sub))})
+    out["tranches"]=tr
+    return out
 def settle_loop():
     time.sleep(30)
     while True:
@@ -1618,6 +1775,12 @@ class H(http.server.BaseHTTPRequestHandler):
             tdd=team_detail_cached(ab) if ab else None
             dd=json.dumps({"ok":tdd is not None,"games":tdd or []}, ensure_ascii=True).encode("utf-8")
             self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+        if self.path.startswith("/fiabilite.json"):
+            lg=""
+            if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
+            fb=fiabilite(lg or None)
+            dd=json.dumps({"ok":fb is not None,"f":fb}, ensure_ascii=True).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
         if self.path.startswith("/standings.json"):
             dd=json.dumps(get_standings_cached(), ensure_ascii=True).encode("utf-8")
             self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
@@ -1674,6 +1837,7 @@ try:
         ("Scores KHL en direct",k_live,lambda: 27 if _khl_live() else 120,70),
         ("Données Liiga",(liiga.cached if liiga else (lambda: None)),300,55),
         ("Scores Liiga en direct",(liiga.live if liiga else (lambda: None)),lambda: 25 if _liiga_live() else 150,80),
+        ("Suivi des pronostics",suivi,420,130),
         ("Fiches joueurs NHL",players_index,1800,100),
         ("Fiches joueurs KHL",k_players_index,1800,140),
     ])

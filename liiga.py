@@ -262,6 +262,26 @@ def build():
     codes = _codes(rows, ps)
     jeux = [_match(g, codes) for g in sch]
     finis = [g for g in jeux if g["etat"] == "FINAL"]
+    # bilans domicile / exterieur et buts attendus (la Liiga publie ses propres xG)
+    hd, ad = {}, {}
+    for g in finis:
+        for box, c_, pour, contre, xp, xc in ((hd, g["dom"], g["sd"], g["se"], g["xgd"], g["xge"]),
+                                              (ad, g["ext"], g["se"], g["sd"], g["xge"], g["xgd"])):
+            b = box.setdefault(c_, [0, 0, 0, 0.0, 0.0])
+            b[0] += 1; b[1] += pour; b[2] += contre; b[3] += xp; b[4] += xc
+    rmj = {}
+    try:
+        par = {}
+        for g in jeux:
+            for t_ in (g["dom"], g["ext"]):
+                par.setdefault(t_, set()).add(g["jour"])
+        for t_, js in par.items():
+            Lj = sorted(x for x in js if x)
+            for i_, j_ in enumerate(Lj):
+                if i_:
+                    rmj[(t_, j_)] = (datetime.fromisoformat(j_) - datetime.fromisoformat(Lj[i_ - 1])).days
+    except Exception as e:
+        print("Liiga repos KO", e)
     eq = {}
     for t in rows:
         tid = str(t.get("teamId") or "")
@@ -298,7 +318,19 @@ def build():
                  "conf": "", "div": "", "gp": gp, "v": v + vp, "d": d, "dp": dp, "pts": int(_n(t.get("points"))),
                  "gf": gf, "ga": ga, "bpm": (gf / gp) if gp else 0, "bcm": (ga / gp) if gp else 0,
                  "l10v": l10v, "l10d": l10d, "l10dp": l10dp, "serie": serie, "last5": last[-5:][::-1],
-                 "vreg": v, "vp": vp, "arena": None, "coach": None}
+                 "vreg": v, "vp": vp, "arena": None, "coach": None,
+                 "hgp": (hd.get(c) or [0])[0] or None, "hgf": (hd.get(c) or [0, 0, 0])[1], "hga": (hd.get(c) or [0, 0, 0])[2],
+                 "agp": (ad.get(c) or [0])[0] or None, "agf": (ad.get(c) or [0, 0, 0])[1], "aga": (ad.get(c) or [0, 0, 0])[2]}
+        # moitie buts reels, moitie buts attendus : moins sensible a la reussite
+        hx, ax = hd.get(c), ad.get(c)
+        njx = ((hx or [0])[0]) + ((ax or [0])[0])
+        if njx >= 6:
+            xf = (((hx or [0] * 5)[3]) + ((ax or [0] * 5)[3])) / njx
+            xa = (((hx or [0] * 5)[4]) + ((ax or [0] * 5)[4])) / njx
+            if xf > 0 and xa > 0:
+                eq[c]["xgf"] = round(xf, 2); eq[c]["xga"] = round(xa, 2)
+                eq[c]["bpm"] = (eq[c]["bpm"] + xf) / 2
+                eq[c]["bcm"] = (eq[c]["bcm"] + xa) / 2
     cl = _effectifs(ps, codes)
     for c in eq:
         cl.setdefault(c, {"sk": [], "g": None})
@@ -312,7 +344,8 @@ def build():
         ex = {"id": g["id"], "utc": d.astimezone(timezone.utc).isoformat() if d else "", "night": g["jour"]}
         if avec_jour:
             ex["jour"] = H["JOURS"][d.weekday()] + " " + d.strftime("%d/%m") if d else ""
-        return H["analyse"](g["dom"], g["ext"], d.strftime("%H:%M") if d else "", eq, cl, ex)
+        return H["analyse"](g["dom"], g["ext"], d.strftime("%H:%M") if d else "", eq, cl, ex,
+                           {"rd": rmj.get((g["dom"], g["jour"])), "re": rmj.get((g["ext"], g["jour"]))})
 
     ok = lambda g: g["dom"] in eq and g["ext"] in eq
     an = [ana(g, False) for g in jours.get(auj, []) if ok(g)]
