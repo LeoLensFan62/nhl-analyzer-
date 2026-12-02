@@ -1,4 +1,4 @@
-import http.server, socketserver, requests, math, json, time, sys, os
+import http.server, socketserver, requests, math, json, time, sys, os, threading, re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 try:
@@ -6,6 +6,10 @@ try:
     FUSEAU = ZoneInfo("Europe/Paris")
 except Exception:
     FUSEAU = timezone.utc
+try:
+    ET = ZoneInfo("America/New_York")
+except Exception:
+    ET = timezone.utc
 
 def txt(v,d="?"):
     if isinstance(v,dict): return v.get("default",d)
@@ -65,64 +69,232 @@ def club_data(team):
     except Exception:
         pass
     return res
-def game_detail(gid, team):
+UA={"User-Agent":"Mozilla/5.0 (compatible; NHL-Analyzer/1.0)","Accept":"application/json"}
+NHL="https://api-web.nhle.com/v1"
+ESPN="https://site.api.espn.com/apis/site/v2/sports/hockey/nhl"
+NHL2ESPN={"LAK":"LA","NJD":"NJ","SJS":"SJ","TBL":"TB","UTA":"UTAH"}
+ESPN2NHL={v:k for k,v in NHL2ESPN.items()}
+def e2n(a):
+    a=(a or "").upper(); return ESPN2NHL.get(a,a)
+def getj(url,tries=2,timeout=12):
+    err=None
+    for i in range(tries):
+        try:
+            r=requests.get(url,timeout=timeout,headers=UA)
+            if r.status_code==200: return r.json()
+            err=Exception("HTTP "+str(r.status_code)+" sur "+url)
+            if r.status_code==404: break
+        except Exception as e:
+            err=e
+        if i<tries-1: time.sleep(0.8*(i+1))
+    raise err
+def pname(v):
+    if v is None: return ""
+    if isinstance(v,str): return v
+    if isinstance(v,dict):
+        if "default" in v: return str(v.get("default") or "")
+        nm=(pname(v.get("firstName"))+" "+pname(v.get("lastName"))).strip()
+        return nm or pname(v.get("name"))
+    return str(v)
+PEN_FR={"tripping":"croc-en-jambe","hooking":"accrochage","slashing":"coup de baton","roughing":"rudesse","holding":"retenue","interference":"obstruction","high-sticking":"baton eleve","high-sticking-double-minor":"baton eleve (double)","cross-checking":"double-echec","fighting":"bagarre","delay-of-game":"retard de jeu","delaying-game-puck-over-glass":"retard de jeu (rondelle hors jeu)","too-many-men-on-the-ice":"trop de joueurs","unsportsmanlike-conduct":"conduite antisportive","boarding":"mise en echec contre la bande","elbowing":"coup de coude","charging":"charge","holding-the-stick":"retenir le baton","misconduct":"inconduite","game-misconduct":"inconduite de match","embellishment":"embellissement","goaltender-interference":"obstruction sur le gardien","interference-on-goalkeeper":"obstruction sur le gardien","kneeing":"coup de genou","instigator":"instigateur","illegal-check-to-head":"coup a la tete","clipping":"coup bas"}
+def pen_fr(k):
+    k=(k or "").strip().lower()
+    return PEN_FR.get(k,k.replace("-"," "))
+def ddiff(a,b):
+    try: return abs((datetime.fromisoformat(a[:10])-datetime.fromisoformat(b[:10])).days)
+    except Exception: return 99
+def safe(f,*a):
+    try: f(*a)
+    except Exception as e: print("detail KO:",f.__name__,e)
+def espn_date(iso):
     try:
-        L=requests.get("https://api-web.nhle.com/v1/gamecenter/"+str(gid)+"/landing",timeout=25).json()
+        d=datetime.fromisoformat((iso or "").replace("Z","+00:00"))
+        if d.tzinfo is None: d=d.replace(tzinfo=timezone.utc)
+        return d.astimezone(ET).strftime("%Y-%m-%d")
     except Exception:
-        return None
-    at=L.get("awayTeam",{}) or {}; ht=L.get("homeTeam",{}) or {}
-    aAb=txt(at.get("abbrev"),"?"); hAb=txt(ht.get("abbrev"),"?")
-    home=(hAb==team)
-    tS=(ht.get("score",0) if home else at.get("score",0))
-    oS=(at.get("score",0) if home else ht.get("score",0))
-    opp=(aAb if home else hAb)
-    sm=L.get("summary",{}) or {}
-    goals=[]
-    for per in (sm.get("scoring",[]) or []):
-        pn=(per.get("periodDescriptor",{}) or {}).get("number","")
-        for g in (per.get("goals",[]) or []):
-            nm=txt(g.get("name")) if g.get("name") else (txt(g.get("firstName"),"")+" "+txt(g.get("lastName"),"")).strip()
-            asl=[]
-            for a in (g.get("assists",[]) or []):
-                an=txt(a.get("name")) if a.get("name") else (txt(a.get("firstName"),"")+" "+txt(a.get("lastName"),"")).strip()
-                if an and an!="?": asl.append(an)
-            goals.append({"eq":txt(g.get("teamAbbrev"),""),"j":nm,"a":asl,"per":pn,"t":g.get("timeInPeriod","")})
-    pens=[]
-    for per in (sm.get("penalties",[]) or []):
-        pn=(per.get("periodDescriptor",{}) or {}).get("number","")
-        for p in (per.get("penalties",[]) or []):
-            who=txt(p.get("committedByPlayer")) if p.get("committedByPlayer") else txt(p.get("playerName"),"")
-            pens.append({"eq":txt(p.get("teamAbbrev"),""),"j":who,"type":(p.get("descKey") or p.get("type") or ""),"min":p.get("duration",""),"per":pn,"t":p.get("timeInPeriod","")})
-    shots=None; pp=None
-    for s in (sm.get("teamGameStats",[]) or []):
-        cat=s.get("category","")
-        av=s.get("awayValue"); hv=s.get("homeValue")
-        if cat=="sog": shots={"t":(hv if home else av),"o":(av if home else hv)}
-        elif cat in ("powerPlay","powerPlayConversion"): pp={"t":(hv if home else av),"o":(av if home else hv)}
-    return {"date":L.get("gameDate",""),"opp":opp,"home":home,"tS":tS,"oS":oS,"win":tS>oS,"goals":goals,"pens":pens,"shots":shots,"pp":pp}
-def team_detail(team):
-    try:
-        sch=requests.get("https://api-web.nhle.com/v1/club-schedule-season/"+team+"/now",timeout=25).json().get("games",[])
-    except Exception:
-        return []
+        return (iso or "")[:10]
+def escore(c):
+    v=c.get("score")
+    if isinstance(v,dict): v=v.get("value") if v.get("value") is not None else v.get("displayValue")
+    try: return int(float(v))
+    except Exception: return 0
+# couche 1 : calendrier NHL -> scores et V/D (1 seul appel, le plus fiable)
+def nhl_base(team):
+    sch=getj(NHL+"/club-schedule-season/"+team+"/now").get("games",[]) or []
     fin=[g for g in sch if g.get("gameState") in ("OFF","FINAL")]
-    fin.sort(key=lambda g:g.get("gameDate",""))
-    ids=[g.get("id") for g in fin[-10:] if g.get("id")]
-    res=[]
-    if ids:
-        with ThreadPoolExecutor(max_workers=6) as exe:
-            fu=[exe.submit(game_detail,gid,team) for gid in ids]
-            for f in fu:
-                r=f.result()
-                if r: res.append(r)
-    res.sort(key=lambda r:r.get("date",""),reverse=True)
-    return res
-_td={}
+    fin.sort(key=lambda g:(g.get("gameDate",""),g.get("startTimeUTC","")))
+    out=[]
+    for g in fin[-10:]:
+        ht=g.get("homeTeam") or {}; at=g.get("awayTeam") or {}
+        home=(pname(ht.get("abbrev"))==team)
+        me,op=(ht,at) if home else (at,ht)
+        tS=me.get("score",0) or 0; oS=op.get("score",0) or 0
+        lpt=((g.get("gameOutcome") or {}).get("lastPeriodType") or "")
+        out.append({"id":g.get("id"),"eid":None,"date":(g.get("gameDate") or "")[:10],"opp":pname(op.get("abbrev")) or "?","home":home,"tS":tS,"oS":oS,"win":tS>oS,"fin":lpt if lpt in ("OT","SO") else "","goals":[],"pens":[],"shots":None,"pp":None,"det":False,"dsrc":""})
+    return out
+# couche 2 : feuille de match NHL -> buts, passes, penalites, tirs, avantages num.
+def nhl_enrich(g,team):
+    if not g.get("id"): return
+    L=getj(NHL+"/gamecenter/"+str(g["id"])+"/landing")
+    sm=L.get("summary")
+    if not isinstance(sm,dict): return
+    goals=[]
+    for per in sm.get("scoring") or []:
+        pn=(per.get("periodDescriptor") or {}).get("number","")
+        for x in per.get("goals") or []:
+            nm=pname(x.get("name")) or pname({"firstName":x.get("firstName"),"lastName":x.get("lastName")})
+            asl=[]
+            for a in x.get("assists") or []:
+                an=pname(a.get("name")) or pname({"firstName":a.get("firstName"),"lastName":a.get("lastName")})
+                if an: asl.append(an)
+            goals.append({"eq":pname(x.get("teamAbbrev")),"j":nm or "?","a":asl,"per":pn,"t":x.get("timeInPeriod",""),"str":(x.get("strength") or "").lower()})
+    if (g["tS"]+g["oS"])>0 and not goals and g["fin"]!="SO": return
+    pens=[]
+    for per in sm.get("penalties") or []:
+        pn=(per.get("periodDescriptor") or {}).get("number","")
+        for p in per.get("penalties") or []:
+            who=pname(p.get("committedByPlayer")) or pname(p.get("servedBy"))
+            pens.append({"eq":pname(p.get("teamAbbrev")),"j":who or "Equipe","type":pen_fr(p.get("descKey") or p.get("type")),"min":p.get("duration",""),"per":pn,"t":p.get("timeInPeriod","")})
+    ht=L.get("homeTeam") or {}; at=L.get("awayTeam") or {}
+    me,op=(ht,at) if g["home"] else (at,ht)
+    if me.get("sog") is not None: g["shots"]={"t":me.get("sog"),"o":op.get("sog")}
+    ppc=None
+    for st in sm.get("teamGameStats") or []:
+        cat=st.get("category","")
+        mv=st.get("homeValue") if g["home"] else st.get("awayValue")
+        ov=st.get("awayValue") if g["home"] else st.get("homeValue")
+        if cat=="sog" and g["shots"] is None: g["shots"]={"t":mv,"o":ov}
+        if cat=="powerPlay" and mv not in (None,""): ppc=str(mv)
+    g["pp"]={"t":len([x for x in goals if x["str"]=="pp" and x["eq"]==team]),"o":len([x for x in goals if x["str"]=="pp" and x["eq"]==g["opp"]]),"c":ppc}
+    g["goals"]=goals; g["pens"]=pens; g["det"]=True; g["dsrc"]="NHL"
+# couche 3 : ESPN, la source de secours
+def espn_events(team):
+    d=getj(ESPN+"/teams/"+NHL2ESPN.get(team,team).lower()+"/schedule")
+    out=[]
+    for ev in d.get("events") or []:
+        comp=(ev.get("competitions") or [{}])[0] or {}
+        st=((comp.get("status") or ev.get("status") or {}).get("type") or {})
+        if not st.get("completed"): continue
+        me=None; op=None
+        for c in comp.get("competitors") or []:
+            if e2n((c.get("team") or {}).get("abbreviation"))==team: me=c
+            else: op=c
+        if not me or not op: continue
+        tS=escore(me); oS=escore(op)
+        lab=((st.get("shortDetail") or "")+" "+(st.get("detail") or "")).upper()
+        w=me.get("winner")
+        out.append({"id":None,"eid":str(ev.get("id") or comp.get("id") or ""),"date":espn_date(ev.get("date") or comp.get("date")),"opp":e2n((op.get("team") or {}).get("abbreviation")) or "?","home":me.get("homeAway")=="home","tS":tS,"oS":oS,"win":bool(w) if w is not None else tS>oS,"fin":"SO" if "SO" in lab else ("OT" if "OT" in lab else ""),"goals":[],"pens":[],"shots":None,"pp":None,"det":False,"dsrc":""})
+    out.sort(key=lambda e:e["date"])
+    return out
+GOALRE=re.compile(r"\s*\(\d+\)")
+def espn_enrich(g,team):
+    if not g.get("eid"): return
+    S=getj(ESPN+"/summary?event="+g["eid"])
+    idab={}
+    hdr=((S.get("header") or {}).get("competitions") or [{}])[0] or {}
+    for c in hdr.get("competitors") or []:
+        t=c.get("team") or {}
+        idab[str(t.get("id") or c.get("id"))]=e2n(t.get("abbreviation"))
+    bx=(S.get("boxscore") or {}).get("teams") or []
+    for t in bx:
+        tt=t.get("team") or {}
+        if tt.get("id") is not None: idab.setdefault(str(tt.get("id")),e2n(tt.get("abbreviation")))
+    def tab(p):
+        t=p.get("team") or {}
+        return e2n(t.get("abbreviation")) or idab.get(str(t.get("id")),"")
+    stats={}
+    for t in bx:
+        m={}
+        for x in t.get("statistics") or []:
+            v=x.get("displayValue") if x.get("displayValue") is not None else x.get("value")
+            for k in (x.get("name"),x.get("label"),x.get("abbreviation")):
+                if k: m[k.lower()]=v
+        stats[e2n((t.get("team") or {}).get("abbreviation"))]=m
+    def pick(m,keys):
+        for k in keys:
+            if m.get(k) not in (None,""): return m.get(k)
+        return None
+    ms=stats.get(team,{}); mo=stats.get(g["opp"],{})
+    sk=["shotstotal","shots","shotsongoal","sog"]
+    if pick(ms,sk) is not None: g["shots"]={"t":pick(ms,sk),"o":pick(mo,sk)}
+    plays=S.get("plays") or []
+    sp=S.get("scoringPlays") or [p for p in plays if p.get("scoringPlay")]
+    goals=[]
+    for p in sp:
+        tx=p.get("text") or ""
+        parts=[(x.get("athlete") or {}).get("displayName") for x in (p.get("participants") or [])]
+        parts=[x for x in parts if x]
+        if parts:
+            sc=parts[0]; asl=parts[1:]
+        else:
+            sc=GOALRE.split(tx,1)[0].strip(); asl=[]
+            mm=re.search(r"assists?:\s*(.*)$",tx,re.I)
+            if mm:
+                for a in mm.group(1).split(","):
+                    a=GOALRE.sub("",a).strip()
+                    if a and "unassisted" not in a.lower(): asl.append(a)
+        blob=(tx+" "+json.dumps(p.get("strength") or "")+" "+json.dumps(p.get("type") or "")).lower()
+        goals.append({"eq":tab(p),"j":sc or "?","a":asl,"per":(p.get("period") or {}).get("number",""),"t":(p.get("clock") or {}).get("displayValue",""),"str":"pp" if ("power play" in blob or "powerplay" in blob or "ppg" in blob) else ""})
+    pens=[]
+    for p in plays:
+        if "penalty" not in (((p.get("type") or {}).get("text")) or "").lower(): continue
+        tx=p.get("text") or ""
+        parts=[(x.get("athlete") or {}).get("displayName") for x in (p.get("participants") or [])]
+        who=next((x for x in parts if x),"")
+        mm=re.search(r"(\d+)\s*min",tx,re.I)
+        desc=tx.replace(who,"",1).strip(" ,.-") if who else tx
+        inf=re.split(r"\s+against\s+|\s*\(",desc,maxsplit=1,flags=re.I)[0].strip(" ,.-")
+        desc=PEN_FR.get(inf.lower().replace(" ","-")) or inf or desc
+        pens.append({"eq":tab(p),"j":who,"type":desc[:60],"min":mm.group(1) if mm else "","per":(p.get("period") or {}).get("number",""),"t":(p.get("clock") or {}).get("displayValue","")})
+    goals.sort(key=lambda x:int(x["per"]) if str(x["per"]).isdigit() else 9)
+    if (g["tS"]+g["oS"])>0 and not goals and g["fin"]!="SO": return
+    ppg=pick(ms,["powerplaygoals","ppg"]); ppo=pick(ms,["powerplayopportunities","ppo"])
+    g["pp"]={"t":ppg if ppg is not None else len([x for x in goals if x["str"]=="pp" and x["eq"]==team]),"o":len([x for x in goals if x["str"]=="pp" and x["eq"]==g["opp"]]),"c":(str(ppg)+"/"+str(ppo)) if (ppg is not None and ppo is not None) else None}
+    g["goals"]=goals; g["pens"]=pens; g["det"]=True; g["dsrc"]="ESPN"
+def team_detail(team):
+    games=[]; ev=None
+    try: games=nhl_base(team)
+    except Exception as e: print("calendrier NHL KO",team,e)
+    if not games:
+        try:
+            ev=espn_events(team); games=ev[-10:]
+        except Exception as e: print("calendrier ESPN KO",team,e)
+    if not games: return None
+    nhl=[g for g in games if g.get("id")]
+    if nhl:
+        with ThreadPoolExecutor(max_workers=4) as exe:
+            list(exe.map(lambda g: safe(nhl_enrich,g,team), nhl))
+    miss=[g for g in games if not g["det"]]
+    if miss:
+        try:
+            if ev is None: ev=espn_events(team)
+            for g in miss:
+                if g.get("eid"): continue
+                for e in ev:
+                    if e["opp"]==g["opp"] and e["home"]==g["home"] and ddiff(e["date"],g["date"])<=1:
+                        g["eid"]=e["eid"]; break
+            todo=[g for g in miss if g.get("eid")]
+            if todo:
+                with ThreadPoolExecutor(max_workers=4) as exe:
+                    list(exe.map(lambda g: safe(espn_enrich,g,team), todo))
+        except Exception as e:
+            print("secours ESPN KO",team,e)
+    games.sort(key=lambda r:r.get("date",""),reverse=True)
+    return games
+_td={}; _tdl={}; _tdg=threading.Lock()
 def team_detail_cached(team):
-    now=time.time()
     c=_td.get(team)
-    if c and now-c[0]<300: return c[1]
-    d=team_detail(team); _td[team]=(now,d); return d
+    if c and time.time()-c[0]<c[2]: return c[1]
+    with _tdg:
+        lk=_tdl.setdefault(team,threading.Lock())
+    with lk:
+        c=_td.get(team)
+        if c and time.time()-c[0]<c[2]: return c[1]
+        d=team_detail(team)
+        if d is None:
+            return c[1] if c else None
+        _td[team]=(time.time(),d,600 if all(g["det"] for g in d) else 90)
+        return d
 def get_scores():
     gs=requests.get("https://api-web.nhle.com/v1/score/now",timeout=20).json().get("games",[])
     out=[]
@@ -180,15 +352,21 @@ def get_data():
     return {"eq":eq,"an":an,"but":lead("goals"),"pas":lead("assists"),"live":get_scores_cached(),"maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M")}
 
 _sc={"t":0.0,"d":None,"ok":True}
+_lk_sc=threading.Lock()
 def get_scores_cached():
     if _sc["d"] is not None and time.time()-_sc["t"]<10: return _sc["d"]
+    if not _lk_sc.acquire(blocking=(_sc["d"] is None)): return _sc["d"]
     try:
-        _sc["d"]=get_scores(); _sc["t"]=time.time(); _sc["ok"]=True
-    except Exception as e:
-        print("scores KO:",e)
-        _sc["ok"]=False; _sc["t"]=time.time()-7
-        if _sc["d"] is None: _sc["d"]=[]
-    return _sc["d"]
+        if _sc["d"] is not None and time.time()-_sc["t"]<10: return _sc["d"]
+        try:
+            _sc["d"]=get_scores(); _sc["t"]=time.time(); _sc["ok"]=True
+        except Exception as e:
+            print("scores KO:",e)
+            _sc["ok"]=False; _sc["t"]=time.time()-7
+            if _sc["d"] is None: _sc["d"]=[]
+        return _sc["d"]
+    finally:
+        _lk_sc.release()
 def get_standings_light():
     try:
         st=requests.get("https://api-web.nhle.com/v1/standings/now",timeout=20).json().get("standings",[])
@@ -200,16 +378,22 @@ def get_standings_cached():
     if _stc["d"] is not None and time.time()-_stc["t"]<30: return _stc["d"]
     _stc["d"]=get_standings_light(); _stc["t"]=time.time(); return _stc["d"]
 _cache={"t":0.0,"d":None}
+_lk_data=threading.Lock()
 def get_data_cached():
     if _cache["d"] is not None and time.time()-_cache["t"]<120: return _cache["d"]
+    if not _lk_data.acquire(blocking=(_cache["d"] is None)): return _cache["d"]
     try:
-        _cache["d"]=get_data(); _cache["t"]=time.time()
-    except Exception as e:
-        print("get_data a echoue, on ressert le cache:",e)
-        if _cache["d"] is None:
-            _cache["d"]={"eq":{},"an":[],"but":[],"pas":[],"live":[],"maj":""}
-        _cache["t"]=time.time()-100
-    return _cache["d"]
+        if _cache["d"] is not None and time.time()-_cache["t"]<120: return _cache["d"]
+        try:
+            _cache["d"]=get_data(); _cache["t"]=time.time()
+        except Exception as e:
+            print("get_data a echoue, on ressert le cache:",e)
+            if _cache["d"] is None:
+                _cache["d"]={"eq":{},"an":[],"but":[],"pas":[],"live":[],"maj":""}
+            _cache["t"]=time.time()-100
+        return _cache["d"]
+    finally:
+        _lk_data.release()
 
 PAGE = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NHL Analyzer by xLeo62</title>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -283,6 +467,8 @@ sup.m{color:var(--red);font-weight:700;font-size:10px;margin-left:1px}
 .dot.ok{background:#17875a;animation:pulse 1.6s infinite}
 .dot.warn{background:#e8961e;animation:pulse .9s infinite}
 .dot.bad{background:var(--red);animation:pulse .7s infinite}
+.ot{font-size:10px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:4px;padding:1px 5px;vertical-align:middle;letter-spacing:.5px;font-weight:600}
+.ppb{font-size:9px;background:var(--ice);color:#fff;border-radius:3px;padding:1px 4px;margin-left:4px;font-family:'Oswald',sans-serif;vertical-align:middle;letter-spacing:.5px}
 #td .card,#td2 .card{background:linear-gradient(180deg,#f8fcfe,#edf5fc);box-shadow:none}
 #td h2,#td2 h2{margin-top:16px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -351,8 +537,9 @@ if(qn.indexOf('attaque')>=0||qn.indexOf('offensif')>=0){var b=ej[0];ej.forEach(f
 if(qn.indexOf('defense')>=0||qn.indexOf('encaisse')>=0||qn.indexOf('solide')>=0){var b=ej[0];ej.forEach(function(ab){if(S.eq[ab].bcm<S.eq[b].bcm)b=ab;});return 'Meilleure defense : '+S.eq[b].nom+' ('+S.eq[b].bcm.toFixed(2)+' encaisses/match)';}
 if(qn.indexOf('resume')>=0||qn.indexOf('liste')>=0||qn.indexOf('match')>=0||qn.indexOf('soir')>=0){var r='';S.an.forEach(function(a){var fav=a.pd>=50?(a.dom+' '+Math.round(a.pd)+'%'):(a.ext+' '+Math.round(100-a.pd)+'%');r+='<tr><td>'+a.ext+'</td><td>'+a.dom+'</td><td>'+a.heure+'</td><td>'+fav+'</td></tr>';});return T('<tr><th>Ext</th><th>Dom</th><th>H</th><th>Favori</th></tr>',r);}
 return "Pas compris. Utilise les boutons, cite une equipe, ou tape 'buteurs' / 'resume'.";}
-function renderTeamDetail(ab,games){if(!games||!games.length)return '<div style="color:var(--muted);font-size:13px;margin-top:10px">Pas de matchs recents trouves pour cette equipe.</div>';var h='<h2>10 derniers matchs</h2>';games.forEach(function(g){var res=g.win?'<span style="color:#17875a">V</span>':'<span style="color:var(--red)">D</span>';var extra=[];if(g.shots&&g.shots.t!=null)extra.push('Tirs '+g.shots.t+'-'+g.shots.o);if(g.pp&&g.pp.t!=null)extra.push('Avantage num. '+g.pp.t);h+='<div class="card" style="padding:13px 14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center"><div style="font-family:Oswald,sans-serif;font-size:17px;font-weight:700">'+res+' '+g.tS+'-'+g.oS+' <span style="color:var(--muted);font-size:13px;font-weight:400">'+(g.home?'vs':'@')+' '+g.opp+'</span></div><div style="color:var(--muted);font-size:11px">'+(g.date||'')+'</div></div>';if(extra.length)h+='<div style="color:var(--ice);font-size:11px;margin-top:4px">'+extra.join(' &middot; ')+'</div>';if(g.goals&&g.goals.length){h+='<div style="margin-top:8px;font-size:10px;color:var(--ice);font-family:Oswald,sans-serif;letter-spacing:1px">BUTS</div>';g.goals.forEach(function(x){h+='<div style="font-size:12px;color:var(--muted);padding:1px 0">&#127954; P'+x.per+' '+x.t+' <b style="color:var(--fg)">'+x.j+'</b> <span style="font-size:10px">['+x.eq+']</span>'+(x.a&&x.a.length?' <span style="font-size:11px">('+x.a.join(', ')+')</span>':'')+'</div>';});}if(g.pens&&g.pens.length){h+='<div style="margin-top:8px;font-size:10px;color:var(--red);font-family:Oswald,sans-serif;letter-spacing:1px">PENALITES</div>';g.pens.forEach(function(x){h+='<div style="font-size:12px;color:var(--muted);padding:1px 0">P'+x.per+' '+x.t+' '+x.j+' <span style="font-size:10px">['+x.eq+']</span> '+x.type+' '+x.min+'min</div>';});}h+='</div>';});return h;}
-function loadTeamDetail(ab,tid){tid=tid||"td";var td=document.getElementById(tid);if(!td)return;var cc=tdCache[ab];if(cc&&Date.now()-cc.t<300000){td.innerHTML=renderTeamDetail(ab,cc.g);return;}td.innerHTML='<div style="color:var(--muted);font-size:13px;margin-top:10px">Chargement des 10 derniers matchs (buts, passes, penalites, tirs, avantages num.)...</div>';fetch("team?ab="+ab+"&t="+Date.now()).then(function(r){return r.json();}).then(function(games){tdCache[ab]={t:Date.now(),g:games};var t=document.getElementById(tid);if(t)t.innerHTML=renderTeamDetail(ab,games);}).catch(function(){var t=document.getElementById(tid);if(t)t.innerHTML='<div style="color:var(--muted);font-size:13px;margin-top:10px">Detail indisponible pour le moment. Reessaie dans un instant.</div>';});}
+function fdate(d){if(!d||d.length<10)return d||'';return d.slice(8,10)+'/'+d.slice(5,7);}
+function renderTeamDetail(ab,games){if(!games||!games.length)return '<div class="status" style="margin-top:10px">Aucun match termine cette saison pour le moment.</div>';var w=0,l=0,src={};games.forEach(function(g){if(g.win)w++;else l++;if(g.dsrc)src[g.dsrc]=1;});var sl=Object.keys(src);var h='<h2>10 derniers matchs</h2><div style="font-size:12px;color:var(--muted);margin:-4px 0 10px">Bilan : <b style="color:#17875a">'+w+' V</b> &middot; <b style="color:var(--red)">'+l+' D</b>'+(sl.length?' &middot; source : '+sl.join(' + '):'')+'</div>';games.forEach(function(g){var res=g.win?'<span style="color:#17875a">V</span>':'<span style="color:var(--red)">D</span>';var fin=g.fin==='OT'?' <span class="ot">PROL.</span>':(g.fin==='SO'?' <span class="ot">T.B.</span>':'');var ex=[];if(g.shots&&g.shots.t!=null)ex.push('Tirs '+g.shots.t+'-'+(g.shots.o!=null?g.shots.o:'?'));if(g.pp){if(g.pp.c)ex.push('Av. num. '+g.pp.c);else if(g.det)ex.push('Buts en av. num. '+g.pp.t+' (adv. '+g.pp.o+')');}h+='<div class="card" style="padding:13px 14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center"><div style="font-family:Oswald,sans-serif;font-size:17px;font-weight:700">'+res+' '+g.tS+'-'+g.oS+fin+' <span style="color:var(--muted);font-size:13px;font-weight:400">'+(g.home?'vs':'@')+' '+g.opp+'</span></div><div style="color:var(--muted);font-size:11px">'+fdate(g.date)+'</div></div>';if(ex.length)h+='<div style="color:var(--ice);font-size:11px;margin-top:4px">'+ex.join(' &middot; ')+'</div>';if(!g.det){h+='<div style="font-size:11px;color:var(--muted);margin-top:6px;font-style:italic">Feuille de match (buts, penalites) pas encore disponible pour ce match.</div>';}if(g.goals&&g.goals.length){h+='<div style="margin-top:8px;font-size:10px;color:var(--ice);font-family:Oswald,sans-serif;letter-spacing:1px">BUTS</div>';g.goals.forEach(function(x){h+='<div style="font-size:12px;color:var(--muted);padding:1px 0">&#127954; P'+x.per+' '+x.t+' <b style="color:var(--fg)">'+x.j+'</b> <span style="font-size:10px">['+x.eq+']</span>'+(x.str==='pp'?'<span class="ppb">AN</span>':'')+(x.a&&x.a.length?' <span style="font-size:11px">('+x.a.join(', ')+')</span>':'')+'</div>';});}if(g.pens&&g.pens.length){h+='<div style="margin-top:8px;font-size:10px;color:var(--red);font-family:Oswald,sans-serif;letter-spacing:1px">PENALITES</div>';g.pens.forEach(function(x){h+='<div style="font-size:12px;color:var(--muted);padding:1px 0">P'+x.per+' '+x.t+' '+x.j+' <span style="font-size:10px">['+x.eq+']</span> '+x.type+(x.min!==''&&x.min!=null?' '+x.min+' min':'')+'</div>';});}if(g.det&&g.dsrc==='ESPN')h+='<div style="font-size:10px;color:var(--muted);margin-top:6px">Feuille de match : ESPN</div>';h+='</div>';});return h;}
+function loadTeamDetail(ab,tid,tries){tid=tid||"td";tries=tries||0;var td=document.getElementById(tid);if(!td)return;td.setAttribute("data-ab",ab);var cc=tdCache[ab];if(cc&&Date.now()-cc.t<300000){td.innerHTML=renderTeamDetail(ab,cc.g);return;}td.innerHTML='<div class="status" style="margin-top:10px">Chargement des 10 derniers matchs...<br><span style="font-size:11px">(jusqu&#39;a 30 s si le serveur se reveille)</span></div>';jget("team?ab="+ab+"&t="+Date.now(),45000).then(function(d){var t=document.getElementById(tid);if(!t||t.getAttribute("data-ab")!==ab)return;var games=(d&&d.games)?d.games:(Object.prototype.toString.call(d)==="[object Array]"?d:null);if((d&&d.ok===false)||!games)throw new Error("ko");tdCache[ab]={t:Date.now(),g:games};t.innerHTML=renderTeamDetail(ab,games);}).catch(function(){var t=document.getElementById(tid);if(!t||t.getAttribute("data-ab")!==ab)return;if(tries<1){t.innerHTML='<div class="status" style="margin-top:10px">Serveur occupe, nouvel essai...</div>';setTimeout(function(){loadTeamDetail(ab,tid,tries+1);},4000);return;}t.innerHTML='<div class="status" style="margin-top:10px">Impossible de recuperer les matchs pour le moment (NHL et ESPN injoignables).<br><button class="back" style="margin:10px 0 0">&#8635; Reessayer</button></div>';var bt=t.getElementsByTagName("button")[0];if(bt)bt.onclick=function(){loadTeamDetail(ab,tid,0);};});}
 function rEquipes(){if(selTeam){var t=S.eq[selTeam];if(!t){selTeam=null;return rEquipes();}var h='<button class="back" id="backeq">&#8592; Toutes les equipes</button>';h+='<div class="card teamhead"><div class="logo big"><img src="'+t.logo+'"></div><div><div class="thn">'+t.nom+'</div>'+'<div class="thr">'+t.v+'-'+t.d+'-'+t.dp+' &middot; '+t.pts+' PTS'+'</div>'+'<div class="thf">Forme 10 der : '+t.l10v+'V-'+t.l10d+'D &middot; serie '+t.serie+'</div>'+'<div class="thf">Attaque '+(t.bpm||0).toFixed(2)+' &middot; Defense '+(t.bcm||0).toFixed(2)+' (buts/match)</div></div></div>';return h+'<div id="td2"></div>';}var ks=Object.keys(S.eq);if(!ks.length)return '<div class="status">Equipes indisponibles pour le moment.</div>';ks.sort(function(a,b){return S.eq[a].nom<S.eq[b].nom?-1:1;});var h='<h2>Choisis une equipe</h2><div class="grid">';ks.forEach(function(ab){var t=S.eq[ab];h+='<button class="tbtn" data-ab="'+ab+'"><img src="'+t.logo+'"><span class="n">'+t.nom+'</span><span class="r">'+t.v+'-'+t.d+'-'+t.dp+'</span></button>';});return h+'</div>';}
 function wireEq(){var c=document.getElementById("content");if(selTeam){var bk=document.getElementById("backeq");if(bk)bk.onclick=function(){selTeam=null;render(true);};loadTeamDetail(selTeam,"td2");}else{var bs=c.getElementsByClassName("tbtn");for(var i=0;i<bs.length;i++){bs[i].onclick=function(){selTeam=this.getAttribute("data-ab");render(true);try{window.scrollTo(0,0);}catch(e){}};}}}
 function go(){var qv=document.getElementById('q').value;document.getElementById('rep').innerHTML=repondre(qv);var cc=cites(norm(qv));if(cc.length===1)loadTeamDetail(cc[0]);}
@@ -390,7 +577,8 @@ class H(http.server.BaseHTTPRequestHandler):
             ab=""
             if "ab=" in self.path:
                 ab="".join([ch for ch in self.path.split("ab=",1)[1].split("&")[0][:4].upper() if ch.isalpha()])
-            dd=json.dumps(team_detail_cached(ab) if ab else [], ensure_ascii=True).encode("utf-8")
+            tdd=team_detail_cached(ab) if ab else None
+            dd=json.dumps({"ok":tdd is not None,"games":tdd or []}, ensure_ascii=True).encode("utf-8")
             self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
         if self.path.startswith("/standings.json"):
             dd=json.dumps(get_standings_cached(), ensure_ascii=True).encode("utf-8")
@@ -415,7 +603,8 @@ if len(sys.argv)>1 and sys.argv[1]=="export":
     open("partage.html","w",encoding="utf-8").write(PAGE.replace("__DATA__",json.dumps(get_data(),ensure_ascii=True)))
     print("partage.html cree !"); sys.exit()
 PORT=int(os.environ.get("PORT","8090"))
-socketserver.TCPServer.allow_reuse_address=True
-print("Serveur lance sur le port",PORT)
-with socketserver.TCPServer(("0.0.0.0",PORT),H) as s:
+socketserver.ThreadingTCPServer.allow_reuse_address=True
+socketserver.ThreadingTCPServer.daemon_threads=True
+print("Serveur lance sur le port",PORT,"(multi-connexions)")
+with socketserver.ThreadingTCPServer(("0.0.0.0",PORT),H) as s:
     s.serve_forever()
