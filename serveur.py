@@ -1,4 +1,4 @@
-import http.server, socketserver, requests, math, json, time, sys, os, threading, re, urllib.parse
+import http.server, socketserver, requests, math, json, time, sys, os, threading, re, hashlib, hmac, secrets, random, urllib.parse, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 try:
@@ -439,7 +439,7 @@ def avenir_data():
                 dt=datetime.fromisoformat(iso.replace("Z","+00:00")).astimezone(FUSEAU)
                 heure=dt.strftime("%H:%M"); jour=JOURS[dt.weekday()]+" "+dt.strftime("%d/%m")
             except Exception: pass
-            gl.append((dom,ext,heure,jour,iso))
+            gl.append((dom,ext,heure,jour,iso,g.get("id")))
         gl.sort(key=lambda z:z[4])
         plan.append(((day.get("date") or "")[:10],gl))
     teams=sorted({t for _,gl in plan for z in gl for t in z[:2]})
@@ -447,7 +447,7 @@ def avenir_data():
     if teams:
         with ThreadPoolExecutor(max_workers=6) as exe:
             for t,r in zip(teams,list(exe.map(club_cached,teams))): cl[t]=r
-    return [{"date":dt_,"games":[analyse_match(dom,ext,heure,eq,cl,{"jour":jour}) for dom,ext,heure,jour,iso in gl]} for dt_,gl in plan]
+    return [{"date":dt_,"games":[analyse_match(dom,ext,heure,eq,cl,{"jour":jour,"id":gid,"utc":iso,"night":dt_}) for dom,ext,heure,jour,iso,gid in gl]} for dt_,gl in plan]
 _av={"t":0.0,"d":None,"ttl":1800}; _lk_av=threading.Lock()
 def avenir_cached():
     if _av["d"] is not None and time.time()-_av["t"]<_av["ttl"]: return _av["d"]
@@ -485,9 +485,9 @@ def get_data():
         ab=txt(e.get("teamAbbrev"),"?"); gp=e.get("gamesPlayed",0)
         logo=e.get("teamLogo","") or ("https://assets.nhle.com/logos/nhl/svg/"+ab+"_light.svg")
         eq[ab]={"nom":txt(e.get("teamName"),ab),"logo":logo,"gp":gp,"v":e.get("wins",0),"d":e.get("losses",0),"dp":e.get("otLosses",0),"pts":e.get("points",0),"bpm":(e.get("goalFor",0)/gp) if gp>0 else 0,"bcm":(e.get("goalAgainst",0)/gp) if gp>0 else 0,"l10v":e.get("l10Wins",0),"l10d":e.get("l10Losses",0),"l10dp":e.get("l10OtLosses",0),"serie":(e.get("streakCode","") or "")+str(e.get("streakCount","")),"last5":[]}
-    games=[]
+    games=[]; night=""
     for j in sc:
-        if j.get("games"): games=j["games"]; break
+        if j.get("games"): games=j["games"]; night=(j.get("date") or "")[:10]; break
     base=[]
     for g in games:
         dom=(g.get("homeTeam") or {}).get("abbrev"); ext=(g.get("awayTeam") or {}).get("abbrev")
@@ -495,9 +495,9 @@ def get_data():
         iso=g.get("startTimeUTC",""); heure=iso
         try: heure=datetime.fromisoformat(iso.replace("Z","+00:00")).astimezone(FUSEAU).strftime("%H:%M")
         except Exception: pass
-        base.append((dom,ext,heure))
+        base.append((dom,ext,heure,g.get("id"),iso))
     teams=set()
-    for dom,ext,h in base: teams.add(dom); teams.add(ext)
+    for dom,ext,h,gid,iso in base: teams.add(dom); teams.add(ext)
     cl={}
     if teams:
         with ThreadPoolExecutor(max_workers=8) as exe:
@@ -505,9 +505,9 @@ def get_data():
             for t in fu: cl[t]=fu[t].result()
     for ab in cl:
         if ab in eq: eq[ab]["last5"]=cl[ab].get("last5",[])
-    an=[analyse_match(dom,ext,heure,eq,cl) for dom,ext,heure in base]
+    an=[analyse_match(dom,ext,heure,eq,cl,{"id":gid,"utc":iso,"night":night}) for dom,ext,heure,gid,iso in base]
     def lead(c): return [{"nom":txt(p.get("lastName"),"?"),"prenom":txt(p.get("firstName"),""),"eq":txt(p.get("teamAbbrev"),""),"val":p.get("value",0),"photo":p.get("headshot",""),"id":p.get("id")} for p in ld.get(c,[])]
-    return {"eq":eq,"an":an,"but":lead("goals"),"pas":lead("assists"),"live":get_scores_cached(),"maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M")}
+    return {"night":night,"eq":eq,"an":an,"but":lead("goals"),"pas":lead("assists"),"live":get_scores_cached(),"maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M")}
 
 _sc={"t":0.0,"d":None,"ok":True}
 _lk_sc=threading.Lock()
@@ -699,6 +699,43 @@ table.ptab tr[data-pid]{cursor:pointer}
 .dchip span{font-family:-apple-system,Roboto,Arial,sans-serif;font-size:11px;font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0}
 .dchip.on{background:var(--ice);border-color:var(--ice);color:#fff;box-shadow:0 3px 10px rgba(10,108,180,.28)}
 .dchip.on span{color:#dbeeff}
+.hbtns{display:flex;gap:8px;align-items:center;position:relative;z-index:2}
+.accb{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:19px;position:relative;box-shadow:0 3px 10px rgba(11,34,56,.08);padding:0}
+.accb.on::after{content:"";position:absolute;right:1px;top:1px;width:11px;height:11px;border-radius:50%;background:#17875a;border:2px solid #fff}
+.seg{display:flex;gap:4px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:12px}
+.seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px 3px;font-size:12px;font-weight:700;color:var(--muted)}
+.seg button.on{background:var(--fg);color:#fff}
+.authf input{width:100%;padding:13px;border-radius:12px;border:1px solid var(--line);font-size:16px;margin-bottom:8px;background:#fff;color:var(--fg)}
+.authf .ask{width:100%;padding:13px;border:0;border-radius:12px;background:var(--ice);color:#fff;font-weight:700;font-size:15px}
+.aerr{color:var(--red);font-size:13px;margin-top:8px}
+.pzt{font-family:'Oswald',sans-serif;font-size:21px;font-weight:700;margin-bottom:6px}
+.accbar{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;box-shadow:0 3px 10px rgba(11,34,56,.05)}
+.accn{font-weight:700;font-size:15px;display:flex;flex-direction:column;min-width:0}.accn span{font-weight:600;font-size:12px;color:var(--ice);margin-top:1px}
+.acca{display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end}
+.lnk{border:0;background:transparent;color:var(--muted);font-size:12px;text-decoration:underline;padding:4px}
+.lnk.danger{color:var(--red)}
+.acts{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
+.pzmsg{background:#fdeced;border:1px solid #f3c2c6;color:#a3141f;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:10px;line-height:1.45}
+.pzok{background:#e8f6ef;border:1px solid #b9e2cc;color:#0f6b45;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:10px;line-height:1.45}
+.pzh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}.pzh b{font-family:'Oswald',sans-serif;font-size:17px;display:flex;align-items:center}.pzh span{font-size:11px;color:var(--muted);text-align:right}
+.pzl{font-size:11px;color:var(--muted);margin:0 0 6px}
+.wins{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wbtn{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 9px;text-align:left;display:flex;flex-direction:column;gap:3px;color:var(--fg);font-family:inherit}
+.wbtn.on{border:2px solid var(--ice);background:#eef6fd;padding:9px 8px}
+.wbtn:disabled{opacity:.55}
+.wt{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;line-height:1.2}.wt img{width:20px;height:20px;flex:0 0 auto}
+.cote{font-family:'Oswald',sans-serif;font-weight:700;color:var(--ice);font-size:16px}
+.wp{font-size:10.5px;color:var(--muted);line-height:1.35}
+.addb{width:36px;height:32px;border-radius:8px;border:1px solid var(--ice);background:#fff;color:var(--ice);font-weight:700;font-size:17px;padding:0}
+.addb.on{background:var(--ice);color:#fff}
+.addb:disabled{opacity:.35}
+.stb{display:inline-block;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700;font-family:'Oswald',sans-serif;letter-spacing:.3px;white-space:nowrap}
+.stb.ok{background:#17875a;color:#fff}.stb.ko{background:#f6dcde;color:#a3141f}.stb.rb{background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+.cprow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.cprow:last-of-type{border-bottom:0}.cpr{display:flex;gap:6px;align-items:center;flex:0 0 auto}
+.card.coupon::before{background:linear-gradient(180deg,var(--red),rgba(210,35,47,.25))}
+.urow .infos{grid-template-columns:1fr 1fr}
+#pzm{position:sticky;top:8px;z-index:6}#pzm .pzmsg,#pzm .pzok{box-shadow:0 6px 18px rgba(11,34,56,.18)}
 .ot{font-size:10px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:4px;padding:1px 5px;vertical-align:middle;letter-spacing:.5px;font-weight:600}
 .ppb{font-size:9px;background:var(--ice);color:#fff;border-radius:3px;padding:1px 4px;margin-left:4px;font-family:'Oswald',sans-serif;vertical-align:middle;letter-spacing:.5px}
 #td .card,#td2 .card{background:linear-gradient(180deg,#f8fcfe,#edf5fc);box-shadow:none}
@@ -887,8 +924,73 @@ body.thD .lvp .slogo{width:22px;height:22px;padding:1px;border-width:1px}
 .lvp .lpre{font-family:inherit;font-size:11px;color:var(--muted);font-style:italic;width:100%;text-align:center}
 .lvp b{font-size:16px}
 @media (prefers-reduced-motion:reduce){.arw.chg,.deal .stamp{animation:none}}
+
+.bcard{perspective:1200px;margin-top:14px;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
+.bc-inner{display:grid;transition:transform .8s cubic-bezier(.2,.75,.25,1);transform-style:preserve-3d}
+.bcard.flip .bc-inner{transform:rotateY(180deg)}
+.bc-face{grid-area:1/1;-webkit-backface-visibility:hidden;backface-visibility:hidden;border-radius:12px;padding:6px;box-shadow:0 8px 18px rgba(60,40,10,.22),0 2px 0 rgba(60,40,10,.15)}
+.bc-front{background:var(--ice);transform:rotateY(0deg)}
+.bc-back{transform:rotateY(180deg);background:#e6d6b4}
+.bc-frame{position:relative;height:100%;border-radius:8px;overflow:hidden}
+.bc-front .bc-frame{border:2px solid #f0c96a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:12px 10px;text-align:center;color:#fbf5e6;background:repeating-linear-gradient(45deg,rgba(255,255,255,.055) 0 9px,transparent 9px 18px),radial-gradient(circle at 50% 42%,rgba(240,201,106,.24),transparent 66%)}
+.bc-front .bc-frame::before{content:"";position:absolute;inset:5px;border:1px dashed rgba(240,201,106,.55);border-radius:5px;pointer-events:none}
+.bc-logos{display:flex;align-items:center;gap:10px;font-family:'Oswald',sans-serif;font-weight:700;color:#f0c96a;font-size:13px;letter-spacing:2px}
+.bc-logos .slogo,.bc-th .slogo{margin:0!important}
+.bc-title{font-family:'Oswald',sans-serif;font-size:23px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#f0c96a;text-shadow:2px 2px 0 rgba(0,0,0,.35);line-height:1.15;margin-top:4px}
+.bc-sub{font-style:italic;font-size:12.5px;opacity:.92}
+.bc-hint{font-size:10.5px;font-style:italic;opacity:.78;margin-top:5px;letter-spacing:.3px}
+.bc-badge{position:absolute;top:10px;right:10px;background:#2e7d4f;color:#fff;font-family:'Oswald',sans-serif;font-weight:700;font-size:12px;border-radius:10px;padding:1px 9px;transform:rotate(7deg);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.bc-shine{position:absolute;inset:0;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.26) 45%,rgba(255,232,170,.2) 51%,transparent 62%);transform:translateX(-130%);animation:vcshine 5s ease-in-out infinite;pointer-events:none}
+.bc-back .bc-frame{border:2px solid var(--red);padding:9px 10px 8px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.2) 0 1px,transparent 1px 22px)}
+.bc-bt{display:flex;justify-content:space-between;align-items:baseline;gap:6px;border-bottom:3px double var(--red);padding-bottom:4px;margin-bottom:6px}
+.bc-bt span{font-family:'Oswald',sans-serif;font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--ice)}
+.bc-bt em{font-family:'Oswald',sans-serif;font-style:normal;color:var(--red);font-weight:700;font-size:11px;white-space:nowrap}
+.bc-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.bc-col{min-width:0}
+.bc-th{display:flex;align-items:center;gap:6px;font-family:'Oswald',sans-serif;font-size:13px;color:var(--fg);margin-bottom:2px}
+.bc-th .slogo{width:22px!important;height:22px!important}
+.bc-r{display:flex;align-items:center;gap:3px;padding:4px 2px;border-bottom:1px dotted rgba(90,60,20,.35);font-size:12.5px;min-width:0;border-radius:3px}
+.bc-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bc-r .pch{margin:0}
+.bc-r.hit{background:linear-gradient(90deg,rgba(46,125,79,.2),transparent);font-weight:700}
+.bc-ok{font-family:'Oswald',sans-serif;font-weight:700;color:#fff;background:#2e7d4f;border-radius:3px;padding:0 4px;font-size:10.5px;line-height:15px;white-space:nowrap}
+.bc-foot{margin-top:7px;text-align:center;font-style:italic;font-size:12px;color:var(--muted)}
+.bc-foot b{color:var(--fg);font-style:normal}
+@media (prefers-reduced-motion:reduce){.bc-inner{transition:none}.bc-shine{display:none}}
+
+body.thD .hbtns{gap:7px}
+body.thD .accb{background:#fbf5e6;border:2px solid #f0c96a;box-shadow:0 2px 0 rgba(60,40,10,.3);width:40px;height:40px;font-size:18px}
+body.thD .accb.on::after{background:#2e7d4f;border-color:#fbf5e6}
+body.thD .tabs button{letter-spacing:.2px;padding-left:0;padding-right:0}
+body.thD .tabs button[data-v="paris"]{position:relative}
+body.thD .tabs button[data-v="paris"]:not(.on){color:var(--red);font-weight:700}
+body.thD .seg{background:var(--panel2);border:1px solid var(--line);border-radius:6px}
+body.thD .seg button{border-radius:4px;font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:.6px;font-weight:500}
+body.thD .seg button.on{background:var(--ice);color:#fbf5e6;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.1) 0 6px,transparent 6px 12px)}
+body.thD .pzt{font-family:"Playfair Display",Georgia,serif;font-size:23px;color:var(--ice)}
+body.thD .authf input{background:#fffaf0;border:1px solid var(--line);border-radius:4px;font-family:Georgia,serif;box-shadow:inset 0 2px 3px rgba(60,40,10,.08)}
+body.thD .authf .ask{background:var(--ice);color:#fbf5e6;border-radius:4px;font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:1.5px;box-shadow:0 3px 0 rgba(60,40,10,.3)}
+body.thD .accbar{background:var(--ice);color:#fbf5e6;border:0;border-radius:6px;box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--ice)}
+body.thD .accn{font-family:'Oswald',sans-serif;letter-spacing:.5px}
+body.thD .accn span{color:#f0c96a}
+body.thD .accbar .lnk{color:#f3e9d2}
+body.thD .wbtn{background:#fffaf0;border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 0 rgba(60,40,10,.12)}
+body.thD .wbtn.on{background:#f4e6c0;border:2px solid var(--ice)}
+body.thD .cote{color:var(--red)}
+body.thD .addb{background:#fffaf0;border:2px solid var(--ice);color:var(--ice);border-radius:50%;width:34px;height:34px}
+body.thD .addb.on{background:var(--ice);color:#f0c96a}
+body.thD .card.coupon{background:#fffaf0;border:2px dashed var(--red);border-radius:4px;background-image:repeating-linear-gradient(0deg,transparent 0 23px,rgba(179,48,46,.08) 23px 24px)}
+body.thD .card.coupon::before{display:none}
+body.thD .card.coupon .pbt{font-family:"Playfair Display",Georgia,serif;font-size:18px;color:var(--red);border-bottom:3px double var(--red);padding-bottom:5px;margin-bottom:6px}
+body.thD .stb{border-radius:3px;border:2px solid currentColor;background:transparent;transform:rotate(-3deg);letter-spacing:1px;text-transform:uppercase;box-shadow:inset 0 0 0 1px currentColor}
+body.thD .stb.ok{color:#2e7d4f;background:rgba(46,125,79,.08)}
+body.thD .stb.ko{color:var(--red);background:rgba(179,48,46,.06)}
+body.thD .stb.rb{color:var(--muted);background:transparent;border-color:currentColor}
+body.thD .pzok{background:#e9f1df;border:1px solid #b9cfa3;color:#2e5d22;border-radius:4px}
+body.thD .pzmsg{background:#f8e3d8;border:1px solid #e3b9a6;color:#8f2a22;border-radius:4px}
+body.thD .card.pzg{border-left:4px solid var(--ice)}
 </style></head><body class="thD"><div class="wrap">
-<header><span class="bl a"></span><span class="bl b"></span><span class="hsnow"></span><span class="hpuck"></span><h1><span class="lgn">NHL</span><span class="sl">/</span><span class="lgk">KHL</span> <span class="p">ANALYZER</span><small>by xLeo62</small></h1><button class="refresh" id="refresh">&#8635; Live</button></header>
+<header><span class="bl a"></span><span class="bl b"></span><span class="hsnow"></span><span class="hpuck"></span><h1><span class="lgn">NHL</span><span class="sl">/</span><span class="lgk">KHL</span> <span class="p">ANALYZER</span><small>by xLeo62</small></h1><div class="hbtns"><button class="accb" id="accb" aria-label="Mon compte" title="Connexion">&#128100;</button><button class="refresh" id="refresh">&#8635; Live</button></div></header>
 <div class="lsw"><button data-lg="nhl" class="on">NHL<small>Amérique du Nord</small></button><button data-lg="khl">KHL<small>Europe de l&#39;Est et Asie</small></button></div>
 <div class="sub nhlonly" id="sub"></div>
 <div class="search nhlonly"><input id="q" placeholder="Une équipe (ex : Canadiens)"><button class="ask" id="ask">OK</button></div>
@@ -910,7 +1012,7 @@ body.thD .lvp .slogo{width:22px;height:22px;padding:1px;border-width:1px}
 <dt>A retenir</dt>
 <dd>Tout est une <b>estimation</b> calculee a partir des stats NHL, pas une certitude. Le gardien affiche est le gardien <b>probable</b>, pas confirme.</dd>
 </dl></div>
-<div class="tabs nhlonly"><button data-v="matchs" class="on">Matchs</button><button data-v="avenir">À venir</button><button data-v="live">Live</button><button data-v="equipes">Equipes</button><button data-v="fiches">Joueurs</button><button data-v="classement">Classt</button></div>
+<div class="tabs nhlonly"><button data-v="matchs" class="on">Matchs</button><button data-v="avenir">À venir</button><button data-v="paris">Pronos</button><button data-v="live">Live</button><button data-v="equipes">Equipes</button><button data-v="fiches">Joueurs</button><button data-v="classement">Classt</button></div>
 <div id="content" class="nhlonly"></div>
 <div id="khlv"></div>
 <div class="foot nhlonly">Estimations &middot; gardien probable, pas confirme &middot; Donnees : NHL.</div>
@@ -930,6 +1032,16 @@ function liveProbLine(m){var A=anaOf(m);if(!A)return '';var pre=Math.round(A.pd|
 if(et==='LIVE'||et==='CRIT'){var pd=liveProba(A,m);if(isNaN(pd))pd=pre;var pe=100-pd;return '<div class="lvp"><span class="lt">Chances de victoire en direct<sup class="m">**</sup></span><span>'+tlogo(m.ext)+m.ext+' <b>'+pe+'%</b>'+arr(pe,100-pre,key+'e')+'</span><span>'+tlogo(m.dom)+m.dom+' <b>'+pd+'%</b>'+arr(pd,pre,key+'d')+'</span><span class="lpre">avant le match : '+m.ext+' '+(100-pre)+'% &middot; '+m.dom+' '+pre+'%</span></div>';}
 if(et==='FINAL'||et==='OFF'){var w=m.sd>m.se?'d':(m.se>m.sd?'e':'');return '<div class="lvp"><span class="lt">Pronostic d&#39;avant match<sup class="m">**</sup></span><span>'+tlogo(m.ext)+m.ext+' <b>'+(100-pre)+'%</b></span><span>'+tlogo(m.dom)+m.dom+' <b>'+pre+'%</b></span></div>'+verdict(pre,w);}
 return '<div class="lvp"><span class="lt">Pronostic<sup class="m">**</sup></span><span>'+tlogo(m.ext)+m.ext+' <b>'+(100-pre)+'%</b></span><span>'+tlogo(m.dom)+m.dom+' <b>'+pre+'%</b></span></div>';}
+var flipOpen={};
+function shortN(n){n=String(n||'');var p=n.split(' ');if(p.length<2)return n;if(S.kp)return p[0]+' '+p[1].charAt(0)+'.';return p[0].charAt(0)+'. '+p.slice(1).join(' ');}
+function bcard(m){var A=anaOf(m);if(!A)return '';var k=(S.kp||'')+'B'+m.ext+m.dom,et=m.etat,fin=et==='FINAL'||et==='OFF',st=fin||et==='LIVE'||et==='CRIT';var gc={},hit=0,tot=0;(m.goals||[]).forEach(function(g){if(g.id!=null&&g.id!==''){var x=String(g.id);gc[x]=(gc[x]||0)+1;}});
+function col(ab,L){var t=(L||[]).filter(function(p){return p.id!=null&&p.but!=null;}).slice().sort(function(a,b){return b.but-a.but;}).slice(0,3);var r='<div class="bc-col"><div class="bc-th">'+tlogo(ab)+'<b>'+esc(ab)+'</b></div>';t.forEach(function(p){tot++;var n=gc[String(p.id)]||0;if(n)hit++;r+='<div class="bc-r'+(n?' hit':'')+'"><span class="bc-n"><span class="pl" data-pid="'+esc(String(p.id))+'" title="'+esc(p.nom)+'">'+esc(shortN(p.nom))+'</span></span><span class="pch">'+p.but+'%</span>'+(n?'<span class="bc-ok" title="a marqué">&#10003;'+(n>1?' x'+n:'')+'</span>':'')+'</div>';});if(!t.length)r+='<div class="bc-r"><span class="bc-n">&mdash;</span></div>';return r+'</div>';}
+var cols=col(m.ext,A.je)+col(m.dom,A.jd),foot;
+if(!st)foot='Le match n&#39;a pas encore commencé';else if(!hit)foot=fin?'Bilan : aucun des favoris n&#39;a marqué':'Aucun favori n&#39;a encore marqué';else foot=(fin?'Bilan : ':'En direct : ')+'<b>'+hit+' sur '+tot+'</b> '+(hit>1?'ont':'a')+(fin?'':' déjà')+' marqué';
+return '<div class="bcard'+(flipOpen[k]?' flip':'')+'" data-flip="'+k+'" tabindex="0" role="button" aria-label="Retourner la carte des buteurs probables"><div class="bc-inner">'+
+'<div class="bc-face bc-front"><div class="bc-frame"><div class="bc-shine"></div><div class="bc-logos">'+tlogo(m.ext)+'<span>VS</span>'+tlogo(m.dom,1)+'</div><div class="bc-title">Buteurs probables</div><div class="bc-sub">Les 3 favoris de chaque équipe</div>'+(st&&hit?'<div class="bc-badge">'+hit+' &#10003;</div>':'')+'<div class="bc-hint">&#8635; Touche pour retourner la carte</div></div></div>'+
+'<div class="bc-face bc-back"><div class="bc-frame"><div class="bc-bt"><span>Qui devait marquer ?</span><em>% avant match</em></div><div class="bc-cols">'+cols+'</div><div class="bc-foot">'+foot+'</div></div></div></div></div>';}
+function bflip(c){var on=c.classList.toggle('flip'),k=c.getAttribute('data-flip');if(on)flipOpen[k]=1;else delete flipOpen[k];}
 var flapPrev={};
 function flap(v,k){var x=String(v),c=(flapPrev[k]!==undefined&&flapPrev[k]!==x)?' chg':'';flapPrev[k]=x;return '<span class="flap'+c+'">'+x+'</span>';}
 function REC(t){return S.recf?S.recf(t):t.v+'-'+t.d+'-'+t.dp;}
@@ -962,11 +1074,11 @@ function leadersBox(){if(!S.but||!S.but.length)return '';function t(ti,li){var h
 function rJoueurs(){var h='<h2>Chances des joueurs (ce soir)</h2>';if(!S.an.length)h+='<div class="status">Aucun match aujourd hui.</div>';S.an.forEach(function(a){h+='<div class="card"><div style="text-align:center;color:var(--muted);font-size:12px;margin-bottom:2px">'+a.ext+' @ '+a.dom+' ('+a.heure+')</div>'+teamBlock(a.ext,a.je)+teamBlock(a.dom,a.jd)+'</div>';});if(S.but&&S.but.length){function t(ti,li){var hh='<h2>'+ti+'</h2><div class="card" style="padding:2px 12px">';li.slice(0,10).forEach(function(p,i){hh+='<div class="prow" data-pid="'+(p.id||'')+'"><div class="rk">'+(i+1)+'</div><img src="'+p.photo+'"><div class="nm">'+p.prenom+' '+p.nom+' <span class="tm">'+p.eq+'</span></div><div class="vl">'+p.val+'</div></div>';});return hh+'</div>';}h+=t('Meilleurs buteurs (ligue)',S.but)+t('Meilleurs passeurs (ligue)',S.pas);}return h;}
 function rClass(){var a=Object.keys(S.eq).map(function(k){return S.eq[k];}).sort(function(x,y){return y.pts-x.pts;});if(!a.length)return '<div class="status">Classement indisponible.</div>';var h='<h2>Classement de la ligue</h2><table class="stand"><tr><th>#</th><th class="t">Équipe</th><th>MJ</th><th>V</th><th>D</th><th>DP</th><th>PTS</th></tr>';a.forEach(function(t,i){h+='<tr><td><span class="rkm">'+(i+1)+'</span></td><td class="t"><img class="mini" src="'+t.logo+'">'+t.nom+'</td><td>'+t.gp+'</td><td>'+t.v+'</td><td>'+t.d+'</td><td>'+t.dp+'</td><td><b style="color:var(--ice)">'+t.pts+'</b></td></tr>';});return h+'</table>';}
 function ticker(){if(!S.live)return '';var all=[];S.live.forEach(function(m){(m.goals||[]).forEach(function(g){all.push(g);});});if(!all.length)return '';all.sort(function(a,b){if(a.per!==b.per)return b.per-a.per;return (''+(b.t||'')).localeCompare(''+(a.t||''));});var h='<div class="ticker" style="background:#fff;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12px;box-shadow:0 4px 14px rgba(11,34,56,.07)"><div style="color:var(--red);font-family:Oswald,sans-serif;font-size:11px;letter-spacing:1px;margin-bottom:4px">DERNIERS BUTS</div>';all.slice(0,6).forEach(function(g){var lg=(S.eq[g.eq]&&S.eq[g.eq].logo)?S.eq[g.eq].logo:'';h+='<div class="gl" style="padding:2px 0"><img src="'+lg+'"><span class="tm">P'+g.per+' '+g.t+'</span><span class="sc">'+plink(g.j,g.id,null,'')+'</span><span class="as">['+g.eq+']</span></div>';});return h+'</div>';}
-function rLive(){if(!S.live||!S.live.length)return '<div class="status">Aucun match aujourd hui.</div>';var h=ticker();S.live.forEach(function(m){var k=m.ext+"@"+m.dom;var fl=flashSet[k]?' flash':'';var et=m.etat,lbl;if(et==='LIVE'||et==='CRIT'){lbl='<span class="live">LIVE P'+m.per+(m.clock?' '+m.clock:'')+'</span>';}else if(et==='FINAL'||et==='OFF'){lbl='<span style="color:var(--muted);font-size:11px;font-family:Oswald,sans-serif">TERMINE</span>';}else{lbl='<span style="color:var(--ice);font-size:11px;font-family:Oswald,sans-serif">A VENIR</span>';}h+='<div class="card'+fl+'">'+(fl?'<div class="butbanner">&#9889; BUT !</div>':'')+'<div style="display:flex;justify-content:space-between;align-items:center"><div class="score">'+tlogo(m.ext)+m.ext+' '+flap(m.se,(S.kp||'')+'l'+m.ext+m.dom+'e')+' - '+flap(m.sd,(S.kp||'')+'l'+m.ext+m.dom+'d')+' '+m.dom+tlogo(m.dom,1)+'</div>'+lbl+'</div>'+liveProbLine(m);if(m.goals&&m.goals.length){h+='<div style="margin-top:10px">';var A=anaOf(m);m.goals.forEach(function(g){var lg=(S.eq[g.eq]&&S.eq[g.eq].logo)?S.eq[g.eq].logo:'';var asl=(g.a||[]).map(function(n,i){return plink(n,(g.aid||[])[i],A,'passe');}).join(', ');h+='<div class="gl"><img src="'+lg+'"><span class="tm">P'+g.per+' '+g.t+'</span><span class="sc">'+plink(g.j,g.id,A,'but')+'</span>'+(asl?'<span class="as">'+asl+'</span>':'')+'</div>';});h+='</div>';}else if(et!=='FUT'&&et!=='PRE'){h+='<div style="font-size:12px;color:var(--muted);margin-top:6px">Pas encore de but</div>';}h+='</div>';});return h;}
+function rLive(){if(!S.live||!S.live.length)return '<div class="status">Aucun match aujourd hui.</div>';var h=ticker();S.live.forEach(function(m){var k=m.ext+"@"+m.dom;var fl=flashSet[k]?' flash':'';var et=m.etat,lbl;if(et==='LIVE'||et==='CRIT'){lbl='<span class="live">LIVE P'+m.per+(m.clock?' '+m.clock:'')+'</span>';}else if(et==='FINAL'||et==='OFF'){lbl='<span style="color:var(--muted);font-size:11px;font-family:Oswald,sans-serif">TERMINE</span>';}else{lbl='<span style="color:var(--ice);font-size:11px;font-family:Oswald,sans-serif">A VENIR</span>';}h+='<div class="card'+fl+'">'+(fl?'<div class="butbanner">&#9889; BUT !</div>':'')+'<div style="display:flex;justify-content:space-between;align-items:center"><div class="score">'+tlogo(m.ext)+m.ext+' '+flap(m.se,(S.kp||'')+'l'+m.ext+m.dom+'e')+' - '+flap(m.sd,(S.kp||'')+'l'+m.ext+m.dom+'d')+' '+m.dom+tlogo(m.dom,1)+'</div>'+lbl+'</div>'+liveProbLine(m);if(m.goals&&m.goals.length){h+='<div style="margin-top:10px">';var A=anaOf(m);m.goals.forEach(function(g){var lg=(S.eq[g.eq]&&S.eq[g.eq].logo)?S.eq[g.eq].logo:'';var asl=(g.a||[]).map(function(n,i){return plink(n,(g.aid||[])[i],A,'passe');}).join(', ');h+='<div class="gl"><img src="'+lg+'"><span class="tm">P'+g.per+' '+g.t+'</span><span class="sc">'+plink(g.j,g.id,A,'but')+'</span>'+(asl?'<span class="as">'+asl+'</span>':'')+'</div>';});h+='</div>';}else if(et!=='FUT'&&et!=='PRE'){h+='<div style="font-size:12px;color:var(--muted);margin-top:6px">Pas encore de but</div>';}h+=bcard(m)+'</div>';});return h;}
 function liveDot(){var any=false;(S.live||[]).forEach(function(m){if(m.etat==='LIVE'||m.etat==='CRIT')any=true;});var btn=document.querySelector('.tabs button[data-v="live"]');if(btn)btn.innerHTML='Live'+(any?' <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);vertical-align:middle;animation:pulse 1.3s infinite"></span>':'');}
 function animNumbers(c){var els=c.querySelectorAll('.cnt');for(var i=0;i<els.length;i++){(function(el){var raw=el.getAttribute('data-v');var tgt=parseFloat(raw);if(isNaN(tgt))return;var dec=raw.indexOf('.')>=0?1:0;var t0=Date.now();function st(){var p=Math.min(1,(Date.now()-t0)/550);var v=tgt*p;el.textContent=dec?v.toFixed(1):Math.round(v);if(p<1)requestAnimationFrame(st);}st();})(els[i]);}}
 function render(anim){try{render0(anim);}catch(e){var ec=document.getElementById('content');if(ec&&!ec.innerHTML.length)ec.innerHTML='<div class="status ld">Chargement des donnees...</div>';}}
-function render0(anim){liveDot();var c=document.getElementById('content');if(vue==='equipes'){var ek='E'+selTeam;if(!anim&&eqKey===ek)return;eqKey=ek;}else{eqKey=null;}if(vue==='fiches'){var fk='F'+selPlayer;if(!anim&&fiKey===fk)return;fiKey=fk;}else{fiKey=null;}if(vue==='avenir'){if(!anim&&avKey==='A')return;avKey='A';}else{avKey=null;}c.classList.toggle('deal',!!anim);c.innerHTML=vue==='matchs'?rMatchs():vue==='joueurs'?rJoueurs():vue==='live'?rLive():vue==='equipes'?rEquipes():vue==='fiches'?rFiches():vue==='avenir'?rAvenir():rClass();if(vue==='equipes')wireEq();if(vue==='fiches')wireFiches();if(vue==='avenir')wireAvenir();if(anim){c.classList.remove('anim');void c.offsetWidth;c.classList.add('anim');animNumbers(c);var bs=c.querySelectorAll('.bar span');for(var i=0;i<bs.length;i++){var b=bs[i],w=b.style.width;b.style.transition='none';b.style.width='0';void b.offsetWidth;b.style.transition='width .7s ease';b.style.width=w;}}}
+function render0(anim){liveDot();var c=document.getElementById('content');if(vue==='equipes'){var ek='E'+selTeam;if(!anim&&eqKey===ek)return;eqKey=ek;}else{eqKey=null;}if(vue==='fiches'){var fk='F'+selPlayer;if(!anim&&fiKey===fk)return;fiKey=fk;}else{fiKey=null;}if(vue==='avenir'){if(!anim&&avKey==='A')return;avKey='A';}else{avKey=null;}if(vue==='paris'){if(!anim&&pzKey==='P')return;pzKey='P';}else{pzKey=null;}c.classList.toggle('deal',!!anim);c.innerHTML=vue==='matchs'?rMatchs():vue==='joueurs'?rJoueurs():vue==='live'?rLive():vue==='equipes'?rEquipes():vue==='fiches'?rFiches():vue==='avenir'?rAvenir():vue==='paris'?rParis():rClass();if(vue==='equipes')wireEq();if(vue==='fiches')wireFiches();if(vue==='avenir')wireAvenir();if(vue==='paris')wireParis();if(anim){c.classList.remove('anim');void c.offsetWidth;c.classList.add('anim');animNumbers(c);var bs=c.querySelectorAll('.bar span');for(var i=0;i<bs.length;i++){var b=bs[i],w=b.style.width;b.style.transition='none';b.style.width='0';void b.offsetWidth;b.style.transition='width .7s ease';b.style.width=w;}}}
 function cites(qn){var t=[];for(var ab in S.eq){norm(S.eq[ab].nom).split(' ').forEach(function(w){if(w.length>=4&&qn.indexOf(w)>=0&&t.indexOf(ab)<0)t.push(ab);});}return t;}
 function carte(ab){var t=S.eq[ab],a=null;S.an.forEach(function(x){if(x.dom===ab||x.ext===ab)a=x;});var h='<b>'+t.nom+'</b>';if(a){var p,adv,li;if(a.dom===ab){p=Math.round(a.pd);adv=S.eq[a.ext].nom;li='domicile';}else{p=Math.round(100-a.pd);adv=S.eq[a.dom].nom;li='exterieur';}h+=' ('+li+' vs '+adv+', '+a.heure+')<br>Forme 10 der : '+t.l10v+'V-'+t.l10d+'D, serie '+t.serie+'<br>Attaque '+(t.bpm||0).toFixed(2)+' | Defense '+(t.bcm||0).toFixed(2)+'<br><b style="color:var(--ice)">Proba victoire : '+p+'%<sup class="m">**</sup></b>';}else{h+=' ne joue pas aujourd hui.';}if(t.last5&&t.last5.length){h+='<div style="margin-top:8px;font-size:12px;color:var(--muted)">5 derniers matchs :</div><div class="g5">';t.last5.forEach(function(r){h+='<div class="r '+(r.win?'W':'L')+'" title="'+r.ts+'-'+r.os+' vs '+r.opp+'">'+(r.win?'V':'D')+'</div>';});h+='</div><div style="font-size:11px;color:var(--muted);margin-top:4px">';var pp=[];t.last5.forEach(function(r){pp.push((r.win?'V':'D')+' '+r.ts+'-'+r.os+' '+r.opp);});h+=pp.join(' &middot; ')+'</div>';}return h;}
 function repondre(q){var qn=norm(q);if(qn.indexOf('aide')>=0||qn.trim()==='')return "Utilise les boutons, ou tape : buteurs, passeurs, chance de marquer, match serre, favori, en forme, meilleure attaque/defense, une equipe, resume.";var ej=[];S.an.forEach(function(a){[a.dom,a.ext].forEach(function(ab){if(ej.indexOf(ab)<0)ej.push(ab);});});function T(h,r){return '<table>'+h+r+'</table>';}
@@ -1175,6 +1287,84 @@ return '<div class="vcard" role="button" tabindex="0" aria-label="Carte de '+esc
 +(o.fact?'<div class="vc-fact">&#9733; '+o.fact+'</div>':'')+'<div class="vc-hint">&#8635; Touche pour revenir au recto</div></div></div></div></div>';}
 document.addEventListener('click',function(e){var c=e.target&&e.target.closest?e.target.closest('.vcard'):null;if(c)c.classList.toggle('flip');});
 document.addEventListener('keydown',function(e){var t=e.target;if((e.key==='Enter'||e.key===' ')&&t&&t.classList&&t.classList.contains('vcard')){e.preventDefault();t.classList.toggle('flip');}});
+document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest||t.closest('[data-pid]'))return;var c=t.closest('.bcard');if(c)bflip(c);});
+document.addEventListener('keydown',function(e){var t=e.target;if((e.key==='Enter'||e.key===' ')&&t&&t.classList&&t.classList.contains('bcard')){e.preventDefault();bflip(t);}});
+var ME=null,meLoaded=false,meLoading=false,pzView='parier',PZ=null,pzMsg='',pzMsgOk=false,authMode='login',pzKey=null,pzOpen={},pzBusy=false;
+function api(path,body){return new Promise(function(ok,ko){var ctl=null;try{ctl=new AbortController();}catch(e){}var to=setTimeout(function(){try{if(ctl)ctl.abort();}catch(e){}ko(new Error('timeout'));},45000);var o={credentials:'same-origin',headers:{}};if(ctl)o.signal=ctl.signal;if(body!==undefined){o.method='POST';o.headers['Content-Type']='application/json';o.body=JSON.stringify(body);}fetch(path,o).then(function(r){clearTimeout(to);return r.json();}).then(ok,ko).catch(function(e){clearTimeout(to);ko(e);});});}
+function accBtn(){var b=document.getElementById('accb');if(b){b.className='accb'+(ME?' on':'');b.title=ME?ME.name:'Connexion';}}
+function loadMe(){if(meLoading)return;meLoading=true;api('api/me').then(function(d){meLoading=false;meLoaded=true;if(d&&d.ok){ME=d.user||null;}else{ME=null;pzMsg=(d&&d.err)||'Serveur indisponible.';}accBtn();if(vue==='paris')drawParis();}).catch(function(){meLoading=false;meLoaded=true;ME=null;pzMsg='Serveur injoignable pour le moment.';if(vue==='paris')drawParis();});}
+function rParis(){return '<div id="pz"></div>';}
+function wireParis(){drawParis();if(!meLoaded)loadMe();}
+function say2(m,ok){pzMsg=m||'';pzMsgOk=!!ok;var z=document.getElementById('pzm');if(!z)return;z.innerHTML=pzMsg?'<div class="'+(pzMsgOk?'pzok':'pzmsg')+'">'+esc(pzMsg)+'</div>':'';if(pzMsg){var mm=pzMsg;setTimeout(function(){if(pzMsg===mm)say2('');},6000);}}
+function rankTxt(r){return r?(r+(r===1?'er':'e')):'';}
+function drawParis(){var c=document.getElementById('pz');if(!c)return;
+if(!meLoaded){c.innerHTML='<div class="status">Chargement...</div>';return;}
+if(!ME){c.innerHTML=authHtml();wireAuth();return;}
+var tabs=[['parier','Parier'],['mes','Mes paris'],['board','Classement']];if(ME.admin)tabs.push(['admin','Admin']);
+c.innerHTML='<div class="accbar"><div class="accn">&#128100; '+esc(ME.name)+'<span>'+ME.pts+' pts'+(ME.rank?' &middot; '+rankTxt(ME.rank)+' sur '+ME.nb:'')+'</span></div><div class="acca"><button class="lnk" id="pwb">Mot de passe</button><button class="lnk" id="lob">Déconnexion</button></div></div><div class="seg">'+tabs.map(function(t){return '<button data-pv="'+t[0]+'"'+(pzView===t[0]?' class="on"':'')+'>'+t[1]+'</button>';}).join('')+'</div><div id="pzm"></div><div id="pzc"></div>';
+var sb=c.querySelectorAll('[data-pv]');for(var i=0;i<sb.length;i++)sb[i].onclick=function(){pzView=this.getAttribute('data-pv');drawParis();};
+document.getElementById('lob').onclick=function(){api('api/logout',{}).then(function(){ME=null;PZ=null;pzView='parier';authMode='login';pzMsg='';accBtn();drawParis();}).catch(function(){say2('Déconnexion impossible pour le moment.');});};
+document.getElementById('pwb').onclick=function(){pzView='pw';drawParis();};
+say2(pzMsg,pzMsgOk);
+if(pzView==='parier')loadParier();else if(pzView==='mes')loadMes();else if(pzView==='board')loadBoard();else if(pzView==='admin'&&ME.admin)loadAdmin();else if(pzView==='pw')pwForm();else{pzView='parier';loadParier();}}
+function authHtml(){var su=authMode==='signup';return '<div class="card"><div class="pzt">&#127919; Le jeu des pronos</div><div class="small" style="margin:0 0 12px">Parie <b>sans argent</b> avec tes amis sur les matchs <b>NHL</b> : choisis jusqu&#39;à <b>3 buteurs</b> par soirée et le <b>vainqueur</b> des matchs. Plus ton pari est improbable, plus il rapporte de points. Un classement compare tout le monde.</div><div class="seg"><button data-am="login"'+(su?'':' class="on"')+'>Se connecter</button><button data-am="signup"'+(su?' class="on"':'')+'>Créer un compte</button></div><form class="authf" id="authf" autocomplete="on"><input id="au" name="username" placeholder="Pseudo" autocomplete="username" maxlength="20" autocapitalize="off" spellcheck="false"><input id="ap" name="password" type="password" placeholder="Mot de passe'+(su?' (8 caractères minimum)':'')+'" autocomplete="'+(su?'new-password':'current-password')+'" maxlength="72">'+(su?'<input id="ap2" type="password" placeholder="Confirme le mot de passe" autocomplete="new-password" maxlength="72">':'')+'<button class="ask" type="submit">'+(su?'Créer mon compte':'Se connecter')+'</button><div class="aerr" id="aerr">'+esc(pzMsg)+'</div></form><div class="small" style="margin-top:10px">'+(su?'Pas d&#39;e-mail demandé. ':'')+'Ton pseudo et ton activité sur le jeu (connexions, type d&#39;appareil, paris) sont visibles par l&#39;administrateur du site. Mot de passe oublié ? Demande-lui de t&#39;en créer un nouveau.</div></div>';}
+function wireAuth(){var bs=document.querySelectorAll('[data-am]');for(var i=0;i<bs.length;i++)bs[i].onclick=function(){authMode=this.getAttribute('data-am');pzMsg='';drawParis();};
+document.getElementById('authf').onsubmit=function(e){e.preventDefault();if(pzBusy)return;var u=document.getElementById('au').value.trim(),p=document.getElementById('ap').value,er=document.getElementById('aerr'),su=authMode==='signup';
+if(su){var p2=document.getElementById('ap2').value;if(p!==p2){er.textContent='Les deux mots de passe ne sont pas identiques.';return;}if(p.length<8){er.textContent='Mot de passe : au moins 8 caractères.';return;}}
+if(!u||!p){er.textContent='Remplis le pseudo et le mot de passe.';return;}
+pzBusy=true;er.textContent=su?'Création du compte...':'Connexion...';
+api(su?'api/signup':'api/login',{u:u,p:p}).then(function(d){pzBusy=false;if(d&&d.ok){ME=d.user;pzMsg='';PZ=null;pzView='parier';authMode='login';accBtn();drawParis();if(su)say2('Compte créé, bienvenue '+ME.name+' !',true);}else{er.textContent=(d&&d.err)||'Erreur.';}}).catch(function(){pzBusy=false;er.textContent='Serveur injoignable, réessaie dans un instant.';});};}
+function stBadge(m){if(!m||m.st==='attente')return '';if(m.st==='gagne')return '<span class="stb ok">+'+m.pts+' pts</span>';if(m.st==='rembourse')return '<span class="stb rb">Remboursé</span>';return '<span class="stb ko">Perdu</span>';}
+function findPl(D,gid,pid){for(var i=0;i<D.games.length;i++){if(D.games[i].id===gid){var L=D.games[i].pl||[];for(var j=0;j<L.length;j++)if(L[j].id===pid)return L[j];}}return null;}
+function loadParier(night){var c=document.getElementById('pzc');if(!c)return;if(PZ&&PZ.data&&(!night||PZ.data.night===night))drawParier();else c.innerHTML='<div class="status">Chargement des cotes...<br><span style="font-size:11px">(quelques secondes la première fois)</span></div>';
+api('api/paris'+(night?'?night='+encodeURIComponent(night):(PZ&&PZ.data?'?night='+encodeURIComponent(PZ.data.night):''))).then(function(d){if(!d||!d.ok)throw new Error((d&&d.err)||'Erreur');PZ=d;if(d.user)ME=d.user;if(vue==='paris'&&pzView==='parier')drawParier();}).catch(function(e){var c2=document.getElementById('pzc');if(c2&&!PZ)c2.innerHTML='<div class="status">'+esc(e.message==='timeout'?'Le serveur met trop de temps à répondre.':e.message)+'</div>';else say2(e.message);});}
+function pzGame(g,mine,tr){var lock=!g.open,tw=(tr['vainqueur|'+g.id+'|'+g.ext]||0)+(tr['vainqueur|'+g.id+'|'+g.dom]||0);
+var h='<div class="card pzg"><div class="pzh"><b>'+g.ext+' @ '+g.dom+'</b><span>'+(g.jour?g.jour+' &middot; ':'')+g.heure+(lock?' &middot; &#128274; paris fermés':'')+'</span></div><div class="pzl">Vainqueur du match</div><div class="wins">';
+g.win.forEach(function(w){var k='vainqueur|'+g.id+'|'+w.sel,m=mine[k],n=tr[k]||0,te=S.eq[w.sel];h+='<button class="wbtn'+(m?' on':'')+'" data-pk="vainqueur" data-g="'+g.id+'" data-s="'+w.sel+'"'+(lock?' disabled':'')+'><span class="wt">'+(te&&te.logo?'<img src="'+te.logo+'" alt="">':'')+esc(te?te.nom:w.sel)+'</span><span class="cote">&times;'+Number(w.c).toFixed(2)+'</span><span class="wp">'+w.p+'% selon l&#39;IA'+(tw?'<br>'+Math.round(100*n/tw)+'% des parieurs':'')+'</span>'+(m?stBadge(m):'')+'</button>';});
+h+='</div>';var myb=(g.pl||[]).filter(function(p){return mine['buteur|'+g.id+'|'+p.id];}).length,op=!!pzOpen[g.id];
+h+='<button class="pbtn" data-po="'+g.id+'"><b>'+(op?'&#9662;':'&#9656;')+' Buteurs'+(myb?' ('+myb+' choisi'+(myb>1?'s':'')+')':'')+'</b><span>une cote par joueur</span></button>';
+if(op){h+='<table class="gl10 ptab"><tr><th class="l">Joueur</th><th>But<sup class="m">*</sup></th><th>Cote</th><th></th></tr>';(g.pl||[]).forEach(function(p){var k='buteur|'+g.id+'|'+p.id,m=mine[k],n=tr[k]||0;h+='<tr><td class="l w">'+esc(p.n)+' <span class="tm">'+p.t+(n?' &middot; &#128293; '+n:'')+'</span></td><td>'+p.b+'%</td><td class="hl">&times;'+Number(p.c).toFixed(2)+'</td><td>'+(m&&m.st!=='attente'?stBadge(m):'<button class="addb'+(m?' on':'')+'" data-pk="buteur" data-g="'+g.id+'" data-s="'+p.id+'"'+(lock?' disabled':'')+' aria-label="'+(m?'Retirer':'Choisir')+' '+esc(p.n)+'">'+(m?'&#10003;':'+')+'</button>')+'</td></tr>';});h+='</table>';}
+return h+'</div>';}
+function drawParier(){var c=document.getElementById('pzc');if(!c||!PZ)return;var D=PZ.data;if(!D||!PZ.nights||!PZ.nights.length){c.innerHTML='<div class="status">Aucun match ouvert aux paris pour le moment.</div>';return;}
+var mine={},tr={};(D.mine||[]).forEach(function(m){mine[m.k+'|'+m.g+'|'+m.s]=m;});(D.trend||[]).forEach(function(t){tr[t.k+'|'+t.g+'|'+t.s]=t.n;});
+var h='<div class="daychips">'+PZ.nights.map(function(n){return '<button class="dchip'+(n.night===D.night?' on':'')+'" data-nt="'+n.night+'">'+(n.night===S.night?'Ce soir':dlabel(n.night))+'<span>'+n.n+' match'+(n.n>1?'s':'')+'</span></button>';}).join('')+'</div>';
+var bs=(D.mine||[]).filter(function(m){return m.k==='buteur';}),gain=0;bs.forEach(function(m){gain+=Math.round(10*m.c);});
+h+='<div class="card coupon"><div class="pbt">Ton coupon buteurs : '+bs.length+'/3</div>';
+if(!bs.length)h+='<div class="small" style="margin-top:0">Ouvre « Buteurs » sous un match et touche + pour choisir jusqu&#39;à 3 joueurs qui vont marquer.</div>';
+else{h+=bs.map(function(m){var p=findPl(D,m.g,m.s);return '<div class="cprow"><span>'+esc(p?p.n:'Joueur')+' <span class="tm">'+(p?p.t:'')+'</span></span><span class="cpr"><span class="cote">&times;'+Number(m.c).toFixed(2)+'</span>'+stBadge(m)+'</span></div>';}).join('');h+='<div class="small">Gain possible : <b>'+gain+' pts</b>'+(bs.length===3?', et <b>'+(gain*2)+' pts</b> si les 3 marquent (carton plein).':'.')+'</div>';}
+h+='</div>';
+var top=(D.trend||[]).filter(function(t){return t.k==='buteur';}).sort(function(a,b){return b.n-a.n;}).slice(0,4);
+h+='<div class="plcount">'+D.bettors+' parieur'+(D.bettors>1?'s':'')+' sur cette soirée'+(top.length?' &middot; les plus joués : '+top.map(function(t){var p=findPl(D,t.g,t.s);return esc(p?p.n:'?')+' ('+t.n+')';}).join(', '):'')+'</div>';
+if(!D.games.length)h+='<div class="status">Aucun match ce soir-là.</div>';D.games.forEach(function(g){h+=pzGame(g,mine,tr);});
+h+='<div class="small" style="margin-top:12px">Règles : points gagnés = 10 &times; la cote. Les paris ferment au début de chaque match. Joueur absent du match = pari remboursé. Les tirs au but ne comptent pas comme des buts. Aucun argent en jeu.</div>';
+c.innerHTML=h;}
+function pzClick(e){var el=e.target;while(el&&el.id!=='pzc'&&!(el.getAttribute&&(el.getAttribute('data-nt')||el.getAttribute('data-pk')||el.getAttribute('data-po'))))el=el.parentNode;if(!el||el.id==='pzc')return;
+if(el.getAttribute('data-nt')){loadParier(el.getAttribute('data-nt'));return;}
+if(el.getAttribute('data-po')){var gi=el.getAttribute('data-po');if(pzOpen[gi])delete pzOpen[gi];else pzOpen[gi]=1;drawParier();return;}
+if(el.disabled||pzBusy)return;var add=!el.classList.contains('on');pzBusy=true;el.style.opacity='.5';
+api('api/pick',{k:el.getAttribute('data-pk'),g:+el.getAttribute('data-g'),s:el.getAttribute('data-s'),add:add}).then(function(d){pzBusy=false;if(d&&d.ok){PZ.data=d.data;if(d.user)ME=d.user;drawParier();}else{el.style.opacity='';say2((d&&d.err)||'Erreur.');}}).catch(function(){pzBusy=false;el.style.opacity='';say2('Serveur injoignable, pari non enregistré.');});}
+function ago(ts){if(!ts)return 'jamais';var s=Math.floor(Date.now()/1000)-ts;if(s<90)return 'à l&#39;instant';if(s<3600)return 'il y a '+Math.round(s/60)+' min';if(s<86400)return 'il y a '+Math.round(s/3600)+' h';return 'il y a '+Math.round(s/86400)+' j';}
+function dts(ts){if(!ts)return '–';var d=new Date(ts*1000);return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear();}
+function loadMes(){var c=document.getElementById('pzc');c.innerHTML='<div class="status">Chargement...</div>';api('api/mes').then(function(d){if(!d||!d.ok)throw new Error((d&&d.err)||'Erreur');if(d.user)ME=d.user;var c2=document.getElementById('pzc');if(!c2||pzView!=='mes')return;if(!d.nights.length){c2.innerHTML='<div class="status">Tu n&#39;as encore rien parié. Va dans « Parier » !</div>';return;}
+var w=0,t=0;d.nights.forEach(function(n){n.picks.forEach(function(p){if(p.k!=='bonus'&&(p.st==='gagne'||p.st==='perdu')){t++;if(p.st==='gagne')w++;}});});
+var h='<div class="plcount">'+ME.pts+' points au total &middot; '+w+' pari'+(w>1?'s':'')+' gagné'+(w>1?'s':'')+' sur '+t+' terminé'+(t>1?'s':'')+'</div>';
+d.nights.forEach(function(n){h+='<div class="card"><div class="pzh"><b>'+(n.night===S.night?'Ce soir':dlabel(n.night))+'</b><span>'+n.pts+' pts</span></div>';n.picks.forEach(function(p){var ic=p.k==='buteur'?'&#127954;':(p.k==='vainqueur'?'&#127942;':'&#11088;');var what=p.k==='buteur'?esc(p.l)+' marque <span class="tm">('+p.t+' contre '+p.o+')</span>':(p.k==='vainqueur'?esc(p.l)+' gagne <span class="tm">(contre '+p.o+')</span>':esc(p.l));h+='<div class="cprow"><span>'+ic+' '+what+'</span><span class="cpr">'+(p.k!=='bonus'?'<span class="cote">&times;'+Number(p.c).toFixed(2)+'</span>':'')+(p.st==='attente'?'<span class="stb rb">En attente</span>':stBadge(p))+'</span></div>';});h+='</div>';});
+c2.innerHTML=h;}).catch(function(e){var c3=document.getElementById('pzc');if(c3)c3.innerHTML='<div class="status">'+esc(e.message)+'</div>';});}
+function loadBoard(){var c=document.getElementById('pzc');c.innerHTML='<div class="status">Chargement...</div>';api('api/board').then(function(d){if(!d||!d.ok)throw new Error((d&&d.err)||'Erreur');var c2=document.getElementById('pzc');if(!c2||pzView!=='board')return;
+var h='<table class="gl10"><tr><th>#</th><th class="l">Joueur</th><th>Points</th><th>Réussis</th><th>En cours</th></tr>';d.rows.forEach(function(r){h+='<tr'+(r.me?' class="tot"':'')+'><td>'+r.rank+'</td><td class="l w">'+esc(r.n)+(r.me?' (toi)':'')+'</td><td class="hl">'+r.pts+'</td><td>'+r.w+'/'+r.t+'</td><td>'+r.att+'</td></tr>';});
+c2.innerHTML=h+'</table><div class="small">Réussis = paris gagnés sur les paris terminés. Le classement se met à jour quand les matchs sont finis.</div>';}).catch(function(e){var c3=document.getElementById('pzc');if(c3)c3.innerHTML='<div class="status">'+esc(e.message)+'</div>';});}
+function loadAdmin(){var c=document.getElementById('pzc');c.innerHTML='<div class="status">Chargement...</div>';api('api/admin').then(function(d){if(!d||!d.ok)throw new Error((d&&d.err)||'Accès réservé à l&#39;administrateur.');var c2=document.getElementById('pzc');if(!c2||pzView!=='admin')return;
+var h=d.storage.persistent?'<div class="pzok">&#9989; Base de données '+(d.storage.kind==='postgres'?'PostgreSQL':'fichier')+' : les comptes et les paris sont conservés.</div>':'<div class="pzmsg">&#9888;&#65039; <b>Stockage temporaire</b> : les comptes et les paris sont effacés à chaque redémarrage du serveur (Render l&#39;endort après 15 min sans visite). Ajoute une base de données (DATABASE_URL) avant d&#39;inviter tes amis.</div>';
+if(d.robot)h+='<div class="'+(d.robot.ok?'pzok':'pzmsg')+'">&#129302; '+esc(d.robot.txt)+' <a href="robot" style="color:inherit;font-weight:700">Voir</a></div>';h+='<div class="tiles" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px"><div class="tile"><div class="tv">'+d.users.length+'</div><div class="tl">Comptes</div></div><div class="tile"><div class="tv">'+d.online+'</div><div class="tl">En ligne</div></div><div class="tile"><div class="tv">'+d.visits.today+'</div><div class="tl">Pages vues auj.</div></div></div><div class="plcount">'+d.visits.week+' pages vues sur les 7 derniers jours (tous visiteurs, connectés ou non)</div>';
+d.users.forEach(function(u){h+='<div class="card urow"><div class="pzh"><b>'+(u.on?'<span class="dot ok"></span>':'')+esc(u.n)+(u.me?' (toi)':'')+'</b><span>'+u.pts+' pts &middot; '+u.np+' pari'+(u.np>1?'s':'')+'</span></div><div class="infos" style="margin-top:6px;padding-top:8px"><div><div class="k">Inscrit le</div><div class="v">'+dts(u.cr)+'</div></div><div><div class="k">Dernière connexion</div><div class="v">'+ago(u.ll)+'</div></div><div><div class="k">Vu pour la dernière fois</div><div class="v">'+(u.on?'en ligne':ago(u.ls))+'</div></div><div><div class="k">Connexions</div><div class="v">'+u.lg+'</div></div><div><div class="k">Appareil</div><div class="v">'+esc(u.dev||'–')+'</div></div></div>'+(u.me?'':'<div class="acts"><button class="lnk" data-rs="'+u.id+'" data-nm="'+esc(u.n)+'">Nouveau mot de passe</button><button class="lnk danger" data-dl="'+u.id+'" data-nm="'+esc(u.n)+'">Supprimer le compte</button></div>')+'</div>';});
+c2.innerHTML=h;var r=c2.querySelectorAll('[data-rs]');for(var i=0;i<r.length;i++)r[i].onclick=function(){var nm=this.getAttribute('data-nm');if(!confirm('Créer un nouveau mot de passe pour '+nm+' ? L&#39;ancien ne marchera plus.'.replace('&#39;',String.fromCharCode(39))))return;api('api/admin/reset',{id:+this.getAttribute('data-rs')}).then(function(x){if(x&&x.ok)say2('Nouveau mot de passe de '+x.name+' : '+x.tmp+' (donne-le-lui, il pourra le changer ensuite)',true);else say2((x&&x.err)||'Erreur.');});};
+var dl=c2.querySelectorAll('[data-dl]');for(var j=0;j<dl.length;j++)dl[j].onclick=function(){var nm=this.getAttribute('data-nm');if(!confirm('Supprimer définitivement le compte '+nm+' et tous ses paris ?'))return;api('api/admin/delete',{id:+this.getAttribute('data-dl')}).then(function(x){if(x&&x.ok){say2('Compte '+nm+' supprimé.',true);loadAdmin();}else say2((x&&x.err)||'Erreur.');});};
+}).catch(function(e){var c3=document.getElementById('pzc');if(c3)c3.innerHTML='<div class="status">'+e.message+'</div>';});}
+function pwForm(){var c=document.getElementById('pzc');c.innerHTML='<div class="card"><div class="pbt" style="margin-top:0">Changer de mot de passe</div><form class="authf" id="pwf"><input id="po" type="password" placeholder="Mot de passe actuel" autocomplete="current-password" maxlength="72"><input id="pn" type="password" placeholder="Nouveau mot de passe (8 caractères min.)" autocomplete="new-password" maxlength="72"><input id="pn2" type="password" placeholder="Confirme le nouveau" autocomplete="new-password" maxlength="72"><button class="ask" type="submit">Enregistrer</button><div class="aerr" id="perr"></div></form></div>';
+document.getElementById('pwf').onsubmit=function(e){e.preventDefault();var o=document.getElementById('po').value,n=document.getElementById('pn').value,n2=document.getElementById('pn2').value,er=document.getElementById('perr');if(n!==n2){er.textContent='Les deux nouveaux mots de passe ne sont pas identiques.';return;}if(n.length<8){er.textContent='Au moins 8 caractères.';return;}er.textContent='Enregistrement...';api('api/password',{old:o,new:n}).then(function(d){if(d&&d.ok){pzView='parier';drawParis();say2('Mot de passe changé.',true);}else er.textContent=(d&&d.err)||'Erreur.';}).catch(function(){er.textContent='Serveur injoignable.';});};}
+document.getElementById('content').addEventListener('click',function(e){var z=document.getElementById('pzc');if(z&&z.contains(e.target))pzClick(e);});
+document.getElementById('accb').onclick=function(){vue='paris';setTab('paris');if(typeof LG!=='undefined'&&LG==='khl'){setLeague('nhl');return;}render(true);try{window.scrollTo(0,0);}catch(e){}};
+loadMe();setInterval(function(){if(ME&&!document.hidden)api('api/me').then(function(d){if(d&&d.ok&&d.user){ME=d.user;}}).catch(function(){});},180000);
 initChips();render(true);pullScores();pullStandings();if(LG==='khl')setLeague('khl');
 document.addEventListener("visibilitychange",function(){if(!document.hidden){pullScores();pullStandings();}});
 window.addEventListener("focus",function(){pullScores();});
@@ -1620,9 +1810,406 @@ def k_player_detail(pid):
     rows.reverse(); P["games"]=rows; P["teamn"]=kc["K"]["eq"].get(code,{}).get("nom",code); P["teamlogo"]=kc["K"]["eq"].get(code,{}).get("logo","")
     _kpd[pid]=(time.time(),P); return P
 
+# ===================== COMPTES ET JEU DES PRONOS (aucun argent en jeu) =====================
+DB_URL=(os.environ.get("DATABASE_URL") or "").strip()
+ADMIN_USER=(os.environ.get("ADMIN_USER") or "").strip().lower()
+UNAME_RE=re.compile(r"^[A-Za-z0-9_.-]{3,20}$")
+NIGHT_RE=re.compile(r"^\d{4}-\d{2}-\d{2}$")
+SESS_DAYS=30; MAX_BUT=3; PW_ITER=200000
+def utcnow(): return datetime.now(timezone.utc)
+class Store:
+    def __init__(self):
+        self.lk=threading.RLock(); self.cx=None; self.ready=False; self.fail_t=0.0; self.err=""
+        self.kind="postgres" if DB_URL.startswith(("postgres://","postgresql://")) else "sqlite"
+        self.persistent=(self.kind=="postgres") or bool(os.environ.get("DB_PATH"))
+    def _connect(self):
+        if time.time()-self.fail_t<20: raise Exception("base injoignable, nouvel essai dans quelques secondes")
+        try:
+            if self.kind=="postgres":
+                import psycopg2
+                cx=psycopg2.connect(DB_URL,connect_timeout=10); cx.autocommit=True
+            else:
+                import sqlite3
+                cx=sqlite3.connect(os.environ.get("DB_PATH") or "nhl_paris.db",check_same_thread=False,timeout=10); cx.isolation_level=None
+            self.cx=cx
+            if not self.ready:
+                pk="SERIAL PRIMARY KEY" if self.kind=="postgres" else "INTEGER PRIMARY KEY AUTOINCREMENT"
+                for q in ("CREATE TABLE IF NOT EXISTS users(id "+pk+",uname TEXT NOT NULL,uname_lc TEXT NOT NULL UNIQUE,pw TEXT NOT NULL,created BIGINT NOT NULL,last_login BIGINT,last_seen BIGINT,logins INTEGER NOT NULL DEFAULT 0,device TEXT)",
+                          "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,created BIGINT NOT NULL,expires BIGINT NOT NULL)",
+                          "CREATE TABLE IF NOT EXISTS picks(id "+pk+",user_id INTEGER NOT NULL,night TEXT NOT NULL,kind TEXT NOT NULL,game_id BIGINT NOT NULL,sel TEXT NOT NULL,label TEXT NOT NULL,team TEXT,opp TEXT,prob INTEGER,cote REAL,start_utc TEXT,status TEXT NOT NULL DEFAULT 'attente',points INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,UNIQUE(user_id,kind,game_id,sel))",
+                          "CREATE INDEX IF NOT EXISTS picks_night ON picks(night)",
+                          "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY,n INTEGER NOT NULL DEFAULT 0)"):
+                    self._run(q)
+                self.ready=True
+            self.err=""
+        except Exception as e:
+            self.cx=None; self.fail_t=time.time(); self.err=str(e)[:200]
+            print("base de donnees KO:",self.err); raise
+    def _run(self,q,args=(),fetch=None):
+        if self.kind=="postgres": q=q.replace("?","%s")
+        cur=self.cx.cursor()
+        try:
+            cur.execute(q,tuple(args))
+            if fetch=="one": return cur.fetchone()
+            if fetch=="all": return cur.fetchall()
+            return cur.rowcount
+        finally:
+            cur.close()
+    def q(self,q,args=(),fetch=None):
+        with self.lk:
+            for attempt in (0,1):
+                if self.cx is None: self._connect()
+                try:
+                    return self._run(q,args,fetch)
+                except Exception as e:
+                    if type(e).__name__ not in ("OperationalError","InterfaceError") or attempt==1: raise
+                    try: self.cx.close()
+                    except Exception: pass
+                    self.cx=None
+DB=Store()
+# ---- mots de passe : jamais stockes en clair ----
+def pw_hash(p):
+    salt=secrets.token_bytes(16)
+    return "pbkdf2$%d$%s$%s"%(PW_ITER,salt.hex(),hashlib.pbkdf2_hmac("sha256",p.encode("utf-8"),salt,PW_ITER).hex())
+def pw_ok(p,stored):
+    try:
+        _,it,salt,h=stored.split("$")
+        return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256",p.encode("utf-8"),bytes.fromhex(salt),int(it)).hex(),h)
+    except Exception:
+        return False
+_DUMMY=pw_hash("pas-un-vrai-compte")
+def tok_h(t): return hashlib.sha256(t.encode("utf-8")).hexdigest()
+def device_of(ua):
+    u=(ua or "").lower()
+    os_="Android" if "android" in u else "iPhone" if "iphone" in u else "iPad" if "ipad" in u else "Windows" if "windows" in u else "Mac" if ("macintosh" in u or "mac os" in u) else "Linux" if "linux" in u else "Autre"
+    br="Samsung Internet" if "samsungbrowser" in u else "Edge" if "edg/" in u else "Opera" if "opr/" in u else "Firefox" if "firefox" in u else "Chrome" if ("chrome" in u or "crios" in u) else "Safari" if "safari" in u else "Autre"
+    return os_+" · "+br
+# ---- limites anti-abus (en memoire seulement, rien n'est enregistre) ----
+_rl={}; _rll=threading.Lock()
+def rl_count(k,win):
+    now=time.time()
+    with _rll:
+        l=[t for t in _rl.get(k,[]) if now-t<win]; _rl[k]=l; return len(l)
+def rl_add(k):
+    with _rll: _rl.setdefault(k,[]).append(time.time())
+def rl_clear(k):
+    with _rll: _rl.pop(k,None)
+def client_ip(h):
+    xf=(h.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    return xf or h.client_address[0]
+# ---- sessions ----
+def new_session(uid):
+    t=secrets.token_urlsafe(32); now=int(time.time())
+    DB.q("INSERT INTO sessions(token,user_id,created,expires) VALUES(?,?,?,?)",(tok_h(t),uid,now,now+SESS_DAYS*86400))
+    if random.random()<0.05: DB.q("DELETE FROM sessions WHERE expires<?",(now,))
+    return t
+def user_from_tok(t):
+    if not t or len(t)>100: return None
+    r=DB.q("SELECT u.id,u.uname,u.uname_lc FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",(tok_h(t),int(time.time())),"one")
+    return {"id":r[0],"name":r[1],"lc":r[2]} if r else None
+def is_admin(u): return bool(u) and ADMIN_USER!="" and u["lc"]==ADMIN_USER
+_seen={}; _seenl=threading.Lock()
+def touch_tok(t):
+    now=time.time(); k=tok_h(t)
+    with _seenl:
+        if now-_seen.get(k,0)<120: return
+        _seen[k]=now
+    def go():
+        try: DB.q("UPDATE users SET last_seen=? WHERE id=(SELECT user_id FROM sessions WHERE token=? AND expires>?)",(int(now),k,int(now)))
+        except Exception: pass
+    threading.Thread(target=go,daemon=True).start()
+def count_visit():
+    try: DB.q("INSERT INTO visits(day,n) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=visits.n+1",(datetime.now(FUSEAU).strftime("%Y-%m-%d"),))
+    except Exception: pass
+# ---- cotes et soirees ouvertes aux paris ----
+def cote_of(p):
+    try: p=float(p)
+    except Exception: p=50.0
+    p=max(2.0,min(98.0,p))
+    return round(max(1.05,min(50.0,100.0/p)),2)
+def game_open(g,now):
+    try: return datetime.fromisoformat((g.get("utc") or "").replace("Z","+00:00"))>now
+    except Exception: return False
+def nights_index():
+    out=[]; d=get_data_cached() or {}
+    if d.get("an"):
+        n=d.get("night") or (d["an"][0].get("night") or "")
+        if n: out.append({"night":n,"games":[g for g in d["an"] if g.get("id")]})
+    for day in (avenir_cached() or []):
+        if day.get("date") and day["date"] not in [o["night"] for o in out]:
+            out.append({"night":day["date"],"games":[g for g in day.get("games") or [] if g.get("id")]})
+    return out
+def find_game(gid):
+    for n in nights_index():
+        for g in n["games"]:
+            if g.get("id")==gid: return n["night"],g
+    return None,None
+def night_payload(night,games,uid):
+    now=utcnow()
+    mine=DB.q("SELECT kind,game_id,sel,status,points,cote FROM picks WHERE user_id=? AND night=? AND kind<>'bonus'",(uid,night),"all")
+    tr=DB.q("SELECT kind,game_id,sel,COUNT(*) FROM picks WHERE night=? AND kind<>'bonus' GROUP BY kind,game_id,sel",(night,),"all")
+    nb=DB.q("SELECT COUNT(DISTINCT user_id) FROM picks WHERE night=? AND kind<>'bonus'",(night,),"one")[0]
+    gv=[]
+    for g in games:
+        pd=int(round(g.get("pd") or 50)); pe=100-pd; pl=[]
+        for side,lst in ((g["ext"],g.get("je") or []),(g["dom"],g.get("jd") or [])):
+            for p in lst:
+                if p.get("id"): pl.append({"id":str(p["id"]),"n":p.get("nom",""),"t":side,"b":p.get("but",0) or 0,"c":cote_of(p.get("but",0))})
+        pl.sort(key=lambda x:-x["b"])
+        gv.append({"id":g["id"],"ext":g["ext"],"dom":g["dom"],"heure":g.get("heure",""),"jour":g.get("jour",""),"open":game_open(g,now),"win":[{"sel":g["ext"],"p":pe,"c":cote_of(pe)},{"sel":g["dom"],"p":pd,"c":cote_of(pd)}],"pl":pl})
+    return {"night":night,"games":gv,"bettors":int(nb or 0),
+            "mine":[{"k":k,"g":int(gi),"s":s,"st":st,"pts":int(pts or 0),"c":float(c or 1)} for k,gi,s,st,pts,c in mine],
+            "trend":[{"k":k,"g":int(gi),"s":s,"n":int(n)} for k,gi,s,n in tr]}
+# ---- reglement des paris quand les matchs sont termines ----
+_box={}
+def played_ids(gid):
+    if gid in _box: return _box[gid]
+    try:
+        pb=getj(NHL+"/gamecenter/"+str(gid)+"/boxscore").get("playerByGameStats") or {}
+        s=set()
+        for side in ("awayTeam","homeTeam"):
+            for grp in ("forwards","defense","goalies"):
+                for p in (pb.get(side) or {}).get(grp) or []:
+                    if p.get("playerId"): s.add(str(p["playerId"]))
+        if s: _box[gid]=s; return s
+    except Exception as e:
+        print("feuille de match KO",gid,e)
+    return None
+def scorer_ids(gid,g):
+    ids=set(); seen=False
+    for x in g.get("goals") or []:
+        if ((x.get("periodDescriptor") or {}).get("periodType") or "").upper()=="SO": continue
+        seen=True
+        if x.get("playerId"): ids.add(str(x["playerId"]))
+    if seen and not ids:
+        try:
+            for per in (getj(NHL+"/gamecenter/"+str(gid)+"/landing").get("summary") or {}).get("scoring") or []:
+                if ((per.get("periodDescriptor") or {}).get("periodType") or "").upper()=="SO": continue
+                for x in per.get("goals") or []:
+                    if x.get("playerId"): ids.add(str(x["playerId"]))
+        except Exception as e:
+            print("buteurs KO",gid,e)
+    return ids
+_lk_settle=threading.Lock(); _last_settle=[0.0]
+def settle(force=False):
+    if not force and time.time()-_last_settle[0]<60: return
+    if not _lk_settle.acquire(blocking=False): return
+    try:
+        _last_settle[0]=time.time()
+        for (night,) in DB.q("SELECT DISTINCT night FROM picks WHERE status='attente'",(),"all"):
+            if not NIGHT_RE.match(night or ""): continue
+            try: sc=getj(NHL+"/score/"+night).get("games",[]) or []
+            except Exception as e:
+                print("resultats KO",night,e); continue
+            G={int(g["id"]):g for g in sc if g.get("id") and g.get("gameState") in ("OFF","FINAL")}
+            if not G: continue
+            for rid,uid,kind,gid,sel,cote in DB.q("SELECT id,user_id,kind,game_id,sel,cote FROM picks WHERE night=? AND status='attente' AND kind<>'bonus'",(night,),"all"):
+                g=G.get(int(gid))
+                if not g: continue
+                ht=g.get("homeTeam") or {}; at=g.get("awayTeam") or {}
+                hs=ht.get("score",0) or 0; as_=at.get("score",0) or 0
+                if kind=="vainqueur":
+                    st="gagne" if ((sel==pname(ht.get("abbrev")) and hs>as_) or (sel==pname(at.get("abbrev")) and as_>hs)) else "perdu"
+                elif sel in scorer_ids(int(gid),g): st="gagne"
+                else:
+                    pl=played_ids(int(gid)); st="rembourse" if (pl is not None and sel not in pl) else "perdu"
+                DB.q("UPDATE picks SET status=?,points=? WHERE id=? AND status='attente'",(st,int(round(10*float(cote or 1))) if st=="gagne" else 0,rid))
+            for uid,n,w,pts in DB.q("SELECT user_id,COUNT(*),SUM(CASE WHEN status='gagne' THEN 1 ELSE 0 END),SUM(points) FROM picks WHERE night=? AND kind='buteur' GROUP BY user_id",(night,),"all"):
+                if int(n)==MAX_BUT and int(w or 0)==MAX_BUT:
+                    DB.q("INSERT INTO picks(user_id,night,kind,game_id,sel,label,team,opp,prob,cote,start_utc,status,points,created) VALUES(?,?,'bonus',?,'combine','Carton plein : 3 buteurs sur 3','','',0,2,'','gagne',?,?) ON CONFLICT DO NOTHING",(uid,night,int(night.replace("-","")),int(pts or 0),int(time.time())))
+    except Exception as e:
+        print("reglement KO",e)
+    finally:
+        _lk_settle.release()
+def settle_loop():
+    time.sleep(30)
+    while True:
+        try:
+            if DB.q("SELECT 1 FROM picks WHERE status='attente' LIMIT 1",(),"one"): settle(True)
+        except Exception: pass
+        time.sleep(300)
+# ---- classement ----
+def board_rows():
+    rows=DB.q("SELECT u.id,u.uname,COALESCE(SUM(p.points),0),COALESCE(SUM(CASE WHEN p.status='gagne' AND p.kind<>'bonus' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN p.status IN ('gagne','perdu') AND p.kind<>'bonus' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN p.status='attente' THEN 1 ELSE 0 END),0) FROM users u LEFT JOIN picks p ON p.user_id=u.id GROUP BY u.id,u.uname",(),"all")
+    L=[{"id":r[0],"n":r[1],"pts":int(r[2]),"w":int(r[3]),"t":int(r[4]),"att":int(r[5])} for r in rows]
+    L.sort(key=lambda x:(-x["pts"],-x["w"],x["n"].lower()))
+    for i,x in enumerate(L): x["rank"]=L[i-1]["rank"] if i and L[i-1]["pts"]==x["pts"] else i+1
+    return L
+def me_payload(u):
+    if not u: return None
+    b=board_rows(); r=next((x for x in b if x["id"]==u["id"]),None)
+    return {"name":u["name"],"pts":r["pts"] if r else 0,"rank":r["rank"] if r else None,"nb":len(b),"admin":is_admin(u)}
+# ---- les routes /api ----
+def E(m): return ({"ok":False,"err":m},200)
+def api_signup(h,u,qs,b):
+    name=str(b.get("u") or "").strip(); p=str(b.get("p") or "")
+    if not UNAME_RE.match(name): return E("Pseudo : 3 à 20 caractères (lettres, chiffres, point, tiret ou _), sans espace.")
+    if len(p)<8 or len(p)>72: return E("Mot de passe : au moins 8 caractères.")
+    if rl_count("su:"+client_ip(h),3600)>=5: return E("Trop de comptes créés depuis cet appareil. Réessaie plus tard.")
+    hp=pw_hash(p); now=int(time.time())
+    with DB.lk:
+        if DB.q("SELECT 1 FROM users WHERE uname_lc=?",(name.lower(),),"one"): return E("Ce pseudo est déjà pris.")
+        DB.q("INSERT INTO users(uname,uname_lc,pw,created,last_login,last_seen,logins,device) VALUES(?,?,?,?,?,?,1,?)",(name,name.lower(),hp,now,now,now,device_of(h.headers.get("User-Agent"))))
+        uid=DB.q("SELECT id FROM users WHERE uname_lc=?",(name.lower(),),"one")[0]
+    rl_add("su:"+client_ip(h))
+    return ({"ok":True,"user":me_payload({"id":uid,"name":name,"lc":name.lower()})},200,new_session(uid))
+def api_login(h,u,qs,b):
+    name=str(b.get("u") or "").strip(); p=str(b.get("p") or ""); lc=name.lower(); ip=client_ip(h)
+    k1="lf:"+ip+":"+lc; k2="lfip:"+ip
+    if rl_count(k1,900)>=5 or rl_count(k2,900)>=20: return E("Trop d'essais ratés. Réessaie dans 15 minutes.")
+    r=DB.q("SELECT id,uname,pw FROM users WHERE uname_lc=?",(lc,),"one") if UNAME_RE.match(name) else None
+    if not pw_ok(p,r[2] if r else _DUMMY) or not r:
+        rl_add(k1); rl_add(k2); return E("Pseudo ou mot de passe incorrect.")
+    rl_clear(k1); now=int(time.time())
+    DB.q("UPDATE users SET last_login=?,last_seen=?,logins=logins+1,device=? WHERE id=?",(now,now,device_of(h.headers.get("User-Agent")),r[0]))
+    return ({"ok":True,"user":me_payload({"id":r[0],"name":r[1],"lc":lc})},200,new_session(r[0]))
+def api_logout(h,u,qs,b):
+    t=h._sid()
+    if t: DB.q("DELETE FROM sessions WHERE token=?",(tok_h(t),))
+    return ({"ok":True},200,"")
+def api_me(h,u,qs,b):
+    if u: settle()
+    return ({"ok":True,"user":me_payload(u)},200)
+def api_paris(h,u,qs,b):
+    settle(); idx=nights_index()
+    nights=[{"night":n["night"],"n":len(n["games"])} for n in idx]
+    want=qs.get("night","")
+    now=utcnow()
+    sel=next((n for n in idx if n["night"]==want),None) or next((n for n in idx if any(game_open(g,now) for g in n["games"])),None) or (idx[0] if idx else None)
+    return ({"ok":True,"nights":nights,"data":night_payload(sel["night"],sel["games"],u["id"]) if sel else None,"user":me_payload(u)},200)
+def api_pick(h,u,qs,b):
+    kind=b.get("k"); sel=str(b.get("s") or "")[:20]; add=b.get("add") is not False
+    if kind not in ("buteur","vainqueur"): return E("Type de pari inconnu.")
+    try: gid=int(b.get("g"))
+    except Exception: return E("Match inconnu.")
+    night,g=find_game(gid)
+    if not g: return E("Ce match n'est plus proposé.")
+    if not game_open(g,utcnow()): return E("Trop tard : le match a commencé, les paris sont fermés.")
+    with DB.lk:
+        if not add:
+            DB.q("DELETE FROM picks WHERE user_id=? AND kind=? AND game_id=? AND sel=? AND status='attente'",(u["id"],kind,gid,sel))
+        else:
+            if kind=="vainqueur":
+                if sel not in (g["ext"],g["dom"]): return E("Équipe inconnue.")
+                pd=int(round(g.get("pd") or 50)); prob=pd if sel==g["dom"] else 100-pd
+                label=(get_data_cached().get("eq",{}).get(sel) or {}).get("nom",sel); team=sel; opp=g["ext"] if sel==g["dom"] else g["dom"]
+                DB.q("DELETE FROM picks WHERE user_id=? AND kind='vainqueur' AND game_id=? AND status='attente'",(u["id"],gid))
+            else:
+                pl=None
+                for side,lst in ((g["ext"],g.get("je") or []),(g["dom"],g.get("jd") or [])):
+                    for p in lst:
+                        if str(p.get("id"))==sel: pl=(side,p)
+                if not pl: return E("Joueur inconnu pour ce match.")
+                if DB.q("SELECT 1 FROM picks WHERE user_id=? AND kind='buteur' AND game_id=? AND sel=?",(u["id"],gid,sel),"one"): pass
+                elif DB.q("SELECT COUNT(*) FROM picks WHERE user_id=? AND night=? AND kind='buteur'",(u["id"],night),"one")[0]>=MAX_BUT:
+                    return E("Maximum 3 buteurs par soirée : retires-en un avant d'en ajouter un autre.")
+                prob=pl[1].get("but",0) or 0; label=pl[1].get("nom",""); team=pl[0]; opp=g["dom"] if pl[0]==g["ext"] else g["ext"]
+            DB.q("INSERT INTO picks(user_id,night,kind,game_id,sel,label,team,opp,prob,cote,start_utc,status,points,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,'attente',0,?) ON CONFLICT DO NOTHING",(u["id"],night,kind,gid,sel,label,team,opp,int(prob),cote_of(prob),g.get("utc",""),int(time.time())))
+    games=next((n["games"] for n in nights_index() if n["night"]==night),[])
+    return ({"ok":True,"data":night_payload(night,games,u["id"]),"user":me_payload(u)},200)
+def api_mes(h,u,qs,b):
+    out=[]; cur=None
+    for nt,k,gid,sel,lab,team,opp,prob,c,st,pts in DB.q("SELECT night,kind,game_id,sel,label,team,opp,prob,cote,status,points FROM picks WHERE user_id=? ORDER BY night DESC,id ASC LIMIT 400",(u["id"],),"all"):
+        if not cur or cur["night"]!=nt: cur={"night":nt,"pts":0,"picks":[]}; out.append(cur)
+        cur["pts"]+=int(pts or 0)
+        cur["picks"].append({"k":k,"l":lab,"t":team or "","o":opp or "","p":int(prob or 0),"c":float(c or 1),"st":st,"pts":int(pts or 0)})
+    return ({"ok":True,"nights":out,"user":me_payload(u)},200)
+def api_board(h,u,qs,b):
+    settle()
+    return ({"ok":True,"rows":[dict({k:x[k] for k in ("n","pts","w","t","att","rank")},me=(x["id"]==u["id"])) for x in board_rows()]},200)
+def api_password(h,u,qs,b):
+    old=str(b.get("old") or ""); new=str(b.get("new") or "")
+    if len(new)<8 or len(new)>72: return E("Nouveau mot de passe : au moins 8 caractères.")
+    r=DB.q("SELECT pw FROM users WHERE id=?",(u["id"],),"one")
+    if not r or not pw_ok(old,r[0]): return E("Mot de passe actuel incorrect.")
+    DB.q("UPDATE users SET pw=? WHERE id=?",(pw_hash(new),u["id"])); DB.q("DELETE FROM sessions WHERE user_id=?",(u["id"],))
+    return ({"ok":True},200,new_session(u["id"]))
+def api_admin(h,u,qs,b):
+    now=int(time.time())
+    rows=DB.q("SELECT u.id,u.uname,u.created,u.last_login,u.logins,u.last_seen,u.device,COUNT(p.id),COALESCE(SUM(p.points),0) FROM users u LEFT JOIN picks p ON p.user_id=u.id GROUP BY u.id,u.uname,u.created,u.last_login,u.logins,u.last_seen,u.device ORDER BY COALESCE(u.last_seen,0) DESC",(),"all")
+    vis=DB.q("SELECT day,n FROM visits ORDER BY day DESC LIMIT 7",(),"all")
+    today=datetime.now(FUSEAU).strftime("%Y-%m-%d")
+    us=[{"id":r[0],"n":r[1],"cr":r[2],"ll":r[3],"lg":int(r[4] or 0),"ls":r[5],"dev":r[6] or "","np":int(r[7]),"pts":int(r[8]),"on":bool(r[5] and now-int(r[5])<300),"me":r[0]==u["id"]} for r in rows]
+    return ({"ok":True,"robot":robot_mini(),"storage":{"kind":DB.kind,"persistent":DB.persistent},"visits":{"today":sum(int(n) for d,n in vis if d==today),"week":sum(int(n) for d,n in vis)},"online":sum(1 for x in us if x["on"]),"users":us},200)
+def api_admin_reset(h,u,qs,b):
+    try: uid=int(b.get("id"))
+    except Exception: return E("Compte inconnu.")
+    r=DB.q("SELECT uname FROM users WHERE id=?",(uid,),"one")
+    if not r: return E("Compte inconnu.")
+    tmp="".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
+    DB.q("UPDATE users SET pw=? WHERE id=?",(pw_hash(tmp),uid)); DB.q("DELETE FROM sessions WHERE user_id=?",(uid,))
+    return ({"ok":True,"name":r[0],"tmp":tmp},200)
+def api_admin_delete(h,u,qs,b):
+    try: uid=int(b.get("id"))
+    except Exception: return E("Compte inconnu.")
+    if uid==u["id"]: return E("Tu ne peux pas supprimer ton propre compte admin.")
+    with DB.lk:
+        DB.q("DELETE FROM picks WHERE user_id=?",(uid,)); DB.q("DELETE FROM sessions WHERE user_id=?",(uid,)); DB.q("DELETE FROM users WHERE id=?",(uid,))
+    return ({"ok":True},200)
+API={("POST","/api/signup"):(api_signup,0),("POST","/api/login"):(api_login,0),("POST","/api/logout"):(api_logout,0),("GET","/api/me"):(api_me,0),
+     ("GET","/api/paris"):(api_paris,1),("POST","/api/pick"):(api_pick,1),("GET","/api/mes"):(api_mes,1),("GET","/api/board"):(api_board,1),("POST","/api/password"):(api_password,1),
+     ("GET","/api/admin"):(api_admin,2),("POST","/api/admin/reset"):(api_admin_reset,2),("POST","/api/admin/delete"):(api_admin_delete,2)}
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
+    def _sid(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k,_,v=part.strip().partition("=")
+            if k=="sid": return v.strip()
+        return ""
+    def _cookie(self,tok):
+        sec="; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower()=="https" else ""
+        if not tok: return "sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"+sec
+        return "sid="+tok+"; Path=/; Max-Age="+str(SESS_DAYS*86400)+"; HttpOnly; SameSite=Lax"+sec
+    def _send_json(self,obj,code=200,tok=None):
+        b=json.dumps(obj,ensure_ascii=True).encode("utf-8")
+        self.send_response(code); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(b)))
+        if tok is not None: self.send_header("Set-Cookie",self._cookie(tok))
+        self.end_headers(); self.wfile.write(b)
+    def _api(self,method):
+        path=self.path.split("?",1)[0]; qs={}
+        if "?" in self.path:
+            for k,v in urllib.parse.parse_qs(self.path.split("?",1)[1]).items(): qs[k]=v[0][:40]
+        ent=API.get((method,path))
+        if not ent: return self._send_json({"ok":False,"err":"Route inconnue."},404)
+        b={}
+        if method=="POST":
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()!="application/json": return self._send_json({"ok":False,"err":"Format invalide."},415)
+            try: n=int(self.headers.get("Content-Length") or 0)
+            except Exception: n=0
+            if n>8192: return self._send_json({"ok":False,"err":"Requête trop grosse."},413)
+            try: b=json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n>0 else {}
+            except Exception: return self._send_json({"ok":False,"err":"Requête illisible."},400)
+            if not isinstance(b,dict): return self._send_json({"ok":False,"err":"Requête illisible."},400)
+        fn,need=ent
+        try:
+            u=user_from_tok(self._sid()) if (need or path=="/api/me") else None
+            if need and not u: return self._send_json({"ok":False,"err":"Connecte-toi d'abord.","auth":False},401)
+            if need==2 and not is_admin(u): return self._send_json({"ok":False,"err":"Accès réservé à l'administrateur."},403)
+            r=fn(self,u,qs,b)
+        except Exception as e:
+            print("API KO",path,type(e).__name__,e)
+            r=({"ok":False,"err":"Base de données indisponible pour le moment. Réessaie dans un instant."},200)
+        self._send_json(r[0],r[1],r[2] if len(r)>2 else None)
+    def do_POST(self):
+        if self.path.startswith("/api/"): return self._api("POST")
+        self.send_response(404); self.send_header("Content-Length","0"); self.end_headers()
+    def do_HEAD(self):
+        self.send_response(200); self.send_header("Content-Type","text/plain"); self.send_header("Content-Length","0"); self.end_headers()
+    def _robot(self):
+        js=self.path.split("?",1)[0]=="/robot.json"
+        if ROBOT is None:
+            b=(json.dumps({"actif":False,"err":ROBOT_ERR},ensure_ascii=True) if js else "<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Robot anti-veille</title></head><body style='font-family:Georgia,serif;background:#ece2cc;color:#2b2217;padding:20px'><h2>Robot anti-veille absent</h2><p>"+ROBOT_ERR+"</p><p><a href='/'>Retour au site</a></p></body></html>").encode("utf-8")
+        else:
+            b=(json.dumps(ROBOT.etat_json(),ensure_ascii=True) if js else ROBOT.page_etat()).encode("utf-8")
+        self.send_response(200); self.send_header("Content-Type",("application/json" if js else "text/html")+"; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
+        if self.path.startswith("/ping"):
+            self.send_response(200); self.send_header("Content-Type","text/plain"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length","2"); self.end_headers(); self.wfile.write(b"ok"); return
+        if self.path.split("?",1)[0] in ("/robot","/robot.json"): return self._robot()
+        if self.path.startswith("/api/"): return self._api("GET")
+        _t=self._sid()
+        if _t: touch_tok(_t)
         if self.path.startswith("/khl/") and not self.path.startswith("/khl/diag.json"):
             pth=self.path.split("?",1)[0]; qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             try:
@@ -1681,6 +2268,7 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
         if self.path.startswith("/favicon"):
             self.send_response(404); self.end_headers(); return
+        threading.Thread(target=count_visit,daemon=True).start()
         try:
             html=PAGE.replace("__DATA__", json.dumps(get_data_cached(), ensure_ascii=True))
         except Exception as ex:
@@ -1694,6 +2282,40 @@ if len(sys.argv)>1 and sys.argv[1]=="export":
 PORT=int(os.environ.get("PORT","8090"))
 socketserver.ThreadingTCPServer.allow_reuse_address=True
 socketserver.ThreadingTCPServer.daemon_threads=True
+threading.Thread(target=settle_loop,daemon=True).start()
+print("Comptes :",DB.kind,"(conserves)" if DB.persistent else "(TEMPORAIRE : ajoute DATABASE_URL)","| admin :",ADMIN_USER or "aucun (ajoute ADMIN_USER)")
+# ===================== ROBOT ANTI-VEILLE (fichier robot.py a cote de serveur.py) =====================
+def _nhl_live(): return any(isinstance(g,dict) and g.get("etat") in ("LIVE","CRIT") for g in (_sc.get("d") or []))
+def _khl_live(): return any(isinstance(g,dict) and g.get("etat")=="LIVE" for g in (_klv.get("d") or []))
+def robot_mini():
+    if ROBOT is None: return {"ok":False,"txt":"Robot anti-veille absent : ajoute robot.py sur GitHub à côté de serveur.py."}
+    e=ROBOT.etat_json(); p=e["ping"]
+    if not e["url"]: return {"ok":False,"txt":"Robot actif, mais l'adresse publique du site est inconnue (normal en local)."}
+    if p["n"]==0: return {"ok":True,"txt":"Robot anti-veille actif : première visite dans moins d'une minute."}
+    if p["res"]=="OK": return {"ok":True,"txt":"Robot anti-veille actif : le site reste éveillé (dernière visite "+ROBOT._ilya(p["t"])+")."}
+    return {"ok":False,"txt":"Robot anti-veille : dernière visite ratée ("+str(p["res"])[:60]+"), nouvel essai sous 1 min."}
+ROBOT=None; ROBOT_ERR=""
+try:
+    try: _ici=os.path.dirname(os.path.abspath(__file__))
+    except NameError: _ici=os.getcwd()
+    if _ici not in sys.path: sys.path.insert(0,_ici)
+    import robot as ROBOT
+    ROBOT.demarrer([
+        ("Scores NHL en direct",get_scores_cached,lambda: 12 if _nhl_live() else 60,0),
+        ("Matchs NHL du jour et analyses",get_data_cached,150,3),
+        ("Classement NHL",get_standings_cached,120,8),
+        ("Matchs NHL à venir",avenir_cached,600,25),
+        ("Données KHL",k_cached,240,45),
+        ("Scores KHL en direct",k_live,lambda: 27 if _khl_live() else 120,70),
+        ("Fiches joueurs NHL",players_index,1800,100),
+        ("Fiches joueurs KHL",k_players_index,1800,140),
+    ])
+except ImportError:
+    ROBOT=None; ROBOT_ERR="Le fichier robot.py n'est pas sur GitHub à côté de serveur.py : ajoute-le pour que le site ne s'endorme plus."
+    print("Robot anti-veille : absent (ajoute robot.py a cote de serveur.py)")
+except Exception as e:
+    ROBOT=None; ROBOT_ERR="Le robot n'a pas pu démarrer : "+str(e)[:200]
+    print("Robot anti-veille KO:",type(e).__name__,e)
 print("Serveur lance sur le port",PORT,"(multi-connexions)")
 with socketserver.ThreadingTCPServer(("0.0.0.0",PORT),H) as s:
     s.serve_forever()
