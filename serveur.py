@@ -554,7 +554,7 @@ def get_data_cached():
         _lk_data.release()
 
 PAGE = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NHL/KHL Analyzer by xLeo62</title>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;1,600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#e8f1f9;--panel:#ffffff;--panel2:#f2f8fd;--fg:#0b2238;--muted:#5d7694;--line:#d4e4f1;--ice:#0a6cb4;--red:#d2232f}
 *{box-sizing:border-box}
@@ -667,6 +667,8 @@ body.khl .bl{background:rgba(181,19,46,.2)}
 body.khl .refresh{box-shadow:0 3px 10px rgba(181,19,46,.3)}
 body.khl .nhlonly{display:none !important}
 body.khl h2::after{background:linear-gradient(90deg,rgba(181,19,46,.3),transparent)}
+body.khl .bar .e{background:linear-gradient(90deg,#3d5a96,#1b2f5e)}body.khl .bar .d{background:linear-gradient(90deg,#b5132e,#dc3450)}
+body.khl .live,body.khl .butbanner{background:#d81f3c}
 body.khl .card::before{background:linear-gradient(180deg,var(--ice),rgba(181,19,46,.22))}
 body:not(.khl) #khlv{display:none}
 #khlv{margin-top:12px}
@@ -679,6 +681,10 @@ body:not(.khl) #khlv{display:none}
 .klogos img{max-width:100%;max-height:100%}
 .kplayer{display:flex;gap:12px;align-items:center}
 .kplayer img{width:70px;height:70px;border-radius:50%;object-fit:cover;background:var(--panel2);border:1px solid var(--line)}
+#kc.anim{animation:fadein .35s ease}
+img.kflag,.prow img.kflag{width:18px;height:18px;border-radius:50%;border:1px solid var(--line);object-fit:cover;vertical-align:middle;background:#fff}
+table.stand tr.kcut td{border-bottom:2px solid var(--ice)}
+.tbtn img{object-fit:contain}
 #khltxt{width:100%;height:160px;margin-top:10px;font-family:monospace;font-size:11px;border:1px solid var(--line);border-radius:10px;padding:8px;display:none}
 .pbtn{width:100%;margin-top:11px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--ice);text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .pbtn b{font-weight:700}.pbtn span{font-weight:500;color:var(--muted);font-size:11px;white-space:nowrap}
@@ -696,6 +702,7 @@ table.ptab tr[data-pid]{cursor:pointer}
 .ot{font-size:10px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:4px;padding:1px 5px;vertical-align:middle;letter-spacing:.5px;font-weight:600}
 .ppb{font-size:9px;background:var(--ice);color:#fff;border-radius:3px;padding:1px 4px;margin-left:4px;font-family:'Oswald',sans-serif;vertical-align:middle;letter-spacing:.5px}
 #td .card,#td2 .card{background:linear-gradient(180deg,#f8fcfe,#edf5fc);box-shadow:none}
+body.thD #td .card,body.thD #td2 .card,body.thD #ktd .card{background:var(--panel2)}
 #td h2,#td2 h2{margin-top:16px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tbtn{background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 5px;display:flex;flex-direction:column;align-items:center;gap:5px;box-shadow:0 3px 12px rgba(11,34,56,.06);transition:transform .08s ease}
@@ -709,11 +716,158 @@ table.ptab tr[data-pid]{cursor:pointer}
 .thn{font-family:'Oswald',sans-serif;font-size:20px;font-weight:700;line-height:1.1}
 .thr{font-family:'Oswald',sans-serif;color:var(--ice);font-size:13px;font-weight:700;margin-top:3px;letter-spacing:.5px}
 .thf{font-size:11.5px;color:var(--muted);margin-top:2px}
-</style></head><body><div class="wrap">
-<header><span class="bl a"></span><span class="bl b"></span><h1><span class="lgn">NHL</span><span class="sl">/</span><span class="lgk">KHL</span> <span class="p">ANALYZER</span><small>by xLeo62</small></h1><button class="refresh" id="refresh">&#8635; Live</button></header>
+
+/* ================= D : CARTE DE COLLECTION RETRO ================= */
+body.thD{--bg:#ece2cc;--panel:#fbf5e6;--panel2:#f3e9d2;--fg:#2b2217;--muted:#7c6b54;--line:#d6c4a0;--ice:#1d4b78;--red:#b3302e;font-family:Georgia,"Times New Roman",serif}
+body.thD.khl{--ice:#7d1d23;--red:#2f5a3c;--bg:#eadfca}
+body.thD::before{background:repeating-linear-gradient(45deg,rgba(120,90,40,.035) 0 2px,transparent 2px 6px),radial-gradient(1200px 800px at 50% 0%,rgba(255,250,235,.85),transparent 70%),radial-gradient(circle at 50% 50%,transparent 55%,rgba(90,60,20,.2) 100%)}
+body.thD header{background:var(--ice);border:0;border-radius:6px;box-shadow:0 0 0 4px var(--bg),0 0 0 6px var(--ice),0 12px 22px rgba(60,40,10,.25)}
+body.thD header::before{border-color:rgba(251,245,230,.22)}body.thD header::after{background:rgba(251,245,230,.25)}body.thD .bl{background:rgba(251,245,230,.16)}
+body.thD h1{color:#fbf5e6;letter-spacing:2px}body.thD h1 .p{color:#f0c96a}body.thD h1 small{color:#f0e3c2;font-family:Georgia,serif;font-style:italic;letter-spacing:.5px;text-transform:none}
+body.thD:not(.khl) h1 .lgk,body.thD.khl h1 .lgn,body.thD h1 .sl{color:rgba(251,245,230,.45)}
+body.thD .refresh{background:#f0c96a;color:#2b2217;border-radius:4px;box-shadow:0 2px 0 rgba(60,40,10,.3)}
+body.thD .card,body.thD .tbtn,body.thD .tile,body.thD .status,body.thD .dchip,body.thD .legbtn,body.thD .leg,body.thD #rep,body.thD .back,body.thD table.stand,body.thD table.gl10,body.thD .lsw,body.thD .tabs,body.thD .search input,body.thD .ch{background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 0 rgba(90,60,20,.12)}
+body.thD .card{padding:18px;box-shadow:inset 0 0 0 6px var(--panel),inset 0 0 0 7px var(--line),0 3px 0 rgba(90,60,20,.14),0 12px 22px rgba(90,60,20,.12)}
+body.thD .card::before{display:none}
+body.thD .tabs button,body.thD .lsw button{border-radius:4px}
+body.thD .tabs button.on,body.thD .dchip.on{background:var(--ice);color:#fbf5e6;box-shadow:none}
+body.thD .lsw button[data-lg="nhl"].on{background:#1d4b78;box-shadow:none}body.thD .lsw button[data-lg="khl"].on{background:#7d1d23;box-shadow:none}
+body.thD .search .ask{background:var(--ice);border-radius:4px}
+body.thD h2{color:var(--red);font-family:Georgia,serif;font-style:italic;text-transform:none;letter-spacing:0;font-size:19px}
+body.thD h2::after{background:repeating-linear-gradient(90deg,var(--line) 0 6px,transparent 6px 10px);height:2px}
+body.thD .logo{background:#fffaf0;border:2px solid var(--line);box-shadow:0 2px 0 rgba(90,60,20,.15)}
+body.thD .xg{background:var(--panel2);border:1px dashed var(--line);border-radius:4px}
+body.thD .bar{background:#e3d6b8;border-radius:3px;height:11px}body.thD .bar .e{background:var(--red)}body.thD .bar .d{background:var(--ice)}
+body.thD .live,body.thD.khl .live{background:#c62828;border-radius:3px}body.thD .butbanner{border-radius:0}
+body.thD .time{color:var(--red);font-style:italic;font-family:Georgia,serif;text-transform:none;letter-spacing:0}
+body.thD table.gl10 th,body.thD table.stand th{background:var(--panel2)}
+body.thD table.stand tr:nth-child(even) td{background:rgba(214,196,160,.15)}
+body.thD .pbtn{background:var(--panel2);border:1px solid var(--line);border-radius:4px}
+body.thD .goalies{border-top:1px dashed var(--line);font-style:italic}
+.pzok{background:#e6efdc;border:1px solid #b9cf9f;color:#2f5a2c;border-radius:6px;padding:10px 12px;font-size:13px;line-height:1.45}
+.pzmsg{background:#f6e1dc;border:1px solid #e3b5ab;color:#8a2a1f;border-radius:6px;padding:10px 12px;font-size:13px;line-height:1.45}
+.hsnow,.hpuck{display:none}
+body.thD{--motif:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='170' height='170' viewBox='0 0 170 170'><g fill='none' stroke='%231d4b78' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' opacity='.075'><path d='M20 18 L60 84 Q63 90 72 90 L84 90'/><path d='M84 18 L44 84 Q41 90 32 90 L20 90'/><ellipse cx='126' cy='130' rx='15' ry='6'/><path d='M111 130 v6 q15 9 30 0 v-6'/><path d='M128 30 l4 9 10 1 -8 6 3 10 -9 -6 -9 6 3 -10 -8 -6 10 -1z'/></g></svg>")}
+body.thD.khl{--motif:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='170' height='170' viewBox='0 0 170 170'><g fill='none' stroke='%237d1d23' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' opacity='.075'><path d='M20 18 L60 84 Q63 90 72 90 L84 90'/><path d='M84 18 L44 84 Q41 90 32 90 L20 90'/><ellipse cx='126' cy='130' rx='15' ry='6'/><path d='M111 130 v6 q15 9 30 0 v-6'/><path d='M128 30 l4 9 10 1 -8 6 3 10 -9 -6 -9 6 3 -10 -8 -6 10 -1z'/></g></svg>")}
+body.thD::before{background:var(--motif) 0 0/170px 170px,repeating-linear-gradient(45deg,rgba(120,90,40,.035) 0 2px,transparent 2px 6px),radial-gradient(1200px 800px at 50% 0%,rgba(255,250,235,.85),transparent 70%),radial-gradient(circle at 50% 50%,transparent 55%,rgba(90,60,20,.2) 100%)}
+body.thD h2::before{content:"";flex:0 0 auto;width:17px;height:8px;border-radius:50%;background:radial-gradient(ellipse at 50% 30%,#4a4036,#1a1510 70%);box-shadow:0 2px 0 #000}
+body.thD .tabs button.on,body.thD .dchip.on{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.1) 0 6px,transparent 6px 12px)}
+body.thD .card:has(.teams)::after{content:"";position:absolute;right:-46px;top:-46px;width:150px;height:150px;border-radius:50%;border:3px solid rgba(179,48,46,.11);background:radial-gradient(circle,rgba(179,48,46,.13) 0 7px,transparent 8px);pointer-events:none}
+body.thD.khl .card:has(.teams)::after{border-color:rgba(47,90,60,.13);background:radial-gradient(circle,rgba(47,90,60,.15) 0 7px,transparent 8px)}
+body.thD .hsnow{display:block;position:absolute;left:0;right:0;top:-130px;height:calc(100% + 130px);pointer-events:none;z-index:1;opacity:.9;background-image:radial-gradient(2px 2px at 14px 18px,rgba(255,255,255,.95),transparent),radial-gradient(1.5px 1.5px at 52px 70px,rgba(255,255,255,.8),transparent),radial-gradient(2.4px 2.4px at 96px 34px,rgba(255,255,255,.9),transparent),radial-gradient(1.6px 1.6px at 130px 100px,rgba(255,255,255,.75),transparent),radial-gradient(2.2px 2.2px at 160px 58px,rgba(255,255,255,.85),transparent),radial-gradient(1.4px 1.4px at 74px 118px,rgba(255,255,255,.7),transparent),radial-gradient(1.8px 1.8px at 30px 92px,rgba(255,255,255,.8),transparent);background-size:180px 130px;animation:hsnow 7s linear infinite;will-change:transform}
+@keyframes hsnow{to{transform:translateY(130px)}}
+body.thD .hpuck{display:block;position:absolute;bottom:7px;left:-40px;width:22px;height:9px;border-radius:50%;background:radial-gradient(ellipse at 50% 30%,#6a6a6a,#111 70%);box-shadow:0 0 0 1.5px rgba(255,255,255,.6),0 2px 0 #000,-22px 0 16px -4px rgba(200,235,255,.7);z-index:1;animation:hpuck 7s cubic-bezier(.35,.1,.45,.95) infinite}
+@keyframes hpuck{0%,12%{left:-40px}62%,100%{left:calc(100% + 30px)}}
+body.thD .butbanner{background:#c62828;box-shadow:0 0 26px rgba(255,70,40,.85);animation:butb 2.6s ease forwards,lamp .45s ease-in-out 6 alternate}
+@keyframes lamp{from{background:#c62828}to{background:#ff4a2e}}
+body.thD .status{font-style:italic}
+.status.ld::before{content:"";display:block;width:30px;height:12px;margin:2px auto 12px;border-radius:50%;background:radial-gradient(ellipse at 50% 30%,#555,#111 70%);box-shadow:0 3px 0 #000;animation:pslide 1.1s ease-in-out infinite}
+@keyframes pslide{0%,100%{transform:translateX(-28px) rotate(-8deg)}50%{transform:translateX(28px) rotate(8deg)}}
+.vcard{perspective:1400px;margin:0 0 16px;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
+.vc-inner{display:grid;transition:transform .8s cubic-bezier(.2,.75,.25,1);transform-style:preserve-3d}
+.vcard.flip .vc-inner{transform:rotateY(180deg)}
+.vc-face{grid-area:1/1;-webkit-backface-visibility:hidden;backface-visibility:hidden;border-radius:14px;padding:9px;background:#fbf5e6;box-shadow:0 14px 28px rgba(60,40,10,.28),0 3px 0 rgba(60,40,10,.18)}
+.vc-back{transform:rotateY(180deg);background:#e6d6b4}
+.vc-frame{position:relative;height:100%;border:2px solid var(--ice);border-radius:9px;padding:12px 12px 10px;overflow:hidden;background:linear-gradient(180deg,rgba(0,0,0,.035),transparent 35%)}
+.vc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.vc-lg{width:48px;height:48px;border-radius:50%;background:var(--ice);color:#f0c96a;border:3px double #f0c96a;display:flex;align-items:center;justify-content:center;font-family:'Oswald',sans-serif;font-weight:700;font-size:14px;letter-spacing:1px;transform:rotate(-12deg);box-shadow:0 2px 0 rgba(60,40,10,.25)}
+.vc-no{font-family:'Oswald',sans-serif;font-weight:700;font-size:32px;color:var(--red);line-height:1;text-shadow:2px 2px 0 rgba(240,201,106,.7)}
+.vc-photo{position:relative;height:236px;border-radius:8px;overflow:hidden;border:3px solid #fbf5e6;box-shadow:0 0 0 2px var(--ice);background-color:var(--ice);background-image:radial-gradient(rgba(255,255,255,.17) 1.2px,transparent 1.7px),radial-gradient(circle at 50% 28%,rgba(255,255,255,.38),transparent 62%);background-size:7px 7px,100% 100%}
+.vc-photo img{position:absolute;inset:0;height:100%;width:100%;object-fit:contain;object-position:bottom;filter:saturate(.9) contrast(1.05)}
+.vc-photo.cover img{object-fit:cover;object-position:top}
+.vc-shine{position:absolute;inset:0;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.5) 45%,rgba(255,232,170,.3) 51%,transparent 62%);transform:translateX(-130%);animation:vcshine 5s ease-in-out infinite;pointer-events:none}
+@keyframes vcshine{0%,55%{transform:translateX(-130%)}85%,100%{transform:translateX(130%)}}
+.vc-ribbon{position:relative;z-index:1;margin:-17px -4px 10px;padding:9px 30px;background:linear-gradient(180deg,#f6d887,#e3b44a);color:#2b2217;font-family:'Oswald',sans-serif;font-size:22px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;text-align:center;line-height:1.15;clip-path:polygon(0 0,100% 0,95% 50%,100% 100%,0 100%,5% 50%)}
+.vc-team{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:14px;color:var(--fg);flex-wrap:wrap}
+.vc-team img{width:30px;height:30px;object-fit:contain}
+.vc-team em{font-style:normal;font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;background:var(--red);color:#fbf5e6;border-radius:3px;padding:2px 7px}
+.vc-line{text-align:center;font-style:italic;color:var(--muted);font-size:13px;margin-top:6px}
+.vc-hint{text-align:center;font-size:10.5px;color:var(--muted);margin-top:9px;font-style:italic;letter-spacing:.3px}
+.vc-back .vc-frame{border-color:var(--red);background:repeating-linear-gradient(0deg,rgba(255,255,255,.2) 0 1px,transparent 1px 22px)}
+.vc-btitle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:3px double var(--red);padding-bottom:6px;margin-bottom:9px}
+.vc-btitle span{font-family:'Oswald',sans-serif;font-size:19px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--ice);line-height:1.15}
+.vc-btitle em{font-family:'Oswald',sans-serif;font-style:normal;color:var(--red);font-weight:700;font-size:13px;white-space:nowrap}
+.vc-binfo{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.vc-binfo div{display:flex;flex-direction:column;border-bottom:1px dotted rgba(90,60,20,.35);padding-bottom:4px;min-width:0}
+.vc-binfo span{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-family:'Oswald',sans-serif}
+.vc-binfo b{font-size:14px;color:var(--fg)}
+.vc-bstat{margin-top:11px;background:var(--ice);color:#fbf5e6;border-radius:6px;padding:8px 6px}
+.vc-bst{text-align:center;font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#f0c96a;margin-bottom:5px}
+.vc-bgrid{display:grid;grid-template-columns:repeat(5,1fr);text-align:center}
+.vc-bgrid div{display:flex;flex-direction:column}.vc-bgrid b{font-family:'Oswald',sans-serif;font-size:20px;line-height:1.1}.vc-bgrid span{font-size:10px;opacity:.85}
+.vc-fact{margin-top:10px;background:#f4d47e;color:#2b2217;border-radius:6px;padding:8px 10px;font-size:12.5px;font-style:italic;line-height:1.4}
+@media (prefers-reduced-motion:reduce){body.thD .hsnow,body.thD .hpuck,.vc-shine{display:none!important}.status.ld::before,body.thD .butbanner{animation:none}.vc-inner{transition:none}}
+body.thD h2,body.thD .time,body.thD h1 small{font-family:"Playfair Display",Georgia,serif}
+body.thD{--sticks:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 110 70'><g fill='none' stroke='%231d4b78' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' opacity='.6'><path d='M14 6 L50 58 Q53 63 61 63 L72 63'/><path d='M96 6 L60 58 Q57 63 49 63 L38 63'/></g><ellipse cx='55' cy='30' rx='9' ry='4' fill='%23241c14' opacity='.75'/></svg>")}
+body.thD.khl{--sticks:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 110 70'><g fill='none' stroke='%237d1d23' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' opacity='.6'><path d='M14 6 L50 58 Q53 63 61 63 L72 63'/><path d='M96 6 L60 58 Q57 63 49 63 L38 63'/></g><ellipse cx='55' cy='30' rx='9' ry='4' fill='%23241c14' opacity='.75'/></svg>")}
+@keyframes deal{from{opacity:0;transform:translateY(26px) rotate(-1.5deg) scale(.97)}to{opacity:1;transform:none}}
+body.thD .deal>.card,body.thD .grid>.tbtn,body.thD #td>.card,body.thD #td2>.card,body.thD #ktd>.card{animation:deal .55s cubic-bezier(.2,.8,.25,1) backwards}
+body.thD .deal>.card:nth-child(2),body.thD #td2>.card:nth-child(2),body.thD #ktd>.card:nth-child(2),body.thD #td>.card:nth-child(2){animation-delay:.07s}
+body.thD .deal>.card:nth-child(3),body.thD #td2>.card:nth-child(3),body.thD #ktd>.card:nth-child(3),body.thD #td>.card:nth-child(3){animation-delay:.14s}
+body.thD .deal>.card:nth-child(4),body.thD #td2>.card:nth-child(4),body.thD #ktd>.card:nth-child(4),body.thD #td>.card:nth-child(4){animation-delay:.21s}
+body.thD .deal>.card:nth-child(n+5),body.thD #td2>.card:nth-child(n+5),body.thD #ktd>.card:nth-child(n+5),body.thD #td>.card:nth-child(n+5){animation-delay:.28s}
+body.thD .grid>.tbtn:nth-child(3n+2){animation-delay:.05s}body.thD .grid>.tbtn:nth-child(3n){animation-delay:.1s}
+body.thD .grid>.tbtn:nth-child(n+4){animation-delay:.15s}body.thD .grid>.tbtn:nth-child(n+10){animation-delay:.22s}body.thD .grid>.tbtn:nth-child(n+16){animation-delay:.3s}
+body.thD .card:has(.teams){padding-top:16px}
+body.thD .card .time{position:relative;margin:12px -18px 10px;padding:9px 18px;border-top:2px dashed var(--line);border-bottom:2px dashed var(--line);background:rgba(240,201,106,.13)}
+body.thD .card .time::before,body.thD .card .time::after{content:"";position:absolute;top:50%;width:22px;height:22px;margin-top:-11px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
+body.thD .card .time::before{left:-11px}body.thD .card .time::after{right:-11px}
+body.thD .teams .logo{border:3px double #c9a14a;background:#fffaf0}
+body.thD .xg .l{background:var(--ice);color:#f0c96a;padding:3px 12px;font-weight:700;letter-spacing:1.5px;clip-path:polygon(0 0,100% 0,92% 50%,100% 100%,0 100%,8% 50%)}
+body.thD .bar{position:relative}
+body.thD .bar::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(251,245,230,.6) calc(10% - 1px) 10%);pointer-events:none}
+@keyframes livecard{from{box-shadow:inset 0 0 0 6px var(--panel),inset 0 0 0 7px var(--line),0 0 0 rgba(198,40,40,0)}to{box-shadow:inset 0 0 0 6px var(--panel),inset 0 0 0 7px #c62828,0 0 24px rgba(198,40,40,.4)}}
+body.thD .card:has(.live){animation:livecard 1.8s ease-in-out infinite alternate}
+body.thD .deal>.card:has(.live){animation:deal .55s cubic-bezier(.2,.8,.25,1) backwards,livecard 1.8s ease-in-out .6s infinite alternate}
+.flap{display:inline-block;min-width:.95em;text-align:center}
+body.thD .flap{position:relative;background:linear-gradient(180deg,#30271d 0 50%,#1d1712 50% 100%);color:#f4d47e;border-radius:5px;padding:1px 7px;margin:0 2px;box-shadow:0 2px 0 #000,inset 0 1px 0 rgba(255,255,255,.14)}
+body.thD .flap::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(0,0,0,.75)}
+body.thD .flap.chg{animation:flapflip .75s cubic-bezier(.3,.7,.3,1)}
+@keyframes flapflip{0%{transform:perspective(220px) rotateX(0)}40%{transform:perspective(220px) rotateX(-90deg)}41%{transform:perspective(220px) rotateX(90deg)}100%{transform:perspective(220px) rotateX(0)}}
+body.thD .ticker{position:relative;background:repeating-linear-gradient(0deg,#fbf5e6 0 21px,rgba(214,196,160,.55) 21px 22px)!important;border:1px solid var(--line)!important;border-radius:4px!important;padding-left:24px!important;box-shadow:0 3px 0 rgba(90,60,20,.12)!important}
+body.thD .ticker::before{content:"";position:absolute;left:7px;top:8px;bottom:8px;width:7px;background:radial-gradient(circle,var(--bg) 2.6px,rgba(0,0,0,.18) 3px,transparent 3.4px) 0 0/7px 15px}
+body.thD .tbtn{position:relative;padding:12px 6px 10px;border-radius:6px;box-shadow:inset 0 0 0 4px var(--panel),inset 0 0 0 5px var(--line),0 3px 0 rgba(90,60,20,.14)}
+body.thD .tbtn:nth-child(odd){rotate:-.8deg}body.thD .tbtn:nth-child(even){rotate:.7deg}
+body.thD .tbtn img{border-radius:50%;background:#fffaf0;padding:3px;border:3px double #c9a14a;width:48px;height:48px;object-fit:contain}
+body.thD .tbtn .n{font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:.5px;font-size:11px;font-weight:700;background:linear-gradient(180deg,#f6d887,#e3b44a);color:#2b2217;padding:3px 10px;width:100%;clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%,6% 50%)}
+body.thD .teamhead{background:var(--ice)!important;color:#fbf5e6;clip-path:polygon(0 0,100% 0,87% 50%,100% 100%,0 100%);padding:16px 19% 16px 16px!important;box-shadow:none!important;border:0!important;outline:2px dashed rgba(251,245,230,.4);outline-offset:-8px;transform-origin:left center;animation:pennant 5s ease-in-out infinite}
+body.thD .deal>.card.teamhead{animation:deal .55s cubic-bezier(.2,.8,.25,1) backwards,pennant 5s ease-in-out .6s infinite}
+@keyframes pennant{0%,100%{transform:skewY(0)}50%{transform:skewY(-1.3deg)}}
+body.thD .teamhead .thn{color:#fbf5e6}body.thD .teamhead .thr{color:#f0c96a}body.thD .teamhead .thf{color:rgba(251,245,230,.88)}
+body.thD .teamhead .logo.big{background:#fffaf0;border:3px double #f0c96a}
+body.thD table.stand{border:0!important;box-shadow:none!important;background:transparent!important;border-top:4px double var(--fg)!important;border-bottom:4px double var(--fg)!important;border-radius:0!important}
+body.thD table.stand th{background:transparent!important;border-bottom:1px solid var(--fg);color:var(--fg)}
+body.thD table.stand td{border-bottom:1px dotted rgba(90,60,20,.4)}
+.rkm{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;font-family:'Oswald',sans-serif;font-weight:700;font-size:12px;background:var(--panel2);border:1px solid var(--line)}
+@keyframes medal{0%,100%{filter:brightness(1)}50%{filter:brightness(1.22)}}
+body.thD table.stand tr:nth-child(2) .rkm,body.thD .prow:nth-child(1) .rk{background:radial-gradient(circle at 35% 30%,#fff3c4,#d4a72c 60%,#9c7414);color:#3b2a06;border:0;box-shadow:0 2px 0 rgba(0,0,0,.25);animation:medal 2.6s ease-in-out infinite}
+body.thD table.stand tr:nth-child(3) .rkm,body.thD .prow:nth-child(2) .rk{background:radial-gradient(circle at 35% 30%,#ffffff,#c3c8cd 60%,#868d94);color:#2a2e33;border:0;box-shadow:0 2px 0 rgba(0,0,0,.25);animation:medal 2.6s ease-in-out .4s infinite}
+body.thD table.stand tr:nth-child(4) .rkm,body.thD .prow:nth-child(3) .rk{background:radial-gradient(circle at 35% 30%,#ffe2c4,#c67c3b 60%,#86491b);color:#2f1806;border:0;box-shadow:0 2px 0 rgba(0,0,0,.25);animation:medal 2.6s ease-in-out .8s infinite}
+body.thD .prow .rk{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--panel2);border:1px solid var(--line);font-size:12px;flex:0 0 auto}
+body.thD .prow img{border-radius:3px;background:#fff;padding:2px;outline:2px dotted #c3ad80;outline-offset:1px;filter:sepia(.12)}
+body.thD .prow img.kflag{outline:0;padding:0;filter:none;border-radius:50%}
+body.thD .dchip{position:relative;border:2px dashed var(--line)!important;border-radius:4px!important}
+body.thD .dchip::before,body.thD .dchip::after{content:"";position:absolute;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--bg)}
+body.thD .dchip::before{left:-9px}body.thD .dchip::after{right:-9px}
+body.thD .dchip.on{border-style:solid!important;border-color:var(--ice)!important}
+body.thD .legbtn{position:relative;padding-left:36px}
+body.thD .legbtn::before{content:"";position:absolute;left:13px;top:50%;width:11px;height:11px;margin-top:-5.5px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 2px var(--line)}
+body.thD .leg{background:repeating-linear-gradient(0deg,#fbf5e6 0 25px,rgba(29,75,120,.08) 25px 26px)!important}
+body.thD .search input,body.thD #kpq,body.thD #pq{font-family:"Courier New",Courier,monospace;letter-spacing:.3px}
+body.thD .search .ask{font-family:'Oswald',sans-serif;letter-spacing:1px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+body.thD #rep{position:relative;rotate:-.5deg;background:#fffbe8!important;box-shadow:0 8px 18px rgba(90,60,20,.2)!important}
+body.thD #rep::before{content:"";position:absolute;top:-8px;left:50%;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff8a7a,#b3302e 60%,#6e1a18);box-shadow:0 3px 4px rgba(0,0,0,.3)}
+body.thD .pbox{animation:fadein .35s ease}
+body.thD table.gl10 th{border-bottom:3px double var(--line)}
+body.thD table.gl10 td.hl{color:var(--red)}
+body.thD .foot{font-style:italic}
+body.thD .foot::before{content:"";display:block;width:64px;height:40px;margin:0 auto 8px;background:var(--sticks) center/contain no-repeat}
+@media (prefers-reduced-motion:reduce){body.thD .deal>.card,body.thD .grid>.tbtn,body.thD #td2>.card,body.thD #ktd>.card,body.thD #td>.card,body.thD .card:has(.live),body.thD .teamhead,body.thD .rkm,body.thD .prow .rk,body.thD .flap.chg,body.thD .pbox{animation:none!important}}
+</style></head><body class="thD"><div class="wrap">
+<header><span class="bl a"></span><span class="bl b"></span><span class="hsnow"></span><span class="hpuck"></span><h1><span class="lgn">NHL</span><span class="sl">/</span><span class="lgk">KHL</span> <span class="p">ANALYZER</span><small>by xLeo62</small></h1><button class="refresh" id="refresh">&#8635; Live</button></header>
 <div class="lsw"><button data-lg="nhl" class="on">NHL<small>Amérique du Nord</small></button><button data-lg="khl">KHL<small>Europe de l&#39;Est et Asie</small></button></div>
 <div class="sub nhlonly" id="sub"></div>
-<div class="search nhlonly"><input id="q" placeholder="Cherche une equipe (Canadiens, Oilers...)"><button class="ask" id="ask">OK</button></div>
+<div class="search nhlonly"><input id="q" placeholder="Une équipe (ex : Canadiens)"><button class="ask" id="ask">OK</button></div>
 <div class="chips nhlonly" id="chips"></div>
 <div id="rep" class="nhlonly"></div>
 <button class="legbtn nhlonly" id="legbtn"><span>&#9432; Legende : que veulent dire les %</span><span class="ar" id="legar">+</span></button>
@@ -741,14 +895,17 @@ var S=__DATA__, vue='matchs', prevGoals={}, flashSet={}, selTeam=null, eqKey=nul
 function norm(s){s=s.toLowerCase();var m={'à':'a','â':'a','ä':'a','é':'e','è':'e','ê':'e','ë':'e','î':'i','ï':'i','ô':'o','ö':'o','û':'u','ù':'u','ü':'u','ç':'c'};var o='';for(var i=0;i<s.length;i++)o+=(m[s[i]]||s[i]);return o;}
 function liveOf(a){if(!S.live)return null;for(var i=0;i<S.live.length;i++){var m=S.live[i];if(m.ext===a.ext&&m.dom===a.dom)return m;}return null;}
 function liveProba(a,lv){var per=lv.per||1;var cr=20;if(lv.clock){var pp=(''+lv.clock).split(':');if(pp.length===2)cr=(parseInt(pp[0],10)||0)+(parseInt(pp[1],10)||0)/60;}var rem;if(lv.etat==='FUT'||lv.etat==='PRE')rem=60;else if(lv.etat==='FINAL'||lv.etat==='OFF')rem=0;else{if(per>3)rem=Math.max(0,cr);else rem=Math.max(0,60-((per-1)*20+(20-cr)));}var dr=((a.xd||0)/60)*rem,er=((a.xe||0)/60)*rem;function po(k,l){if(l<=0)return k===0?1:0;var f=1;for(var i=2;i<=k;i++)f*=i;return Math.pow(l,k)*Math.exp(-l)/f;}var sd=lv.sd||0,se=lv.se||0,pDom=0,pTie=0;for(var i=0;i<=10;i++){for(var j=0;j<=10;j++){var p=po(i,dr)*po(j,er);var fd=sd+i,fe=se+j;if(fd>fe)pDom+=p;else if(fd===fe)pTie+=p;}}return Math.round((pDom+pTie*0.5)*100);}
+var flapPrev={};
+function flap(v,k){var x=String(v),c=(flapPrev[k]!==undefined&&flapPrev[k]!==x)?' chg':'';flapPrev[k]=x;return '<span class="flap'+c+'">'+x+'</span>';}
+function REC(t){return S.recf?S.recf(t):t.v+'-'+t.d+'-'+t.dp;}
 function gameCard(a,key,o){o=o||{};var nz={nom:'?',logo:'',v:'?',d:'?',dp:'?'};var d=S.eq[a.dom]||nz,x=S.eq[a.ext]||nz;var pd=o.pd!=null?o.pd:Math.round(a.pd||0);if(isNaN(pd))pd=50;var pe=100-pd;
 var h='<div class="card'+(o.fl||'')+'">'+(o.fl?'<div class="butbanner">&#9889; BUT !</div>':'')+(o.ban||'');
-h+='<div class="teams"><div class="team"><div class="logo"><img src="'+x.logo+'"></div><div class="tn">'+x.nom+'</div><div class="tr">'+x.v+'-'+x.d+'-'+x.dp+'</div></div><div class="vs">@</div><div class="team"><div class="logo"><img src="'+d.logo+'"></div><div class="tn">'+d.nom+'</div><div class="tr">'+d.v+'-'+d.d+'-'+d.dp+'</div></div></div>';
+h+='<div class="teams"><div class="team"><div class="logo"><img src="'+x.logo+'"></div><div class="tn">'+x.nom+'</div><div class="tr">'+REC(x)+'</div></div><div class="vs">@</div><div class="team"><div class="logo"><img src="'+d.logo+'"></div><div class="tn">'+d.nom+'</div><div class="tr">'+REC(d)+'</div></div></div>';
 h+='<div class="time">'+(a.jour?a.jour+' &middot; ':'')+a.heure+' (ton heure)</div>';
 h+='<div class="xg"><span class="n cnt" data-v="'+a.xe+'">'+a.xe+'</span><span class="l">BUTS PREVUS</span><span class="n cnt" data-v="'+a.xd+'">'+a.xd+'</span></div><div class="bar"><span class="e" style="width:'+pe+'%"></span><span class="d" style="width:'+pd+'%"></span></div><div class="probs"><span>'+a.ext+' '+pe+'%<sup class="m">**</sup></span><span>'+a.dom+' '+pd+'%<sup class="m">**</sup></span></div>';
 h+='<div class="goalies">Gardiens probables : '+(a.ge?esc(a.ge.nom):'?')+(a.ge&&a.ge.arret?' ('+Math.round(a.ge.arret*100)+'%)':'')+' &middot; '+(a.gd?esc(a.gd.nom):'?')+(a.gd&&a.gd.arret?' ('+Math.round(a.gd.arret*100)+'%)':'')+'</div>';
 return h+pbox(a,key)+'</div>';}
-function rMatchs(){if(!S.an.length)return '<div class="status">Aucun match aujourd&#39;hui. Regarde l&#39;onglet À venir.</div>';var h='<div class="plcount">Matchs du jour &middot; heures de Paris</div>';S.an.forEach(function(a){var lv=liveOf(a);var pd=lv?liveProba(a,lv):Math.round(a.pd||0);if(isNaN(pd))pd=50;var fl=(lv&&flashSet[lv.ext+"@"+lv.dom])?' flash':'';var ban='';if(lv&&(lv.etat==='LIVE'||lv.etat==='CRIT')){ban='<div style="text-align:center;margin:0 0 8px"><span class="score">'+lv.ext+' <span style="color:var(--ice)">'+lv.se+'</span> - <span style="color:var(--ice)">'+lv.sd+'</span> '+lv.dom+'</span> <span class="live">LIVE P'+lv.per+(lv.clock?' '+lv.clock:'')+'</span></div>';}else if(lv&&(lv.etat==='FINAL'||lv.etat==='OFF')){ban='<div style="text-align:center;margin:0 0 8px;color:var(--muted);font-family:Oswald,sans-serif"><span class="score" style="color:var(--fg)">'+lv.ext+' '+lv.se+' - '+lv.sd+' '+lv.dom+'</span>  FINAL</div>';}h+=gameCard(a,'m'+a.ext+a.dom,{pd:pd,ban:ban,fl:fl});});return h;}
+function rMatchs(){if(!S.an.length)return '<div class="status">Aucun match aujourd&#39;hui. Regarde l&#39;onglet À venir.</div>';var h='<div class="plcount">Matchs du jour &middot; heures de Paris</div>';S.an.forEach(function(a){var lv=liveOf(a);var pd=lv?liveProba(a,lv):Math.round(a.pd||0);if(isNaN(pd))pd=50;var fl=(lv&&flashSet[lv.ext+"@"+lv.dom])?' flash':'';var ban='';if(lv&&(lv.etat==='LIVE'||lv.etat==='CRIT')){ban='<div style="text-align:center;margin:0 0 8px"><span class="score">'+lv.ext+' '+flap(lv.se,(S.kp||'')+'m'+lv.ext+lv.dom+'e')+' - '+flap(lv.sd,(S.kp||'')+'m'+lv.ext+lv.dom+'d')+' '+lv.dom+'</span> <span class="live">LIVE P'+lv.per+(lv.clock?' '+lv.clock:'')+'</span></div>';}else if(lv&&(lv.etat==='FINAL'||lv.etat==='OFF')){ban='<div style="text-align:center;margin:0 0 8px;color:var(--muted);font-family:Oswald,sans-serif"><span class="score" style="color:var(--fg)">'+lv.ext+' '+flap(lv.se,(S.kp||'')+'m'+lv.ext+lv.dom+'e')+' - '+flap(lv.sd,(S.kp||'')+'m'+lv.ext+lv.dom+'d')+' '+lv.dom+'</span>  FINAL</div>';}h+=gameCard(a,(S.kp||'')+'m'+a.ext+a.dom,{pd:pd,ban:ban,fl:fl});});return h;}
 function pct(v){return v==null||v===''?'–':v+'%';}
 function teamBlock(ab,list){var te=S.eq[ab];var h='<div class="pbt">'+(te&&te.logo?'<img src="'+te.logo+'" alt="">':'')+esc(te?te.nom:ab)+'</div>';if(!list||!list.length)return h+'<div class="small">Données joueurs indisponibles pour le moment.</div>';var L=list.slice().sort(function(p,q){return (q.point||0)-(p.point||0);});h+='<table class="gl10 ptab"><tr><th class="l">Joueur</th><th>But<sup class="m">*</sup></th><th>Passe<sup class="m">***</sup></th><th>Point</th></tr>';L.forEach(function(p){h+='<tr'+(p.id?' data-pid="'+esc(p.id)+'"':'')+'><td class="l w">'+esc(p.nom)+' <span class="tm">'+esc(p.poste||'')+'</span></td><td'+(p.but>=40?' class="hl"':'')+'>'+pct(p.but)+'</td><td'+(p.passe>=40?' class="hl"':'')+'>'+pct(p.passe)+'</td><td'+(p.point>=50?' class="hl"':'')+'>'+pct(p.point)+'</td></tr>';});return h+'</table>';}
 var openBox={};
@@ -760,21 +917,21 @@ function dlabel(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+
 function dlong(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+'T12:00:00');return ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][x.getDay()]+' '+x.getDate()+' '+['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'][x.getMonth()];}
 function rAvenir(){return '<div id="avc"></div>';}
 function wireAvenir(){drawAvenir();if(!AV||Date.now()-avT>1800000)loadAvenir();}
-function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();}if(!AV)throw new Error('ko');drawAvenir();}).catch(function(){avLoading=false;if(AV)return;var c=document.getElementById('avc');if(!c)return;c.innerHTML='<div class="status">Matchs à venir indisponibles pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=c.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){c.innerHTML='<div class="status">Chargement...</div>';loadAvenir();};});}
-function drawAvenir(){var c=document.getElementById('avc');if(!c)return;if(!AV){c.innerHTML='<div class="status">Calcul des pronostics des prochains matchs...<br><span style="font-size:11px">(quelques secondes la première fois)</span></div>';return;}if(!AV.length){c.innerHTML='<div class="status">Aucun match prévu dans les prochains jours.</div>';return;}if(avDay>=AV.length)avDay=0;
+function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();}if(!AV)throw new Error('ko');drawAvenir();}).catch(function(){avLoading=false;if(AV)return;var c=document.getElementById('avc');if(!c)return;c.innerHTML='<div class="status">Matchs à venir indisponibles pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=c.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){c.innerHTML='<div class="status ld">Chargement...</div>';loadAvenir();};});}
+function drawAvenir(){var c=document.getElementById('avc');if(!c)return;if(!AV){c.innerHTML='<div class="status ld">Calcul des pronostics des prochains matchs...<br><span style="font-size:11px">(quelques secondes la première fois)</span></div>';return;}if(!AV.length){c.innerHTML='<div class="status">Aucun match prévu dans les prochains jours.</div>';return;}if(avDay>=AV.length)avDay=0;
 var h='<div class="daychips">'+AV.map(function(d,i){var n=d.games.length;return '<button class="dchip'+(i===avDay?' on':'')+'" data-day="'+i+'">'+dlabel(d.date)+'<span>'+n+' match'+(n>1?'s':'')+'</span></button>';}).join('')+'</div>';
 var D=AV[avDay];h+='<div class="plcount">Soirée NHL du '+dlong(D.date)+' &middot; heures de Paris (souvent dans la nuit qui suit)</div>';
 if(!D.games.length)h+='<div class="status">Aucun match ce jour-là.</div>';D.games.forEach(function(a){h+=gameCard(a,'a'+D.date+a.ext+a.dom,null);});
 c.innerHTML=h;var bs=c.querySelectorAll('[data-day]');for(var i=0;i<bs.length;i++)bs[i].onclick=function(){avDay=+this.getAttribute('data-day');drawAvenir();};}
 function leadersBox(){if(!S.but||!S.but.length)return '';function t(ti,li){var hh='<div class="pbt">'+ti+'</div><div class="card" style="padding:2px 12px">';li.slice(0,5).forEach(function(p,i){hh+='<div class="prow" data-pid="'+esc(p.id||'')+'"><div class="rk">'+(i+1)+'</div><img src="'+esc(p.photo)+'" loading="lazy" alt=""><div class="nm">'+esc((p.prenom||'')+' '+(p.nom||''))+' <span class="tm">'+esc(p.eq)+'</span></div><div class="vl">'+esc(p.val)+'</div></div>';});return hh+'</div>';}return '<h2>Meilleurs de la ligue</h2>'+t('Buteurs',S.but)+t('Passeurs',S.pas||[]);}
 function rJoueurs(){var h='<h2>Chances des joueurs (ce soir)</h2>';if(!S.an.length)h+='<div class="status">Aucun match aujourd hui.</div>';S.an.forEach(function(a){h+='<div class="card"><div style="text-align:center;color:var(--muted);font-size:12px;margin-bottom:2px">'+a.ext+' @ '+a.dom+' ('+a.heure+')</div>'+teamBlock(a.ext,a.je)+teamBlock(a.dom,a.jd)+'</div>';});if(S.but&&S.but.length){function t(ti,li){var hh='<h2>'+ti+'</h2><div class="card" style="padding:2px 12px">';li.slice(0,10).forEach(function(p,i){hh+='<div class="prow" data-pid="'+(p.id||'')+'"><div class="rk">'+(i+1)+'</div><img src="'+p.photo+'"><div class="nm">'+p.prenom+' '+p.nom+' <span class="tm">'+p.eq+'</span></div><div class="vl">'+p.val+'</div></div>';});return hh+'</div>';}h+=t('Meilleurs buteurs (ligue)',S.but)+t('Meilleurs passeurs (ligue)',S.pas);}return h;}
-function rClass(){var a=Object.keys(S.eq).map(function(k){return S.eq[k];}).sort(function(x,y){return y.pts-x.pts;});if(!a.length)return '<div class="status">Classement indisponible.</div>';var h='<table class="stand"><tr><th class="t">Equipe</th><th>MJ</th><th>V</th><th>D</th><th>DP</th><th>PTS</th></tr>';a.forEach(function(t){h+='<tr><td class="t"><img class="mini" src="'+t.logo+'">'+t.nom+'</td><td>'+t.gp+'</td><td>'+t.v+'</td><td>'+t.d+'</td><td>'+t.dp+'</td><td><b style="color:var(--ice)">'+t.pts+'</b></td></tr>';});return h+'</table>';}
-function ticker(){if(!S.live)return '';var all=[];S.live.forEach(function(m){(m.goals||[]).forEach(function(g){all.push(g);});});if(!all.length)return '';all.sort(function(a,b){if(a.per!==b.per)return b.per-a.per;return (''+(b.t||'')).localeCompare(''+(a.t||''));});var h='<div style="background:#fff;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12px;box-shadow:0 4px 14px rgba(11,34,56,.07)"><div style="color:var(--red);font-family:Oswald,sans-serif;font-size:11px;letter-spacing:1px;margin-bottom:4px">DERNIERS BUTS</div>';all.slice(0,6).forEach(function(g){var lg=(S.eq[g.eq]&&S.eq[g.eq].logo)?S.eq[g.eq].logo:'';h+='<div class="gl" style="padding:2px 0"><img src="'+lg+'"><span class="tm">P'+g.per+' '+g.t+'</span><span class="sc">'+g.j+'</span><span class="as">['+g.eq+']</span></div>';});return h+'</div>';}
-function rLive(){if(!S.live||!S.live.length)return '<div class="status">Aucun match aujourd hui.</div>';var h=ticker();S.live.forEach(function(m){var k=m.ext+"@"+m.dom;var fl=flashSet[k]?' flash':'';var et=m.etat,lbl;if(et==='LIVE'||et==='CRIT'){lbl='<span class="live">LIVE P'+m.per+(m.clock?' '+m.clock:'')+'</span>';}else if(et==='FINAL'||et==='OFF'){lbl='<span style="color:var(--muted);font-size:11px;font-family:Oswald,sans-serif">TERMINE</span>';}else{lbl='<span style="color:var(--ice);font-size:11px;font-family:Oswald,sans-serif">A VENIR</span>';}h+='<div class="card'+fl+'">'+(fl?'<div class="butbanner">&#9889; BUT !</div>':'')+'<div style="display:flex;justify-content:space-between;align-items:center"><div class="score">'+m.ext+' <span style="color:var(--ice)">'+m.se+'</span> - <span style="color:var(--ice)">'+m.sd+'</span> '+m.dom+'</div>'+lbl+'</div>';if(m.goals&&m.goals.length){h+='<div style="margin-top:10px">';m.goals.forEach(function(g){var lg=(S.eq[g.eq]&&S.eq[g.eq].logo)?S.eq[g.eq].logo:'';h+='<div class="gl"><img src="'+lg+'"><span class="tm">P'+g.per+' '+g.t+'</span><span class="sc">'+g.j+'</span><span class="as">'+(g.a&&g.a.length?g.a.join(', '):'')+'</span></div>';});h+='</div>';}else if(et!=='FUT'&&et!=='PRE'){h+='<div style="font-size:12px;color:var(--muted);margin-top:6px">Pas encore de but</div>';}h+='</div>';});return h;}
+function rClass(){var a=Object.keys(S.eq).map(function(k){return S.eq[k];}).sort(function(x,y){return y.pts-x.pts;});if(!a.length)return '<div class="status">Classement indisponible.</div>';var h='<h2>Classement de la ligue</h2><table class="stand"><tr><th>#</th><th class="t">Équipe</th><th>MJ</th><th>V</th><th>D</th><th>DP</th><th>PTS</th></tr>';a.forEach(function(t,i){h+='<tr><td><span class="rkm">'+(i+1)+'</span></td><td class="t"><img class="mini" src="'+t.logo+'">'+t.nom+'</td><td>'+t.gp+'</td><td>'+t.v+'</td><td>'+t.d+'</td><td>'+t.dp+'</td><td><b style="color:var(--ice)">'+t.pts+'</b></td></tr>';});return h+'</table>';}
+function ticker(){if(!S.live)return '';var all=[];S.live.forEach(function(m){(m.goals||[]).forEach(function(g){all.push(g);});});if(!all.length)return '';all.sort(function(a,b){if(a.per!==b.per)return b.per-a.per;return (''+(b.t||'')).localeCompare(''+(a.t||''));});var h='<div class="ticker" style="background:#fff;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12px;box-shadow:0 4px 14px rgba(11,34,56,.07)"><div style="color:var(--red);font-family:Oswald,sans-serif;font-size:11px;letter-spacing:1px;margin-bottom:4px">DERNIERS BUTS</div>';all.slice(0,6).forEach(function(g){var lg=(S.eq[g.eq]&&S.eq[g.eq].logo)?S.eq[g.eq].logo:'';h+='<div class="gl" style="padding:2px 0"><img src="'+lg+'"><span class="tm">P'+g.per+' '+g.t+'</span><span class="sc">'+g.j+'</span><span class="as">['+g.eq+']</span></div>';});return h+'</div>';}
+function rLive(){if(!S.live||!S.live.length)return '<div class="status">Aucun match aujourd hui.</div>';var h=ticker();S.live.forEach(function(m){var k=m.ext+"@"+m.dom;var fl=flashSet[k]?' flash':'';var et=m.etat,lbl;if(et==='LIVE'||et==='CRIT'){lbl='<span class="live">LIVE P'+m.per+(m.clock?' '+m.clock:'')+'</span>';}else if(et==='FINAL'||et==='OFF'){lbl='<span style="color:var(--muted);font-size:11px;font-family:Oswald,sans-serif">TERMINE</span>';}else{lbl='<span style="color:var(--ice);font-size:11px;font-family:Oswald,sans-serif">A VENIR</span>';}h+='<div class="card'+fl+'">'+(fl?'<div class="butbanner">&#9889; BUT !</div>':'')+'<div style="display:flex;justify-content:space-between;align-items:center"><div class="score">'+m.ext+' '+flap(m.se,(S.kp||'')+'l'+m.ext+m.dom+'e')+' - '+flap(m.sd,(S.kp||'')+'l'+m.ext+m.dom+'d')+' '+m.dom+'</div>'+lbl+'</div>';if(m.goals&&m.goals.length){h+='<div style="margin-top:10px">';m.goals.forEach(function(g){var lg=(S.eq[g.eq]&&S.eq[g.eq].logo)?S.eq[g.eq].logo:'';h+='<div class="gl"><img src="'+lg+'"><span class="tm">P'+g.per+' '+g.t+'</span><span class="sc">'+g.j+'</span><span class="as">'+(g.a&&g.a.length?g.a.join(', '):'')+'</span></div>';});h+='</div>';}else if(et!=='FUT'&&et!=='PRE'){h+='<div style="font-size:12px;color:var(--muted);margin-top:6px">Pas encore de but</div>';}h+='</div>';});return h;}
 function liveDot(){var any=false;(S.live||[]).forEach(function(m){if(m.etat==='LIVE'||m.etat==='CRIT')any=true;});var btn=document.querySelector('.tabs button[data-v="live"]');if(btn)btn.innerHTML='Live'+(any?' <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);vertical-align:middle;animation:pulse 1.3s infinite"></span>':'');}
 function animNumbers(c){var els=c.querySelectorAll('.cnt');for(var i=0;i<els.length;i++){(function(el){var raw=el.getAttribute('data-v');var tgt=parseFloat(raw);if(isNaN(tgt))return;var dec=raw.indexOf('.')>=0?1:0;var t0=Date.now();function st(){var p=Math.min(1,(Date.now()-t0)/550);var v=tgt*p;el.textContent=dec?v.toFixed(1):Math.round(v);if(p<1)requestAnimationFrame(st);}st();})(els[i]);}}
-function render(anim){try{render0(anim);}catch(e){var ec=document.getElementById('content');if(ec&&!ec.innerHTML.length)ec.innerHTML='<div class="status">Chargement des donnees...</div>';}}
-function render0(anim){liveDot();var c=document.getElementById('content');if(vue==='equipes'){var ek='E'+selTeam;if(!anim&&eqKey===ek)return;eqKey=ek;}else{eqKey=null;}if(vue==='fiches'){var fk='F'+selPlayer;if(!anim&&fiKey===fk)return;fiKey=fk;}else{fiKey=null;}if(vue==='avenir'){if(!anim&&avKey==='A')return;avKey='A';}else{avKey=null;}c.innerHTML=vue==='matchs'?rMatchs():vue==='joueurs'?rJoueurs():vue==='live'?rLive():vue==='equipes'?rEquipes():vue==='fiches'?rFiches():vue==='avenir'?rAvenir():rClass();if(vue==='equipes')wireEq();if(vue==='fiches')wireFiches();if(vue==='avenir')wireAvenir();if(anim){c.classList.remove('anim');void c.offsetWidth;c.classList.add('anim');animNumbers(c);var bs=c.querySelectorAll('.bar span');for(var i=0;i<bs.length;i++){var b=bs[i],w=b.style.width;b.style.transition='none';b.style.width='0';void b.offsetWidth;b.style.transition='width .7s ease';b.style.width=w;}}}
+function render(anim){try{render0(anim);}catch(e){var ec=document.getElementById('content');if(ec&&!ec.innerHTML.length)ec.innerHTML='<div class="status ld">Chargement des donnees...</div>';}}
+function render0(anim){liveDot();var c=document.getElementById('content');if(vue==='equipes'){var ek='E'+selTeam;if(!anim&&eqKey===ek)return;eqKey=ek;}else{eqKey=null;}if(vue==='fiches'){var fk='F'+selPlayer;if(!anim&&fiKey===fk)return;fiKey=fk;}else{fiKey=null;}if(vue==='avenir'){if(!anim&&avKey==='A')return;avKey='A';}else{avKey=null;}c.classList.toggle('deal',!!anim);c.innerHTML=vue==='matchs'?rMatchs():vue==='joueurs'?rJoueurs():vue==='live'?rLive():vue==='equipes'?rEquipes():vue==='fiches'?rFiches():vue==='avenir'?rAvenir():rClass();if(vue==='equipes')wireEq();if(vue==='fiches')wireFiches();if(vue==='avenir')wireAvenir();if(anim){c.classList.remove('anim');void c.offsetWidth;c.classList.add('anim');animNumbers(c);var bs=c.querySelectorAll('.bar span');for(var i=0;i<bs.length;i++){var b=bs[i],w=b.style.width;b.style.transition='none';b.style.width='0';void b.offsetWidth;b.style.transition='width .7s ease';b.style.width=w;}}}
 function cites(qn){var t=[];for(var ab in S.eq){norm(S.eq[ab].nom).split(' ').forEach(function(w){if(w.length>=4&&qn.indexOf(w)>=0&&t.indexOf(ab)<0)t.push(ab);});}return t;}
 function carte(ab){var t=S.eq[ab],a=null;S.an.forEach(function(x){if(x.dom===ab||x.ext===ab)a=x;});var h='<b>'+t.nom+'</b>';if(a){var p,adv,li;if(a.dom===ab){p=Math.round(a.pd);adv=S.eq[a.ext].nom;li='domicile';}else{p=Math.round(100-a.pd);adv=S.eq[a.dom].nom;li='exterieur';}h+=' ('+li+' vs '+adv+', '+a.heure+')<br>Forme 10 der : '+t.l10v+'V-'+t.l10d+'D, serie '+t.serie+'<br>Attaque '+(t.bpm||0).toFixed(2)+' | Defense '+(t.bcm||0).toFixed(2)+'<br><b style="color:var(--ice)">Proba victoire : '+p+'%<sup class="m">**</sup></b>';}else{h+=' ne joue pas aujourd hui.';}if(t.last5&&t.last5.length){h+='<div style="margin-top:8px;font-size:12px;color:var(--muted)">5 derniers matchs :</div><div class="g5">';t.last5.forEach(function(r){h+='<div class="r '+(r.win?'W':'L')+'" title="'+r.ts+'-'+r.os+' vs '+r.opp+'">'+(r.win?'V':'D')+'</div>';});h+='</div><div style="font-size:11px;color:var(--muted);margin-top:4px">';var pp=[];t.last5.forEach(function(r){pp.push((r.win?'V':'D')+' '+r.ts+'-'+r.os+' '+r.opp);});h+=pp.join(' &middot; ')+'</div>';}return h;}
 function repondre(q){var qn=norm(q);if(qn.indexOf('aide')>=0||qn.trim()==='')return "Utilise les boutons, ou tape : buteurs, passeurs, chance de marquer, match serre, favori, en forme, meilleure attaque/defense, une equipe, resume.";var ej=[];S.an.forEach(function(a){[a.dom,a.ext].forEach(function(ab){if(ej.indexOf(ab)<0)ej.push(ab);});});function T(h,r){return '<table>'+h+r+'</table>';}
@@ -791,7 +948,7 @@ if(qn.indexOf('resume')>=0||qn.indexOf('liste')>=0||qn.indexOf('match')>=0||qn.i
 return "Pas compris. Utilise les boutons, cite une equipe, ou tape 'buteurs' / 'resume'.";}
 function fdate(d){if(!d||d.length<10)return d||'';return d.slice(8,10)+'/'+d.slice(5,7);}
 function renderTeamDetail(ab,games){if(!games||!games.length)return '<div class="status" style="margin-top:10px">Aucun match termine cette saison pour le moment.</div>';var w=0,l=0,src={};games.forEach(function(g){if(g.win)w++;else l++;if(g.dsrc)src[g.dsrc]=1;});var sl=Object.keys(src);var h='<h2>10 derniers matchs</h2><div style="font-size:12px;color:var(--muted);margin:-4px 0 10px">Bilan : <b style="color:#17875a">'+w+' V</b> &middot; <b style="color:var(--red)">'+l+' D</b>'+(sl.length?' &middot; source : '+sl.join(' + '):'')+'</div>';games.forEach(function(g){var res=g.win?'<span style="color:#17875a">V</span>':'<span style="color:var(--red)">D</span>';var fin=g.fin==='OT'?' <span class="ot">PROL.</span>':(g.fin==='SO'?' <span class="ot">T.B.</span>':'');var ex=[];if(g.shots&&g.shots.t!=null)ex.push('Tirs '+g.shots.t+'-'+(g.shots.o!=null?g.shots.o:'?'));if(g.pp){if(g.pp.c)ex.push('Av. num. '+g.pp.c);else if(g.det)ex.push('Buts en av. num. '+g.pp.t+' (adv. '+g.pp.o+')');}h+='<div class="card" style="padding:13px 14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center"><div style="font-family:Oswald,sans-serif;font-size:17px;font-weight:700">'+res+' '+g.tS+'-'+g.oS+fin+' <span style="color:var(--muted);font-size:13px;font-weight:400">'+(g.home?'vs':'@')+' '+g.opp+'</span></div><div style="color:var(--muted);font-size:11px">'+fdate(g.date)+'</div></div>';if(ex.length)h+='<div style="color:var(--ice);font-size:11px;margin-top:4px">'+ex.join(' &middot; ')+'</div>';if(!g.det){h+='<div style="font-size:11px;color:var(--muted);margin-top:6px;font-style:italic">Feuille de match (buts, penalites) pas encore disponible pour ce match.</div>';}if(g.goals&&g.goals.length){h+='<div style="margin-top:8px;font-size:10px;color:var(--ice);font-family:Oswald,sans-serif;letter-spacing:1px">BUTS</div>';g.goals.forEach(function(x){h+='<div style="font-size:12px;color:var(--muted);padding:1px 0">&#127954; P'+x.per+' '+x.t+' <b style="color:var(--fg)">'+x.j+'</b> <span style="font-size:10px">['+x.eq+']</span>'+(x.str==='pp'?'<span class="ppb">AN</span>':'')+(x.a&&x.a.length?' <span style="font-size:11px">('+x.a.join(', ')+')</span>':'')+'</div>';});}if(g.pens&&g.pens.length){h+='<div style="margin-top:8px;font-size:10px;color:var(--red);font-family:Oswald,sans-serif;letter-spacing:1px">PENALITES</div>';g.pens.forEach(function(x){h+='<div style="font-size:12px;color:var(--muted);padding:1px 0">P'+x.per+' '+x.t+' '+x.j+' <span style="font-size:10px">['+x.eq+']</span> '+x.type+(x.min!==''&&x.min!=null?' '+x.min+' min':'')+'</div>';});}if(g.det&&g.dsrc==='ESPN')h+='<div style="font-size:10px;color:var(--muted);margin-top:6px">Feuille de match : ESPN</div>';h+='</div>';});return h;}
-function loadTeamDetail(ab,tid,tries){tid=tid||"td";tries=tries||0;var td=document.getElementById(tid);if(!td)return;td.setAttribute("data-ab",ab);var cc=tdCache[ab];if(cc&&Date.now()-cc.t<300000){td.innerHTML=renderTeamDetail(ab,cc.g);return;}td.innerHTML='<div class="status" style="margin-top:10px">Chargement des 10 derniers matchs...<br><span style="font-size:11px">(jusqu&#39;a 30 s si le serveur se reveille)</span></div>';jget("team?ab="+ab+"&t="+Date.now(),45000).then(function(d){var t=document.getElementById(tid);if(!t||t.getAttribute("data-ab")!==ab)return;var games=(d&&d.games)?d.games:(Object.prototype.toString.call(d)==="[object Array]"?d:null);if((d&&d.ok===false)||!games)throw new Error("ko");tdCache[ab]={t:Date.now(),g:games};t.innerHTML=renderTeamDetail(ab,games);}).catch(function(){var t=document.getElementById(tid);if(!t||t.getAttribute("data-ab")!==ab)return;if(tries<1){t.innerHTML='<div class="status" style="margin-top:10px">Serveur occupe, nouvel essai...</div>';setTimeout(function(){loadTeamDetail(ab,tid,tries+1);},4000);return;}t.innerHTML='<div class="status" style="margin-top:10px">Impossible de recuperer les matchs pour le moment (NHL et ESPN injoignables).<br><button class="back" style="margin:10px 0 0">&#8635; Reessayer</button></div>';var bt=t.getElementsByTagName("button")[0];if(bt)bt.onclick=function(){loadTeamDetail(ab,tid,0);};});}
+function loadTeamDetail(ab,tid,tries){tid=tid||"td";tries=tries||0;var td=document.getElementById(tid);if(!td)return;td.setAttribute("data-ab",ab);var cc=tdCache[ab];if(cc&&Date.now()-cc.t<300000){td.innerHTML=renderTeamDetail(ab,cc.g);return;}td.innerHTML='<div class="status ld" style="margin-top:10px">Chargement des 10 derniers matchs...<br><span style="font-size:11px">(jusqu&#39;a 30 s si le serveur se reveille)</span></div>';jget("team?ab="+ab+"&t="+Date.now(),45000).then(function(d){var t=document.getElementById(tid);if(!t||t.getAttribute("data-ab")!==ab)return;var games=(d&&d.games)?d.games:(Object.prototype.toString.call(d)==="[object Array]"?d:null);if((d&&d.ok===false)||!games)throw new Error("ko");tdCache[ab]={t:Date.now(),g:games};t.innerHTML=renderTeamDetail(ab,games);}).catch(function(){var t=document.getElementById(tid);if(!t||t.getAttribute("data-ab")!==ab)return;if(tries<1){t.innerHTML='<div class="status" style="margin-top:10px">Serveur occupe, nouvel essai...</div>';setTimeout(function(){loadTeamDetail(ab,tid,tries+1);},4000);return;}t.innerHTML='<div class="status" style="margin-top:10px">Impossible de recuperer les matchs pour le moment (NHL et ESPN injoignables).<br><button class="back" style="margin:10px 0 0">&#8635; Reessayer</button></div>';var bt=t.getElementsByTagName("button")[0];if(bt)bt.onclick=function(){loadTeamDetail(ab,tid,0);};});}
 function rEquipes(){if(selTeam){var t=S.eq[selTeam];if(!t){selTeam=null;return rEquipes();}var h='<button class="back" id="backeq">&#8592; Toutes les equipes</button>';h+='<div class="card teamhead"><div class="logo big"><img src="'+t.logo+'"></div><div><div class="thn">'+t.nom+'</div>'+'<div class="thr">'+t.v+'-'+t.d+'-'+t.dp+' &middot; '+t.pts+' PTS'+'</div>'+'<div class="thf">Forme 10 der : '+t.l10v+'V-'+t.l10d+'D &middot; serie '+t.serie+'</div>'+'<div class="thf">Attaque '+(t.bpm||0).toFixed(2)+' &middot; Defense '+(t.bcm||0).toFixed(2)+' (buts/match)</div></div></div>';return h+'<div id="td2"></div>';}var ks=Object.keys(S.eq);if(!ks.length)return '<div class="status">Equipes indisponibles pour le moment.</div>';ks.sort(function(a,b){return S.eq[a].nom<S.eq[b].nom?-1:1;});var h='<h2>Choisis une equipe</h2><div class="grid">';ks.forEach(function(ab){var t=S.eq[ab];h+='<button class="tbtn" data-ab="'+ab+'"><img src="'+t.logo+'"><span class="n">'+t.nom+'</span><span class="r">'+t.v+'-'+t.d+'-'+t.dp+'</span></button>';});return h+'</div>';}
 function wireEq(){var c=document.getElementById("content");if(selTeam){var bk=document.getElementById("backeq");if(bk)bk.onclick=function(){selTeam=null;render(true);};loadTeamDetail(selTeam,"td2");}else{var bs=c.getElementsByClassName("tbtn");for(var i=0;i<bs.length;i++){bs[i].onclick=function(){selTeam=this.getAttribute("data-ab");render(true);try{window.scrollTo(0,0);}catch(e){}};}}}
 function go(){var qv=document.getElementById('q').value;document.getElementById('rep').innerHTML=repondre(qv);var cc=cites(norm(qv));if(cc.length===1)loadTeamDetail(cc[0]);}
@@ -833,12 +990,12 @@ function esc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'
 function nv(v,dec){if(v==null||v==='')return '–';if(dec!=null){var f=parseFloat(v);return isNaN(f)?'–':f.toFixed(dec);}return esc(v);}
 function pmf(v){if(v==null||v==='')return '–';v=parseInt(v,10);return isNaN(v)?'–':(v>0?'+'+v:String(v));}
 function svf(v){if(v==null||v==='')return '–';var f=parseFloat(v);if(isNaN(f))return '–';return f<=1?f.toFixed(3).replace(/^0/,''):f.toFixed(1);}
-function rFiches(){if(selPlayer)return '<button class="back" id="backpl">&#8592; '+(plBack?'Retour':'Retour à la liste')+'</button><div id="pd"></div>';return '<h2>Fiches joueurs</h2><div class="search" style="margin-bottom:12px"><input id="pq" placeholder="Nom d&#39;un joueur (ex : Suzuki, McDavid)" value="'+esc(plQ)+'" autocomplete="off"></div><div id="plist"></div>';}
+function rFiches(){if(selPlayer)return '<button class="back" id="backpl">&#8592; '+(plBack?'Retour':'Retour à la liste')+'</button><div id="pd"></div>';return '<h2>Fiches joueurs</h2><div class="search" style="margin-bottom:12px"><input id="pq" placeholder="Nom d&#39;un joueur (ex : Suzuki)" value="'+esc(plQ)+'" autocomplete="off"></div><div id="plist"></div>';}
 function wireFiches(){if(selPlayer){var b=document.getElementById('backpl');if(b)b.onclick=function(){selPlayer=null;if(plBack){var v=plBack,y=plScroll;plBack=null;plFromLink=false;vue=v;setTab(v);render(true);try{window.scrollTo(0,y);}catch(e){}}else{render(true);}};loadPlayer(selPlayer);return;}var q=document.getElementById('pq');if(q)q.oninput=function(){plQ=this.value;drawPlist();};drawPlist();if(!PIDX||Date.now()-pidxT>3600000)loadPidx();}
-function loadPidx(){if(pidxLoading)return;pidxLoading=true;jget('players.json?t='+Date.now(),60000).then(function(d){pidxLoading=false;if(d&&d.ok&&d.p&&d.p.length){PIDX=d.p;pidxPart=(d.teams_ok<d.teams)?(d.teams_ok+'/'+d.teams):'';pidxT=pidxPart?Date.now()-3300000:Date.now();}if(!PIDX)throw new Error('ko');drawPlist();}).catch(function(){pidxLoading=false;if(PIDX)return;var pl=document.getElementById('plist');if(!pl)return;pl.innerHTML='<div class="status">Liste des joueurs indisponible pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=pl.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){pl.innerHTML='<div class="status">Chargement...</div>';loadPidx();};});}
+function loadPidx(){if(pidxLoading)return;pidxLoading=true;jget('players.json?t='+Date.now(),60000).then(function(d){pidxLoading=false;if(d&&d.ok&&d.p&&d.p.length){PIDX=d.p;pidxPart=(d.teams_ok<d.teams)?(d.teams_ok+'/'+d.teams):'';pidxT=pidxPart?Date.now()-3300000:Date.now();}if(!PIDX)throw new Error('ko');drawPlist();}).catch(function(){pidxLoading=false;if(PIDX)return;var pl=document.getElementById('plist');if(!pl)return;pl.innerHTML='<div class="status">Liste des joueurs indisponible pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=pl.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){pl.innerHTML='<div class="status ld">Chargement...</div>';loadPidx();};});}
 function prow2(p){return '<div class="prow plrow" data-id="'+esc(p.id)+'"><img src="'+esc(p.ph)+'" loading="lazy" alt=""><div class="nm">'+esc(p.n)+' <span class="tm">'+(p.no!=null?'#'+esc(p.no)+' &middot; ':'')+posfr(p.p)+(plTeam?'':' &middot; '+esc(p.t))+'</span></div><div class="pmeta">'+flag(p.c)+' '+age(p.b)+'</div></div>';}
 function wirePl(c){var rs=c.querySelectorAll('.plrow');for(var i=0;i<rs.length;i++)rs[i].onclick=function(){selPlayer=this.getAttribute('data-id');plBack=null;plFromLink=false;render(true);try{window.scrollTo(0,0);}catch(e){}};}
-function drawPlist(){var pl=document.getElementById('plist');if(!pl)return;if(!PIDX){pl.innerHTML='<div class="status">Chargement de tous les joueurs NHL...<br><span style="font-size:11px">(quelques secondes la première fois)</span></div>';return;}
+function drawPlist(){var pl=document.getElementById('plist');if(!pl)return;if(!PIDX){pl.innerHTML='<div class="status ld">Chargement de tous les joueurs NHL...<br><span style="font-size:11px">(quelques secondes la première fois)</span></div>';return;}
 var part=pidxPart?'<div class="small" style="margin:-4px 0 10px">Liste incomplète ('+pidxPart+' équipes chargées), elle se complète toute seule.</div>':'';
 var q=nrm(plQ.trim());
 if(q.length>=2){var r=PIDX.filter(function(p){return nrm(p.n).indexOf(q)>=0;});r.sort(function(a,b){return (nrm(a.n).indexOf(q)-nrm(b.n).indexOf(q))||(a.n<b.n?-1:1);});pl.innerHTML=part+(r.length?'<div class="plcount">'+r.length+' joueur'+(r.length>1?'s':'')+(r.length>50?' (50 premiers affichés)':'')+'</div><div class="card" style="padding:2px 12px">'+r.slice(0,50).map(prow2).join('')+'</div>':'<div class="status">Aucun joueur actuel de la NHL ne correspond à « '+esc(plQ)+' ».</div>');wirePl(pl);return;}
@@ -849,16 +1006,18 @@ var cnt={};PIDX.forEach(function(p){cnt[p.t]=(cnt[p.t]||0)+1;});var ks=Object.ke
 var h=leadersBox()+'<div class="plcount">'+PIDX.length+' joueurs actuellement en NHL &middot; choisis une équipe ou tape un nom</div>'+part+'<div class="grid">';
 ks.forEach(function(ab){var t=S.eq[ab];h+='<button class="tbtn" data-pt="'+ab+'">'+(t&&t.logo?'<img src="'+t.logo+'">':'<span style="font-family:Oswald,sans-serif;font-weight:700;font-size:18px;color:var(--ice);height:40px;line-height:40px">'+ab+'</span>')+'<span class="n">'+esc(t?t.nom:ab)+'</span><span class="r">'+cnt[ab]+' joueurs</span></button>';});
 pl.innerHTML=h+'</div>';var bs=pl.querySelectorAll('[data-pt]');for(var i=0;i<bs.length;i++)bs[i].onclick=function(){plTeam=this.getAttribute('data-pt');drawPlist();try{window.scrollTo(0,0);}catch(e){}};}
-function loadPlayer(id,tries){tries=tries||0;var pd=document.getElementById('pd');if(!pd)return;pd.setAttribute('data-id',id);var c=pdCache[id];if(c&&Date.now()-c.t<1800000){pd.innerHTML=renderPlayer(c.p);wireHist(pd);return;}pd.innerHTML='<div class="status">Chargement de la fiche...</div>';
+function loadPlayer(id,tries){tries=tries||0;var pd=document.getElementById('pd');if(!pd)return;pd.setAttribute('data-id',id);var c=pdCache[id];if(c&&Date.now()-c.t<1800000){pd.innerHTML=renderPlayer(c.p);wireHist(pd);return;}pd.innerHTML='<div class="status ld">Chargement de la fiche...</div>';
 jget('player?id='+id+'&t='+Date.now(),45000).then(function(d){var t=document.getElementById('pd');if(!t||t.getAttribute('data-id')!==String(id))return;if(!d||!d.ok||!d.p)throw new Error('ko');pdCache[id]={t:Date.now(),p:d.p};t.innerHTML=renderPlayer(d.p);wireHist(t);}).catch(function(){var t=document.getElementById('pd');if(!t||t.getAttribute('data-id')!==String(id))return;if(tries<1){t.innerHTML='<div class="status">Serveur occupé, nouvel essai...</div>';setTimeout(function(){loadPlayer(id,tries+1);},4000);return;}t.innerHTML='<div class="status">Fiche indisponible pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=t.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){loadPlayer(id,0);};});}
 function wireHist(t){var b=t.querySelector('#morehist');if(b)b.onclick=function(){var o=document.getElementById('othhist');if(!o)return;var sh=o.style.display==='none';o.style.display=sh?'block':'none';this.textContent=sh?'Masquer les autres ligues':'Voir aussi juniors et autres ligues';};}
 function tiles(st,G){if(!st)return '<div class="status">Pas encore de match joué.</div>';var t=G?[['Matchs',nv(st.gamesPlayed)],['Victoires',nv(st.wins)],['Moyenne',nv(st.goalsAgainstAvg,2)],['% arrêts',svf(st.savePctg)],['Blanchiss.',nv(st.shutouts)]]:[['Matchs',nv(st.gamesPlayed)],['Buts',nv(st.goals)],['Passes',nv(st.assists)],['Points',nv(st.points)],['+/-',pmf(st.plusMinus)]];return '<div class="tiles">'+t.map(function(x){return '<div class="tile"><div class="tv">'+x[1]+'</div><div class="tl">'+x[0]+'</div></div>';}).join('')+'</div>';}
 function htab(rows,lg,G){var h='<table class="gl10"><tr><th class="l">Saison</th><th class="l">Équipe</th>'+(lg?'<th>Ligue</th>':'')+(G?'<th>MJ</th><th>V</th><th>Moy.</th><th>% arr.</th>':'<th>MJ</th><th>B</th><th>A</th><th>Pts</th>')+'</tr>';rows.forEach(function(x){h+='<tr><td class="l">'+sfmt(x.s)+'</td><td class="l w">'+esc(x.tm)+'</td>'+(lg?'<td>'+esc(x.lg)+'</td>':'')+(G?'<td>'+nv(x.gp)+'</td><td>'+nv(x.w)+'</td><td>'+nv(x.gaa,2)+'</td><td>'+svf(x.sv)+'</td>':'<td>'+nv(x.gp)+'</td><td>'+nv(x.g)+'</td><td>'+nv(x.a)+'</td><td class="hl">'+nv(x.p)+'</td>')+'</tr>';});return h+'</table>';}
 function renderPlayer(p){var G=p.pos==='G',L=p.last||[];
-var h='<div class="card"><div class="phead"><img class="ph" src="'+esc(p.ph)+'" alt=""><div style="min-width:0"><div class="pn">'+esc(p.n)+'</div><div class="ps">'+(p.no!=null?'#'+esc(p.no)+' &middot; ':'')+posfr(p.pos,1)+'</div><div class="pt">'+(p.logo?'<img src="'+esc(p.logo)+'" alt="">':'')+'<span>'+esc(p.tn||p.t)+'</span></div></div></div>';
+var h='';
 var lieu=[p.city,p.prov].filter(function(x){return x;}).join(', ');
 var inf=[['Âge',age(p.bd)||'–'],['Né le',dfr(p.bd)||'–'],['Taille',p.cm?p.cm+' cm':'–'],['Poids',p.kg?p.kg+' kg':'–'],['Pays de naissance',(flag(p.c)?flag(p.c)+' ':'')+esc(paysN(p.c))],['Ville natale',esc(lieu)||'–'],[G?'Attrape':'Tire',p.sh==='L'?'de la gauche':(p.sh==='R'?'de la droite':'–')],['Repêchage',p.draft?(esc(p.draft.y)+' &middot; '+esc(p.draft.r)+(p.draft.r==1?'re':'e')+' ronde, '+esc(p.draft.o)+(p.draft.o==1?'er':'e')+' choix ('+esc(p.draft.t)+')'):'Non repêché']];
-h+='<div class="infos">'+inf.map(function(x){return '<div><div class="k">'+x[0]+'</div><div class="v">'+x[1]+'</div></div>';}).join('')+'</div></div>';
+var cs=p.cur||{},sl=G?[['MJ',nv(cs.gamesPlayed)],['V',nv(cs.wins)],['Moy.',nv(cs.goalsAgainstAvg,2)],['% arr.',svf(cs.savePctg)],['BL',nv(cs.shutouts)]]:[['MJ',nv(cs.gamesPlayed)],['B',nv(cs.goals)],['A',nv(cs.assists)],['PTS',nv(cs.points)],['+/-',pmf(cs.plusMinus)]];
+var fact='';if(L.length){if(G){var nw=L.filter(function(x){return x.dec==='W';}).length;fact='<b>'+nw+' victoire'+(nw>1?'s':'')+'</b> sur ses '+L.length+' derniers matchs';}else{var bg=L.reduce(function(m,x){return (+x.p||0)>(+m.p||0)?x:m;},L[0]);if(+bg.p>0)fact='Meilleur match récent : <b>'+bg.p+' point'+(bg.p>1?'s':'')+'</b> contre '+esc(bg.o)+' le '+fdate(bg.d);}}
+h+=vcardHtml({lg:'NHL',no:p.no,ph:p.ph,name:p.n,team:p.tn||p.t,logo:p.logo,pos:posfr(p.pos,1),line:[age(p.bd),p.cm?p.cm+' cm':'',(flag(p.c)?flag(p.c)+' ':'')+esc(paysN(p.c))].filter(function(x){return x;}).join(' &middot; '),infos:inf,stats:p.cur?sl:null,season:'Cette saison',fact:fact});
 h+='<h2>Cette saison</h2>'+tiles(p.cur,G);
 h+='<h2>'+(L.length?L.length+' derniers matchs':'Derniers matchs')+'</h2>';
 if(!L.length){h+='<div class="status">Aucun match joué cette saison pour le moment.</div>';}
@@ -875,30 +1034,112 @@ return h;}
 document.getElementById('content').addEventListener('click',function(e){var el=e.target;while(el&&el!==this&&!(el.getAttribute&&el.getAttribute('data-pid')))el=el.parentNode;if(!el||el===this)return;var from=vue;selPlayer=el.getAttribute('data-pid');if(from!=='fiches'){plBack=from;plFromLink=true;plScroll=window.pageYOffset||0;}else{plBack=null;plFromLink=false;}vue='fiches';setTab('fiches');render(true);try{window.scrollTo(0,0);}catch(err){}});
 var LG='nhl';try{if(localStorage.getItem('lg')==='khl')LG='khl';}catch(e){}
 var KD=null,kdLoading=false;
-function setLeague(l){LG=l;try{localStorage.setItem('lg',l);}catch(e){}document.body.classList.toggle('khl',l==='khl');var bs=document.querySelectorAll('.lsw button');for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].getAttribute('data-lg')===l);if(l==='khl')drawKhl();else render(true);try{window.scrollTo(0,0);}catch(e){}}
+var K=null,kLoading=false,kErr='',kvue='matchs',kAvDay=0,kSelTeam=null,kTdC={},kPI=null,kPIload=false,kSelPl=null,kPlTeam=null,kPlQ='',kPdC={},kKey=null,kBack=null,kLiveT=0,kDataT=0;
+function withK(fn){var s0=S;S=K;try{return fn();}finally{S=s0;}}
+function setLeague(l){LG=l;try{localStorage.setItem('lg',l);}catch(e){}document.body.classList.toggle('khl',l==='khl');var bs=document.querySelectorAll('.lsw button');for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].getAttribute('data-lg')===l);if(l==='khl'){if(!K&&!kLoading)loadK();drawKhl(true);}else render(true);try{window.scrollTo(0,0);}catch(e){}}
 (function(){var bs=document.querySelectorAll('.lsw button');for(var i=0;i<bs.length;i++)bs[i].onclick=function(){setLeague(this.getAttribute('data-lg'));};})();
+function kprep(d){K=d;K.kp='k';K.recf=function(t){return t.pts+' pts &middot; '+t.gp+' MJ';};kDataT=Date.now();}
+function loadK(){if(kLoading)return;kLoading=true;if(LG==='khl')drawKhl(true);jget('khl/data.json?t='+Date.now(),120000).then(function(d){kLoading=false;if(d&&d.ok&&d.K){kprep(d.K);kErr='';}else{kErr=(d&&d.err)||'Données KHL indisponibles pour le moment.';}if(LG==='khl')drawKhl(true);if(K)pullKLive();}).catch(function(){kLoading=false;kErr='Le serveur ne répond pas pour le moment.';if(LG==='khl')drawKhl(true);});}
+function pullKLive(){if(!K)return;jget('khl/live.json?t='+Date.now(),40000).then(function(d){if(d&&d.ok&&d.live){K.live=d.live;kLiveT=Date.now();if(LG==='khl'){kSub();if(kvue==='matchs'||kvue==='live')kView(false);}}}).catch(function(){});}
+setInterval(function(){if(LG!=='khl'||document.hidden||!K)return;var any=(K.live||[]).some(function(m){return m.etat==='LIVE';});if(Date.now()-kLiveT>(any?30000:120000))pullKLive();if(Date.now()-kDataT>900000&&!kLoading){jget('khl/data.json?t='+Date.now(),120000).then(function(d){if(d&&d.ok&&d.K){var lv=K.live;kprep(d.K);if(lv&&lv.length)K.live=lv;kKey=null;if(LG==='khl')kView(false);}}).catch(function(){});}},10000);
+function kSub(){var s=document.getElementById('ksub');if(!s||!K)return;var any=(K.live||[]).some(function(m){return m.etat==='LIVE';});s.innerHTML='<span class="dot '+(any?'bad':'ok')+'"></span> KHL &middot; '+esc(K.saison||'')+(any?' &middot; <b>match en cours</b>':'')+' &middot; maj '+(kLiveT?new Date(kLiveT).toLocaleTimeString():esc(K.maj||''));}
+function kTabsHtml(){var T=[['matchs','Matchs'],['avenir','À venir'],['live','Live'],['equipes','Équipes'],['joueurs','Joueurs'],['class','Classt']];return '<div class="tabs ktabs">'+T.map(function(t){return '<button data-kv="'+t[0]+'"'+(kvue===t[0]?' class="on"':'')+'>'+t[1]+(t[0]==='live'&&K&&(K.live||[]).some(function(m){return m.etat==='LIVE';})?' <span class="dot bad" style="margin:0 0 0 2px;width:7px;height:7px"></span>':'')+'</button>';}).join('')+'</div>';}
+function drawKhl(anim){var c=document.getElementById('khlv');if(!c)return;
+if(kvue==='diag'){c.innerHTML=(K?kTabsHtml():'')+'<div id="kc"></div>';wireKTabs();drawKdiag();return;}
+if(!K){c.innerHTML=(kLoading?'<div class="status ld">Chargement de la KHL...<br><span style="font-size:11px">(jusqu&#39;à 30 s la première fois : 22 équipes et tous leurs joueurs)</span></div>':'<div class="status">'+esc(kErr||'Données KHL indisponibles.')+'<br><button class="back" style="margin:10px 0 0" id="kretry">&#8635; Réessayer</button></div>')+kDiagLink();var r=document.getElementById('kretry');if(r)r.onclick=loadK;wireDiagLink();return;}
+if(anim||!document.getElementById('kc')){c.innerHTML='<div class="sub" id="ksub"></div>'+kTabsHtml()+'<div id="kc"></div>'+kDiagLink();wireKTabs();wireDiagLink();}
+kSub();kView(anim);}
+function wireKTabs(){var bs=document.querySelectorAll('.ktabs button');for(var i=0;i<bs.length;i++)bs[i].onclick=function(){var v=this.getAttribute('data-kv');if(v==='equipes'&&kvue==='equipes')kSelTeam=null;if(v==='joueurs'&&kvue==='joueurs'){if(kSelPl){kSelPl=null;}else{kPlTeam=null;kPlQ='';}}if(v!=='joueurs')kBack=null;kvue=v;kKey=null;drawKhl(true);};}
+function kDiagLink(){return '<div class="small" style="text-align:center;margin:18px 0 4px"><a href="#" id="kdiag" style="color:var(--muted)">&#128295; Test de connexion KHL</a></div>';}
+function wireDiagLink(){var a=document.getElementById('kdiag');if(a)a.onclick=function(e){e.preventDefault();kvue='diag';drawKhl(true);try{window.scrollTo(0,0);}catch(err){}};}
+function kNote(){return '<div class="small" style="margin-top:4px">Mêmes calculs que pour la NHL : % de victoire<sup class="m">**</sup>, buts prévus et chances des joueurs (But<sup class="m">*</sup>, Passe<sup class="m">***</sup>, Point), adaptés aux stats KHL. Sous les équipes : points et matchs joués.</div>';}
+function kView(anim){var kc=document.getElementById('kc');if(!kc||!K)return;var key=kvue+'|'+kSelTeam+'|'+kSelPl+'|'+kPlTeam+'|'+kAvDay;
+if(!anim&&kvue!=='matchs'&&kvue!=='live'&&kKey===key)return;kKey=key;
+var h=kvue==='matchs'?withK(rMatchs)+kNote():kvue==='avenir'?kAvenirHtml():kvue==='live'?withK(rLive):kvue==='equipes'?kEquipesHtml():kvue==='joueurs'?kJoueursHtml():kClassHtml();
+kc.classList.toggle('deal',!!anim);kc.innerHTML=h;
+if(kvue==='avenir'){var ds=kc.querySelectorAll('[data-kday]');for(var i=0;i<ds.length;i++)ds[i].onclick=function(){kAvDay=+this.getAttribute('data-kday');kView(true);};}
+if(kvue==='equipes')wireKEq();if(kvue==='joueurs')wireKPl();
+if(anim){kc.classList.remove('anim');void kc.offsetWidth;kc.classList.add('anim');withK(function(){animNumbers(kc);});}}
+function kAvenirHtml(){if(!K.av||!K.av.length)return '<div class="status">Aucun match KHL prévu dans les prochains jours.</div>';if(kAvDay>=K.av.length)kAvDay=0;var D=K.av[kAvDay];
+var h='<div class="daychips">'+K.av.map(function(d,i){var n=d.games.length;return '<button class="dchip'+(i===kAvDay?' on':'')+'" data-kday="'+i+'">'+dlabel(d.date)+'<span>'+n+' match'+(n>1?'s':'')+'</span></button>';}).join('')+'</div><div class="plcount">Journée KHL du '+dlong(D.date)+' &middot; heures de Paris</div>';
+return h+withK(function(){return D.games.length?D.games.map(function(a){return gameCard(a,'ka'+D.date.split('-').join('')+a.ext+a.dom,null);}).join(''):'<div class="status">Aucun match ce jour-là.</div>';})+kNote();}
+function kConfName(c){return c==='West'?'Conférence Ouest':c==='East'?'Conférence Est':(c?'Conférence '+esc(c):'KHL');}
+function kClassHtml(){var cf={};Object.keys(K.eq).forEach(function(k){var t=K.eq[k];t.code=k;var c=t.conf||'';(cf[c]=cf[c]||[]).push(t);});var order=Object.keys(cf).sort(function(a,b){var r={West:0,East:1};return (r[a]!=null?r[a]:2)-(r[b]!=null?r[b]:2);});
+var h='';order.forEach(function(c){var L=cf[c].sort(function(a,b){return (b.pts-a.pts)||(a.gp-b.gp)||((b.gf-b.ga)-(a.gf-a.ga));});h+='<h2>'+kConfName(c)+'</h2><table class="stand"><tr><th>#</th><th class="t">Équipe</th><th>MJ</th><th>V</th><th>D</th><th>Prol.</th><th>PTS</th><th>Diff</th></tr>';L.forEach(function(t,i){var df=t.gf-t.ga;h+='<tr'+(i===7?' class="kcut"':'')+'><td><span class="rkm">'+(i+1)+'</span></td><td class="t"><img class="mini" src="'+esc(t.logo)+'" alt="">'+esc(t.nom)+'</td><td>'+t.gp+'</td><td>'+t.v+'</td><td>'+t.d+'</td><td>'+t.dp+'</td><td><b style="color:var(--ice)">'+t.pts+'</b></td><td>'+(df>0?'+':'')+df+'</td></tr>';});h+='</table>';});
+return h+'<div class="small">V et D = victoires et défaites dans le temps réglementaire. Prol. = matchs décidés en prolongation ou aux tirs au but (victoire 2 pts, défaite 1 pt). Les 8 premiers de chaque conférence vont en séries (trait de couleur).</div>';}
+function kEquipesHtml(){if(kSelTeam){var t=K.eq[kSelTeam];if(!t){kSelTeam=null;return kEquipesHtml();}
+return '<button class="back" id="kbacktm">&#8592; Toutes les équipes</button><div class="card teamhead"><div class="logo big"><img src="'+esc(t.logo)+'" alt=""></div><div><div class="thn">'+esc(t.nom)+'</div><div class="thr">'+t.pts+' PTS &middot; '+t.gp+' MJ</div><div class="thf">'+esc(t.ville)+(t.conf?' &middot; '+kConfName(t.conf):'')+'</div><div class="thf">'+t.v+' V &middot; '+t.d+' D &middot; '+t.dp+' prol. &middot; forme 10 der : '+t.l10v+'V-'+(t.l10d+t.l10dp)+'D</div><div class="thf">Attaque '+(t.bpm||0).toFixed(2)+' &middot; Défense '+(t.bcm||0).toFixed(2)+' (buts/match)'+(t.coach?' &middot; entraîneur : '+esc(t.coach):'')+'</div></div></div><div id="ktd"></div>';}
+var ks=Object.keys(K.eq).sort(function(a,b){return K.eq[a].nom<K.eq[b].nom?-1:1;});return '<h2>Choisis une équipe</h2><div class="grid">'+ks.map(function(k){var t=K.eq[k];return '<button class="tbtn" data-kt="'+k+'"><img src="'+esc(t.logo)+'" alt=""><span class="n">'+esc(t.nom)+'</span><span class="r">'+t.pts+' pts</span></button>';}).join('')+'</div>';}
+function wireKEq(){var kc=document.getElementById('kc');if(kSelTeam){document.getElementById('kbacktm').onclick=function(){kSelTeam=null;kView(true);};loadKTeam(kSelTeam,0);return;}var bs=kc.querySelectorAll('[data-kt]');for(var i=0;i<bs.length;i++)bs[i].onclick=function(){kSelTeam=this.getAttribute('data-kt');kView(true);try{window.scrollTo(0,0);}catch(e){}};}
+function loadKTeam(code,tries){var td=document.getElementById('ktd');if(!td)return;td.setAttribute('data-ab',code);var c=kTdC[code];if(c&&Date.now()-c.t<300000){td.innerHTML=renderTeamDetail(code,c.g);return;}td.innerHTML='<div class="status ld" style="margin-top:10px">Chargement des 10 derniers matchs...</div>';
+jget('khl/team?ab='+encodeURIComponent(code)+'&t='+Date.now(),60000).then(function(d){var t=document.getElementById('ktd');if(!t||t.getAttribute('data-ab')!==code)return;if(!d||!d.ok)throw new Error('ko');kTdC[code]={t:Date.now(),g:d.games};t.innerHTML=renderTeamDetail(code,d.games);}).catch(function(){var t=document.getElementById('ktd');if(!t||t.getAttribute('data-ab')!==code)return;if(!tries){setTimeout(function(){loadKTeam(code,1);},4000);t.innerHTML='<div class="status" style="margin-top:10px">Serveur occupé, nouvel essai...</div>';return;}t.innerHTML='<div class="status" style="margin-top:10px">Matchs indisponibles pour le moment.</div>';});}
+var KPOS={F:'Att',D:'Déf',G:'Gardien'},KPOSL={F:'Attaquant',D:'Défenseur',G:'Gardien'};
+function kprow(p){return '<div class="prow plrow" data-kp="'+esc(p.id)+'"><img src="'+esc(p.ph)+'" loading="lazy" alt=""><div class="nm">'+esc(p.n)+' <span class="tm">'+(p.no!=null?'#'+esc(p.no)+' &middot; ':'')+KPOS[p.pos]+(kPlTeam?'':' &middot; '+esc(p.t))+'</span></div><div class="pmeta">'+(p.flag?'<img class="kflag" src="'+esc(p.flag)+'" alt="">':'')+(p.age?' '+esc(p.age)+' ans':'')+'</div></div>';}
+function kJoueursHtml(){if(kSelPl)return '<button class="back" id="kbackpl">&#8592; '+(kBack&&kBack.v!=='joueurs'?'Retour':'Retour à la liste')+'</button><div id="kpd"></div>';return '<h2>Fiches joueurs KHL</h2><div class="search" style="margin-bottom:12px"><input id="kpq" placeholder="Nom d&#39;un joueur (ex : Kuzmin)" value="'+esc(kPlQ)+'" autocomplete="off"></div><div id="kplist"></div>';}
+function wireKPl(){if(kSelPl){document.getElementById('kbackpl').onclick=function(){kSelPl=null;if(kBack&&kBack.v!=='joueurs'){var b=kBack;kBack=null;kvue=b.v;kKey=null;drawKhl(true);try{window.scrollTo(0,b.y);}catch(e){}}else{kBack=null;kView(true);}};loadKPlayer(kSelPl,0);return;}
+var q=document.getElementById('kpq');if(q)q.oninput=function(){kPlQ=this.value;kDrawPl();};kDrawPl();if(!kPI)loadKPI();}
+function loadKPI(){if(kPIload)return;kPIload=true;jget('khl/players.json?t='+Date.now(),60000).then(function(d){kPIload=false;if(d&&d.ok&&d.p){kPI=d.p;kDrawPl();}else throw new Error('ko');}).catch(function(){kPIload=false;var pl=document.getElementById('kplist');if(pl&&!kPI)pl.innerHTML='<div class="status">Liste des joueurs indisponible pour le moment.</div>';});}
+function kLeaders(){function t(ti,li){if(!li||!li.length)return '';return '<div class="pbt">'+ti+'</div><div class="card" style="padding:2px 12px">'+li.slice(0,5).map(function(p,i){return '<div class="prow" data-pid="'+esc(p.id)+'"><div class="rk">'+(i+1)+'</div><img src="'+esc(p.photo)+'" loading="lazy" alt=""><div class="nm">'+esc(p.nom)+' <span class="tm">'+esc(p.eq)+'</span></div><div class="vl">'+p.val+'</div></div>';}).join('')+'</div>';}return '<h2>Meilleurs de la KHL</h2>'+t('Buteurs',K.but)+t('Passeurs',K.pas);}
+function kDrawPl(){var pl=document.getElementById('kplist');if(!pl)return;if(!kPI){pl.innerHTML='<div class="status ld">Chargement des joueurs KHL...</div>';return;}var q=nrmK(kPlQ.trim());
+if(q.length>=2){var r=kPI.filter(function(p){return nrmK(p.n).indexOf(q)>=0;}).sort(function(a,b){return (nrmK(a.n).indexOf(q)-nrmK(b.n).indexOf(q))||(a.n<b.n?-1:1);});pl.innerHTML=r.length?'<div class="plcount">'+r.length+' joueur'+(r.length>1?'s':'')+(r.length>50?' (50 premiers)':'')+'</div><div class="card" style="padding:2px 12px">'+r.slice(0,50).map(kprow).join('')+'</div>':'<div class="status">Aucun joueur KHL ne correspond.</div>';kWireRows(pl);return;}
+if(kPlTeam){var t=K.eq[kPlTeam]||{nom:kPlTeam,logo:''},L=kPI.filter(function(p){return p.t===kPlTeam;}),h='<button class="back" id="kpltback">&#8592; Toutes les équipes</button><div class="card teamhead" style="padding:12px 14px"><div class="logo big"><img src="'+esc(t.logo)+'" alt=""></div><div><div class="thn">'+esc(t.nom)+'</div><div class="thf">'+L.length+' joueurs dans l&#39;effectif</div></div></div>';
+[['F','Attaquants'],['D','Défenseurs'],['G','Gardiens']].forEach(function(gr){var M=L.filter(function(p){return p.pos===gr[0];}).sort(function(a,b){return (a.no||99)-(b.no||99);});if(M.length)h+='<h2>'+gr[1]+' ('+M.length+')</h2><div class="card" style="padding:2px 12px">'+M.map(kprow).join('')+'</div>';});
+pl.innerHTML=h;document.getElementById('kpltback').onclick=function(){kPlTeam=null;kDrawPl();};kWireRows(pl);return;}
+var cnt={};kPI.forEach(function(p){cnt[p.t]=(cnt[p.t]||0)+1;});var ks=Object.keys(cnt).sort(function(a,b){return ((K.eq[a]||{}).nom||a)<((K.eq[b]||{}).nom||b)?-1:1;});
+pl.innerHTML=kLeaders()+'<div class="plcount" style="margin-top:14px">'+kPI.length+' joueurs dans les effectifs KHL &middot; choisis une équipe ou tape un nom</div><div class="grid">'+ks.map(function(k){var t=K.eq[k]||{nom:k,logo:''};return '<button class="tbtn" data-kpt="'+k+'"><img src="'+esc(t.logo)+'" alt=""><span class="n">'+esc(t.nom)+'</span><span class="r">'+cnt[k]+' joueurs</span></button>';}).join('')+'</div>';
+var bs=pl.querySelectorAll('[data-kpt]');for(var i=0;i<bs.length;i++)bs[i].onclick=function(){kPlTeam=this.getAttribute('data-kpt');kDrawPl();try{window.scrollTo(0,0);}catch(e){}};kWireRows(pl);}
+function kWireRows(c){var rs=c.querySelectorAll('[data-kp]');for(var i=0;i<rs.length;i++)rs[i].onclick=function(){kSelPl=this.getAttribute('data-kp');kBack=null;kView(true);try{window.scrollTo(0,0);}catch(e){}};}
+function nrmK(s){return nrm(String(s||''));}
+var KST={gp:'Matchs joués',g:'Buts',a:'Passes décisives',pts:'Points',pm:'+/-',pim:'Minutes de pénalité',pim_avg:'Pénalités par match (min)',toi_avg:'Temps de glace par match (min)',sft_avg:'Présences par match',fow:'Mises au jeu gagnées',sds:'Tirs au but décisifs',top_speed:'Vitesse max (km/h)',time_on_ice:'Temps de glace total (h)',distance_travelled:'Distance parcourue (km)',w:'Victoires',l:'Défaites',ga:'Buts encaissés',sv:'Arrêts',so:'Blanchissages',sop:'Tirs au but joués',gf:'Buts',pima:'Pénalités provoquées (min)',sv_pct:'% d&#39;arrêts',gaa:'Moyenne de buts encaissés',shots:'Tirs'};
+function kfmt(v){if(v==null||v==='')return '–';var f=parseFloat(v);if(isNaN(f))return esc(v);return Math.round(f)===f?String(f):f.toFixed(f<1?3:1);}
+function kSt(p,id){for(var i=0;i<(p.stats||[]).length;i++)if(p.stats[i].id===id)return p.stats[i].v;return null;}
+function loadKPlayer(id,tries){var pd=document.getElementById('kpd');if(!pd)return;pd.setAttribute('data-id',id);var c=kPdC[id];if(c&&Date.now()-c.t<600000){pd.innerHTML=kRenderPlayer(c.p);return;}pd.innerHTML='<div class="status ld">Chargement de la fiche...</div>';
+jget('khl/player?id='+encodeURIComponent(id)+'&t='+Date.now(),60000).then(function(d){var t=document.getElementById('kpd');if(!t||t.getAttribute('data-id')!==String(id))return;if(!d||!d.ok||!d.p)throw new Error('ko');kPdC[id]={t:Date.now(),p:d.p};t.innerHTML=kRenderPlayer(d.p);}).catch(function(){var t=document.getElementById('kpd');if(!t||t.getAttribute('data-id')!==String(id))return;if(!tries){setTimeout(function(){loadKPlayer(id,1);},4000);t.innerHTML='<div class="status">Serveur occupé, nouvel essai...</div>';return;}t.innerHTML='<div class="status">Fiche indisponible pour le moment.</div>';});}
+function kRenderPlayer(p){var G=p.pos==='G',L=p.games||[];var bd=p.bd?new Date((+p.bd>1e12?+p.bd:+p.bd*1000)):null;
+var h='';
+var inf=[['Âge',p.age?esc(p.age)+' ans':'–'],['Né le',bd&&!isNaN(bd)?('0'+bd.getUTCDate()).slice(-2)+'/'+('0'+(bd.getUTCMonth()+1)).slice(-2)+'/'+bd.getUTCFullYear():'–'],['Taille',p.cm?esc(p.cm)+' cm':'–'],['Poids',p.kg?esc(p.kg)+' kg':'–'],['Pays',(p.flag?'<img class="kflag" src="'+esc(p.flag)+'" alt=""> ':'')+esc(p.c||'–')],[G?'Attrape':'Tire',p.stick==='l'?'de la gauche':(p.stick==='r'?'de la droite':'–')],['Saisons en KHL',p.nk!=null?esc(p.nk):'–'],['Club actuel',esc(p.teamn||p.t)]];
+var ksv=kSt(p,'sv_pct');if(ksv==null&&kSt(p,'sv')!=null&&kSt(p,'ga')!=null){var ka=+kSt(p,'sv'),kb=+kSt(p,'ga');if(ka+kb>0)ksv=ka/(ka+kb);}
+var ksl=G?[['MJ',kfmt(kSt(p,'gp'))],['V',kfmt(kSt(p,'w'))],['% arr.',ksv!=null?svf(ksv):'–'],['Moy.',kfmt(kSt(p,'gaa'))],['BL',kfmt(kSt(p,'so'))]]:[['MJ',kfmt(kSt(p,'gp'))],['B',kfmt(kSt(p,'g'))],['A',kfmt(kSt(p,'a'))],['PTS',kfmt(kSt(p,'pts'))],['+/-',kSt(p,'pm')!=null?pmf(kSt(p,'pm')):'–']];
+var kfact='';if(L.length){if(G){var kw=L.filter(function(x){return x.res==='V';}).length;kfact='Son équipe a gagné <b>'+kw+' de ses '+L.length+'</b> derniers matchs avec lui';}else{var kbg=L.reduce(function(m,x){return (+x.p||0)>(+m.p||0)?x:m;},L[0]);if(+kbg.p>0)kfact='Meilleur match récent : <b>'+kbg.p+' point'+(kbg.p>1?'s':'')+'</b> contre '+esc(kbg.o)+' le '+fdate(kbg.d);}}
+h+=vcardHtml({lg:'KHL',no:p.no,ph:p.ph,name:p.n,team:p.teamn||p.t,logo:p.teamlogo,pos:KPOSL[p.pos],line:[p.age?esc(p.age)+' ans':'',p.cm?esc(p.cm)+' cm':'',(p.flag?'<img class="kflag" src="'+esc(p.flag)+'" alt=""> ':'')+esc(p.c||'')].filter(function(x){return x;}).join(' &middot; '),infos:inf,stats:(p.stats||[]).length?ksl:null,season:(K&&K.saison)||'Cette saison',fact:kfact,cover:true});
+var sv=kSt(p,'sv_pct');if(sv==null&&kSt(p,'sv')!=null&&kSt(p,'ga')!=null){var a=+kSt(p,'sv'),b=+kSt(p,'ga');if(a+b>0)sv=a/(a+b);}
+var tl=G?[['Matchs',kSt(p,'gp')],['Victoires',kSt(p,'w')],['% arrêts',sv!=null?svf(sv):null],['Moyenne',kSt(p,'gaa')],['Blanchiss.',kSt(p,'so')]]:[['Matchs',kSt(p,'gp')],['Buts',kSt(p,'g')],['Passes',kSt(p,'a')],['Points',kSt(p,'pts')],['+/-',kSt(p,'pm')!=null?pmf(kSt(p,'pm')):null]];
+h+='<h2>Cette saison</h2><div class="tiles">'+tl.map(function(x){return '<div class="tile"><div class="tv">'+(x[1]==null?'–':(typeof x[1]==='string'?x[1]:kfmt(x[1])))+'</div><div class="tl">'+x[0]+'</div></div>';}).join('')+'</div>';
+h+='<h2>'+(L.length?L.length+' derniers matchs':'Derniers matchs')+'</h2>';
+if(!L.length)h+='<div class="status">Pas de match récent trouvé pour ce joueur.</div>';
+else if(G){h+='<table class="gl10"><tr><th class="l">Date</th><th>Adv.</th><th>Rés.</th><th>Score</th><th>TdG</th></tr>'+L.map(function(x){return '<tr><td class="l">'+fdate(x.d)+'</td><td>'+(x.h?'':'@')+esc(x.o)+'</td><td'+(x.res==='V'?' class="hl"':'')+'>'+x.res+(x.fin?' <span class="tm">'+(x.fin==='SO'?'TB':'prol.')+'</span>':'')+'</td><td>'+esc(x.sc)+'</td><td>'+esc(x.toi||'–')+'</td></tr>';}).join('')+'</table>';}
+else{var tg=0,ta=0,ts=0;L.forEach(function(x){tg+=x.g;ta+=x.a;ts+=(+x.s||0);});h+='<div class="sumline">Sur ces '+L.length+' matchs : <b>'+tg+' but'+(tg>1?'s':'')+'</b>, '+ta+' passe'+(ta>1?'s':'')+', <b>'+(tg+ta)+' point'+(tg+ta>1?'s':'')+'</b></div><table class="gl10"><tr><th class="l">Date</th><th>Adv.</th><th>Rés.</th><th>B</th><th>A</th><th>Pts</th><th>Tirs</th><th>TdG</th></tr>'+L.map(function(x){return '<tr><td class="l">'+fdate(x.d)+'</td><td>'+(x.h?'':'@')+esc(x.o)+'</td><td>'+x.res+'</td><td'+(x.g>0?' class="hl"':'')+'>'+x.g+'</td><td'+(x.a>0?' class="hl"':'')+'>'+x.a+'</td><td'+(x.p>0?' class="hl"':'')+'>'+x.p+'</td><td>'+(x.s!=null?kfmt(x.s):'–')+'</td><td>'+esc(x.toi||'–')+'</td></tr>';}).join('')+'<tr class="tot"><td class="l">Total</td><td></td><td></td><td>'+tg+'</td><td>'+ta+'</td><td>'+(tg+ta)+'</td><td>'+(ts||'–')+'</td><td></td></tr></table>';}
+if(L.length)h+='<div class="small">@ = à l&#39;extérieur &middot; Rés. = résultat de son équipe &middot; TdG = temps de glace &middot; seulement les matchs qu&#39;il a joués parmi les 10 derniers de son équipe.</div>';
+if((p.stats||[]).length)h+='<h2>Toutes ses stats de la saison</h2><table class="gl10">'+p.stats.map(function(s){return '<tr><td class="l w">'+(KST[s.id]||esc(s.t||s.id))+'</td><td class="hl">'+kfmt(s.v)+'</td></tr>';}).join('')+'</table>';
+if((p.clubs||[]).length)h+='<h2>Clubs en KHL</h2><div class="card" style="padding:2px 12px">'+p.clubs.map(function(c){return '<div class="prow" style="cursor:default"><img src="'+esc(c.img)+'" alt="" style="border-radius:8px;background:#fff"><div class="nm">'+esc(c.n)+' <span class="tm">'+esc(c.ville)+'</span><div class="tm" style="white-space:normal">'+esc(String(c.s||'').split(',').join(', '))+'</div></div></div>';}).join('')+'</div>';
+return h;}
+document.getElementById('khlv').addEventListener('click',function(e){var el=e.target;while(el&&el!==this&&!(el.getAttribute&&(el.getAttribute('data-tog')||el.getAttribute('data-pid'))))el=el.parentNode;if(!el||el===this)return;
+if(el.getAttribute('data-tog')){var k=el.getAttribute('data-tog'),bx=document.getElementById('pb_'+k);if(!bx)return;var op=bx.style.display==='none';bx.style.display=op?'block':'none';if(op)openBox[k]=1;else delete openBox[k];el.innerHTML=pbLabel(op);return;}
+var pid=el.getAttribute('data-pid');if(!pid)return;kBack={v:kvue,y:window.pageYOffset||0};kSelPl=pid;kvue='joueurs';kKey=null;drawKhl(true);try{window.scrollTo(0,0);}catch(err){}});
 function kts(v){if(v==null||v==='')return '';var n=+v;if(isNaN(n))return esc(v);var d=new Date(n>1e12?n:n*1000);return ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'][d.getDay()]+' '+('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+' &middot; '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
-function loadKhl(force){if(kdLoading)return;kdLoading=true;drawKhl();jget('khl/diag.json?t='+Date.now()+(force?'&force=1':''),110000).then(function(d){kdLoading=false;KD=d;drawKhl();}).catch(function(){kdLoading=false;KD={err:1};drawKhl();});}
-function drawKhl(){var c=document.getElementById('khlv');if(!c)return;
-var h='<div class="card"><div class="pzt" style="font-family:Oswald,sans-serif;font-size:21px;font-weight:700">KHL &middot; section en construction</div><div class="small" style="margin-top:2px">La KHL n&#39;a pas d&#39;API publique officielle : le site utilise celle de son <b>application mobile</b>. Avant de construire les menus (matchs, live, classement, équipes, joueurs), ce test vérifie que ton serveur y a bien accès et montre la forme exacte des données.</div>';
-if(kdLoading){h+='<div class="status" style="margin-top:12px">Test en cours... (jusqu&#39;à 1 minute)</div></div>';c.innerHTML=h;return;}
-if(!KD){h+='<button class="kbtn" id="krun">Lancer le test de connexion KHL</button></div>';c.innerHTML=h;document.getElementById('krun').onclick=function(){loadKhl(false);};return;}
-if(KD.err||!KD.rep){h+='<div class="pzmsg" style="margin-top:12px">Ton serveur n&#39;a pas répondu au test. Réessaie dans un instant.</div><button class="kbtn" id="krun">Relancer</button></div>';c.innerHTML=h;document.getElementById('krun').onclick=function(){loadKhl(true);};return;}
-var R=KD.rep,S2=R.resume||{},allok=R.ok===R.total&&R.total>0;
-h+=(allok?'<div class="pzok" style="margin-top:12px">&#9989; <b>Connexion KHL réussie</b> : '+R.ok+'/'+R.total+' étapes OK. Envoie le rapport à Claude pour qu&#39;il construise les menus.</div>':(R.ok?'<div class="pzmsg" style="margin-top:12px">&#9888;&#65039; Connexion partielle : '+R.ok+'/'+R.total+' étapes OK. Envoie le rapport à Claude.</div>':'<div class="pzmsg" style="margin-top:12px">&#10060; <b>Le serveur n&#39;arrive pas à joindre la KHL</b> (0/'+R.total+'). Envoie le rapport à Claude.</div>'));
-h+='<button class="kbtn" id="kcopy">&#128203; Copier le rapport pour Claude</button><button class="kbtn alt" id="kre">&#8635; Relancer le test</button><textarea id="khltxt" readonly></textarea></div>';
-h+='<h2>Étapes du test</h2><div class="card" style="padding:4px 14px">'+R.etapes.map(function(x){return '<div class="kstep"><div>'+(x.ok?'&#9989;':'&#10060;')+' '+esc(x.nom)+(x.n!=null?' <span>('+x.n+')</span>':'')+(x.erreur?'<div class="small" style="margin-top:2px">'+esc(x.erreur)+'</div>':'')+'</div><span>'+(x.http!=null?'HTTP '+x.http+' &middot; ':'')+(x.ms!=null?x.ms+' ms':'')+'</span></div>';}).join('')+'</div>';
-var info=[];if(S2.saison)info.push(['Saison en cours',esc(S2.saison)]);if(S2.equipes!=null)info.push(['Équipes',S2.equipes]);if(S2.matchs!=null)info.push(['Matchs sur 7 jours',S2.matchs]);
-if(S2.prochain)info.push(['Prochain match',esc(S2.prochain.dom||'?')+' &ndash; '+esc(S2.prochain.ext||'?')+'<br><span class="tm">'+kts(S2.prochain.debut)+' (ton heure)</span>']);
-if(S2.dernier)info.push(['Dernier résultat',esc(S2.dernier.dom||'?')+' <b>'+esc(S2.dernier.score||'')+'</b> '+esc(S2.dernier.ext||'?')]);
-if(S2.feuille)info.push(['Feuille de ce match',S2.feuille.buts+' buts, '+S2.feuille.penalites+' pénalités'+(S2.feuille.tirs_dom!=null?', tirs '+esc(S2.feuille.tirs_dom)+'-'+esc(S2.feuille.tirs_ext):'')+(S2.feuille.premier_but&&S2.feuille.premier_but.buteur?'<br><span class="tm">1er but : '+esc(S2.feuille.premier_but.buteur)+(S2.feuille.premier_but.passeurs&&S2.feuille.premier_but.passeurs.length?' ('+esc(S2.feuille.premier_but.passeurs.join(', '))+')':'')+'</span>':'')]);
-if(S2.effectif)info.push(['Effectif',esc(S2.effectif.equipe||'')+' : '+S2.effectif.joueurs+' joueurs']);
-if(info.length)h+='<h2>Ce que ton serveur reçoit</h2><div class="card">'+info.map(function(x){return '<div class="kstep"><div style="color:var(--muted);font-size:12px">'+x[0]+'</div><div style="text-align:right;font-size:13px">'+x[1]+'</div></div>';}).join('')+'</div>';
-if(S2.joueur){var j=S2.joueur;h+='<div class="card"><div class="kplayer">'+(j.photo?'<img src="'+esc(j.photo)+'" alt="">':'')+'<div><div style="font-family:Oswald,sans-serif;font-size:18px;font-weight:700">'+esc(j.nom||'?')+(j.numero!=null?' <span class="tm">#'+esc(j.numero)+'</span>':'')+'</div><div class="small" style="margin-top:2px">'+[j.age?esc(j.age)+' ans':'',j.taille?esc(j.taille)+' cm':'',j.poids?esc(j.poids)+' kg':'',j.pays?esc(j.pays):'',j.poste?esc(j.poste):''].filter(function(x){return x;}).join(' &middot; ')+'</div><div class="small">Exemple de fiche joueur reçue</div></div></div></div>';}
-if(S2.logos&&S2.logos.length)h+='<h2>Équipes reçues</h2><div class="klogos">'+S2.logos.map(function(t){return '<div title="'+esc(t.n||'')+'">'+(t.img?'<img src="'+esc(t.img)+'" alt="'+esc(t.n||'')+'" loading="lazy">':'<span class="tm">'+esc(t.n||'?')+'</span>')+'</div>';}).join('')+'</div>';
-c.innerHTML=h;
-document.getElementById('kre').onclick=function(){loadKhl(true);};
+function loadKdiag(force){if(kdLoading)return;kdLoading=true;drawKdiag();jget('khl/diag.json?t='+Date.now()+(force?'&force=1':''),110000).then(function(d){kdLoading=false;KD=d;drawKdiag();}).catch(function(){kdLoading=false;KD={err:1};drawKdiag();});}
+function drawKdiag(){var c=document.getElementById('kc');if(!c)return;
+var h='<div class="card"><div class="pzt" style="font-family:Oswald,sans-serif;font-size:21px;font-weight:700">Test de connexion KHL</div><div class="small" style="margin-top:2px">Vérifie que ton serveur reçoit bien les données de l&#39;application mobile de la KHL, et prépare un rapport à envoyer à Claude en cas de problème.</div>';
+if(kdLoading){c.innerHTML=h+'<div class="status ld" style="margin-top:12px">Test en cours... (jusqu&#39;à 1 minute)</div></div>';return;}
+if(!KD){c.innerHTML=h+'<button class="kbtn" id="krun">Lancer le test</button></div>';document.getElementById('krun').onclick=function(){loadKdiag(false);};return;}
+if(KD.err||!KD.rep){c.innerHTML=h+'<div class="pzmsg" style="margin-top:12px">Ton serveur n&#39;a pas répondu au test. Réessaie dans un instant.</div><button class="kbtn" id="krun">Relancer</button></div>';document.getElementById('krun').onclick=function(){loadKdiag(true);};return;}
+var R=KD.rep,allok=R.ok===R.total&&R.total>0;
+h+=(allok?'<div class="pzok" style="margin-top:12px">&#9989; <b>Connexion KHL réussie</b> : '+R.ok+'/'+R.total+' étapes OK.</div>':'<div class="pzmsg" style="margin-top:12px">&#9888;&#65039; '+R.ok+'/'+R.total+' étapes OK. Envoie le rapport à Claude.</div>')+'<button class="kbtn" id="kcopy">&#128203; Copier le rapport pour Claude</button><button class="kbtn alt" id="kre">&#8635; Relancer le test</button><textarea id="khltxt" readonly></textarea></div>';
+h+='<div class="card" style="padding:4px 14px">'+R.etapes.map(function(x){return '<div class="kstep"><div>'+(x.ok?'&#9989;':'&#10060;')+' '+esc(x.nom)+(x.n!=null?' <span>('+x.n+')</span>':'')+(x.erreur?'<div class="small" style="margin-top:2px">'+esc(x.erreur)+'</div>':'')+'</div><span>'+(x.http!=null?'HTTP '+x.http+' &middot; ':'')+(x.ms!=null?x.ms+' ms':'')+'</span></div>';}).join('')+'</div>';
+c.innerHTML=h;document.getElementById('kre').onclick=function(){loadKdiag(true);};
 document.getElementById('kcopy').onclick=function(){var b=this,t=KD.text||'',ta=document.getElementById('khltxt');function ok(){b.innerHTML='&#9989; Copié ! Colle-le dans la conversation avec Claude';}function manual(){ta.style.display='block';ta.value=t;try{ta.focus();ta.select();if(document.execCommand('copy')){ok();return;}}catch(e){}b.textContent='Copie le texte ci-dessous (appui long, Tout sélectionner, Copier)';}try{if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(ok,manual);return;}}catch(e){}manual();};}
+function vcardHtml(o){var st=(o.stats||[]).map(function(x){return '<div><b>'+x[1]+'</b><span>'+x[0]+'</span></div>';}).join('');
+return '<div class="vcard" role="button" tabindex="0" aria-label="Carte de '+esc(o.name)+' : touche pour la retourner"><div class="vc-inner">'
++'<div class="vc-face vc-front"><div class="vc-frame"><div class="vc-top"><span class="vc-lg">'+o.lg+'</span><span class="vc-no">'+(o.no!=null?'#'+esc(o.no):'')+'</span></div>'
++'<div class="vc-photo'+(o.cover?' cover':'')+'"><img src="'+esc(o.ph)+'" alt=""><span class="vc-shine"></span></div>'
++'<div class="vc-ribbon">'+esc(o.name)+'</div><div class="vc-team">'+(o.logo?'<img src="'+esc(o.logo)+'" alt="">':'')+'<span>'+esc(o.team)+'</span><em>'+esc(o.pos)+'</em></div>'
++(o.line?'<div class="vc-line">'+o.line+'</div>':'')+'<div class="vc-hint">&#8635; Touche la carte pour la retourner</div></div></div>'
++'<div class="vc-face vc-back"><div class="vc-frame"><div class="vc-btitle"><span>'+esc(o.name)+'</span><em>'+o.lg+(o.no!=null?' &middot; #'+esc(o.no):'')+'</em></div>'
++'<div class="vc-binfo">'+(o.infos||[]).map(function(x){return '<div><span>'+x[0]+'</span><b>'+x[1]+'</b></div>';}).join('')+'</div>'
++(st?'<div class="vc-bstat"><div class="vc-bst">'+esc(o.season||'Cette saison')+'</div><div class="vc-bgrid">'+st+'</div></div>':'')
++(o.fact?'<div class="vc-fact">&#9733; '+o.fact+'</div>':'')+'<div class="vc-hint">&#8635; Touche pour revenir au recto</div></div></div></div></div>';}
+document.addEventListener('click',function(e){var c=e.target&&e.target.closest?e.target.closest('.vcard'):null;if(c)c.classList.toggle('flip');});
+document.addEventListener('keydown',function(e){var t=e.target;if((e.key==='Enter'||e.key===' ')&&t&&t.classList&&t.classList.contains('vcard')){e.preventDefault();t.classList.toggle('flip');}});
 initChips();render(true);pullScores();pullStandings();if(LG==='khl')setLeague('khl');
 document.addEventListener("visibilitychange",function(){if(!document.hidden){pullScores();pullStandings();}});
 window.addEventListener("focus",function(){pullScores();});
@@ -1021,9 +1262,346 @@ def khl_diag_cached(force=False):
         except Exception as e: rp={"etapes":[{"nom":"Test","url":"","ok":False,"erreur":(type(e).__name__+": "+str(e))[:220]}],"resume":{},"ok":0,"total":1}
         out={"ok":True,"rep":rp,"text":khl_text(rp)}; _kd["d"]=out; _kd["t"]=time.time(); return out
 
+# ===================== KHL : menus complets (donnees de l'appli mobile officielle) =====================
+try:
+    MSK=ZoneInfo("Europe/Moscow")
+except Exception:
+    MSK=timezone(timedelta(hours=3))
+def kget(path,params,timeout=15,tries=2):
+    err=None
+    for i in range(tries):
+        try:
+            r=requests.get(KHL_API+path,params=params,headers=KHL_UA,timeout=timeout)
+            if r.status_code==200: return r.json()
+            err=Exception("HTTP "+str(r.status_code)+" sur "+path)
+            if r.status_code in (400,404): break
+        except Exception as e:
+            err=e
+        if i<tries-1: time.sleep(0.8)
+    raise err
+def kl(x):
+    u=khl_unwrap(x)
+    return [i for i in u if isinstance(i,dict)] if isinstance(u,list) else []
+def kd(x):
+    u=khl_unwrap(x); return u if isinstance(u,dict) else {}
+def kstat(lst):
+    if isinstance(lst,dict): return {str(k):(v.get("val") if isinstance(v,dict) else v) for k,v in lst.items()}
+    out={}
+    for x in lst or []:
+        x=khl_unwrap(x)
+        if isinstance(x,dict) and x.get("id") is not None: out[str(x["id"])]=x.get("val")
+    return out
+def kstat_list(lst):
+    out=[]
+    for x in lst or []:
+        x=khl_unwrap(x)
+        if isinstance(x,dict) and x.get("id") is not None: out.append({"id":str(x["id"]),"t":x.get("title") or "","v":x.get("val")})
+    return out
+def knum(v,d=0.0):
+    try: return float(v)
+    except Exception: return d
+def kscore(sc):
+    try:
+        a,b=str(sc).split(":"); return int(a),int(b)
+    except Exception:
+        return None
+def kfin(e):
+    s_=e.get("scores") or {}
+    b=kscore(s_.get("bullitt")); o=kscore(s_.get("overtime"))
+    if b and sum(b)>0: return "SO"
+    if o and sum(o)>0: return "OT"
+    return ""
+def kclock(per,t):
+    try: per=int(per); t=int(knum(t))
+    except Exception: return ""
+    x=t-(per-1)*1200 if 1<=per<=4 else t-3600-(per-4)*1200
+    if x<0 or x>1200: x=t%1200
+    return "%02d:%02d"%(x//60,x%60)
+def ktoi(v):
+    v=knum(v,-1)
+    if v<=0: return ""
+    s=int(v) if v>=200 else int(round(v*60))
+    return "%d:%02d"%(s//60,s%60)
+def kstart(e):
+    v=knum(e.get("start_at")) or knum(e.get("event_start_at"))
+    return v/1000.0 if v>1e12 else v
+def kday(t): return datetime.fromtimestamp(t,MSK).strftime("%Y-%m-%d")
+def kcodes(teams):
+    codes={}; used=set()
+    for t in teams:
+        nm=t.get("name") or "?"; w=nm.split()
+        base=w[0].upper() if (len(w)==1 and len(w[0])<=4) else "".join(ch for ch in nm.upper() if ch.isalpha())[:3]
+        base=base or "KHL"; c=base; i=2
+        while c in used: c=base[:3]+str(i); i+=1
+        used.add(c); codes[str(t.get("id"))]=c
+    return codes
+def k_ev(e,codes):
+    a=e.get("team_a") or {}; b=e.get("team_b") or {}; sc=kscore(e.get("score")); st=e.get("game_state_key") or ""
+    return {"id":e.get("id"),"dom":codes.get(str(a.get("id")),str(a.get("name"))),"ext":codes.get(str(b.get("id")),str(b.get("name"))),"sd":sc[0] if sc else 0,"se":sc[1] if sc else 0,"st":st,"per":e.get("period"),"t":kstart(e),"fin":kfin(e) if st=="finished" else ""}
+def k_events(stage,t0,t1):
+    out=[]; seen=set(); page=1
+    def one(pg):
+        P={"locale":"en","q[start_at_gt_time_from_unixtime]":int(t0),"q[start_at_lt_time_from_unixtime]":int(t1),"order_direction":"asc","page":pg}
+        if stage: P["stage_id"]=stage
+        return kl(kget("/events_v2.json",P))
+    while page<=24:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            res=list(ex.map(one,range(page,page+4)))
+        stop=False; new=0
+        for L in res:
+            for e in L:
+                if isinstance(e.get("team_a"),dict) and isinstance(e.get("team_b"),dict) and e.get("id") not in seen:
+                    seen.add(e.get("id")); out.append(e); new+=1
+            if len(L)<16: stop=True
+        if stop or new==0: break
+        page+=4
+    out.sort(key=kstart)
+    return out
+def k_svpct(st):
+    for k in ("sv_pct","svp","save_pct"):
+        if st.get(k) not in (None,""):
+            v=knum(st.get(k)); return v/100.0 if v>1 else v
+    sv=knum(st.get("sv")); ga=knum(st.get("ga"))
+    return sv/(sv+ga) if sv+ga>0 else None
+def k_core():
+    d=kd(kget("/data.json",{"locale":"en"}))
+    stage=d.get("current_stage_id"); sinfo={}
+    for x in d.get("stages_v2") or []:
+        x=khl_unwrap(x)
+        if isinstance(x,dict) and x.get("id")==stage: sinfo=x
+    P={"locale":"en"}
+    if stage: P["stage_id"]=stage
+    teams=kl(kget("/teams_v2.json",dict(P)))
+    if not teams: raise Exception("aucune equipe KHL recue")
+    def tdet(t):
+        try:
+            q=dict(P); q["id"]=t["id"]; x=kd(kget("/team_v2.json",q))
+            return {"stats":x.get("stats") or [],"players":kl(x.get("players")),"coach":((x.get("head_coach") or {}).get("name") if isinstance(x.get("head_coach"),dict) else None),"arena":((x.get("arena") or {}).get("name") if isinstance(x.get("arena"),dict) else None)}
+        except Exception as e:
+            print("equipe KHL KO",t.get("name"),e); return None
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        dets=list(ex.map(tdet,teams))
+    def pbatch(td):
+        ids=[x.get("id") for x in (td or {}).get("players",[]) if x.get("id")]
+        if not ids: return None
+        try:
+            q=dict(P); q["q[id_in][]"]=ids; L=kl(kget("/players_v2.json",q,timeout=30))
+            for p in L: p.pop("quotes",None)
+            return L
+        except Exception as e:
+            print("joueurs KHL KO",e); return None
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        pls=list(ex.map(pbatch,dets))
+    now=time.time()
+    evs=k_events(stage,now-35*86400,now+9*86400)
+    return {"stage":stage,"sinfo":sinfo,"teams":teams,"dets":[x or {} for x in dets],"pls":[x or [] for x in pls],"evs":evs,"full":all(x is not None for x in dets) and all(x is not None for x in pls)}
+def k_player(r,p,code):
+    role=(p.get("role_key") or r.get("role_key") or "")
+    sc=p.get("seasons_count") if isinstance(p.get("seasons_count"),dict) else {}
+    return {"id":str(r.get("id") or p.get("id")),"n":p.get("name") or r.get("name") or "?","t":code,"pos":"G" if role.startswith("goal") else ("D" if role.startswith("def") else "F"),
+            "no":p.get("shirt_number") if p.get("shirt_number") is not None else r.get("shirt_number"),"ph":p.get("image") or r.get("image") or "","flag":p.get("flag_image_url") or r.get("flag_image_url") or "",
+            "c":p.get("country") or r.get("country") or "","age":p.get("age"),"bd":p.get("birthday"),"cm":p.get("height"),"kg":p.get("weight"),"stick":p.get("stick") or "",
+            "stats":kstat_list(p.get("stats")),"g":r.get("g"),"a":r.get("a"),"nk":sc.get("khl"),
+            "clubs":[{"n":x.get("name") or "","ville":x.get("location") or "","s":x.get("seasons") or "","img":x.get("image") or ""} for x in kl(p.get("teams"))]}
+def k_build(core):
+    teams=core["teams"]; codes=kcodes(teams)
+    games=[k_ev(e,codes) for e in core["evs"]]; fin=[g for g in games if g["st"]=="finished"]
+    eq={}; cl={}; players={}; tid={}
+    for t,td,pl in zip(teams,core["dets"],core["pls"]):
+        c=codes[str(t.get("id"))]; tid[c]=str(t.get("id")); st=kstat(td.get("stats"))
+        gp=int(knum(st.get("gp"))); w=int(knum(st.get("w"))); l=int(knum(st.get("l"))); gf=int(knum(st.get("gf"))); ga=int(knum(st.get("ga")))
+        mine=[g for g in fin if c in (g["dom"],g["ext"])][-10:]; l10v=l10d=l10dp=0; last=[]
+        for g in mine:
+            ts,os_=(g["sd"],g["se"]) if g["dom"]==c else (g["se"],g["sd"])
+            if ts>os_: l10v+=1
+            elif g["fin"]: l10dp+=1
+            else: l10d+=1
+            last.append({"win":ts>os_,"ts":ts,"os":os_,"opp":g["ext"] if g["dom"]==c else g["dom"]})
+        serie=""
+        if last:
+            k=0; wv=last[-1]["win"]
+            for x in reversed(last):
+                if x["win"]!=wv: break
+                k+=1
+            serie=("V" if wv else "D")+str(k)
+        eq[c]={"id":str(t.get("id")),"nom":t.get("name") or c,"ville":t.get("location") or "","logo":t.get("image") or "","conf":t.get("conference") or "","div":t.get("division") or "",
+               "gp":gp,"v":w,"d":l,"dp":max(0,gp-w-l),"pts":int(knum(st.get("pts"))),"gf":gf,"ga":ga,"bpm":gf/gp if gp else 0,"bcm":ga/gp if gp else 0,
+               "l10v":l10v,"l10d":l10d,"l10dp":l10dp,"serie":serie,"last5":last[-5:][::-1],"coach":td.get("coach"),"arena":td.get("arena")}
+        det={str(p.get("id")):p for p in pl}; sk=[]; gk=None
+        for r in td.get("players") or []:
+            pid=str(r.get("id")); p=det.get(pid) or {}; P_=k_player(r,p,c); players[pid]=P_
+            pst=kstat(p.get("stats")); pgp=knum(pst.get("gp")) or float(gp)
+            if P_["pos"]=="G":
+                if pgp>0 and (gk is None or pgp>gk["gp"]): gk={"nom":P_["n"],"arret":k_svpct(pst),"gp":pgp,"id":pid}
+                continue
+            g_=knum(pst.get("g"),knum(r.get("g"))); a_=knum(pst.get("a"),knum(r.get("a")))
+            if pgp<=0: continue
+            sk.append({"nom":P_["n"],"pts":g_+a_,"pos":P_["pos"],"but":round((1-math.exp(-(g_/pgp)))*100),"passe":round((1-math.exp(-(a_/pgp)))*100),"point":round((1-math.exp(-((g_+a_)/pgp)))*100),"rg":g_/pgp,"ra":a_/pgp,"rp":(g_+a_)/pgp,"id":pid})
+        fw=sorted([x for x in sk if x["pos"]=="F"],key=lambda z:-z["pts"])[:12]; df=sorted([x for x in sk if x["pos"]=="D"],key=lambda z:-z["pts"])[:6]
+        tr=["1er trio","2e trio","3e trio","4e trio"]; pa=["1re paire","2e paire","3e paire"]
+        for i,x in enumerate(fw): x["poste"]="Att, "+tr[min(i//3,3)]
+        for i,x in enumerate(df): x["poste"]="Def, "+pa[min(i//2,2)]
+        cl[c]={"sk":fw+df,"g":gk}
+    today=datetime.now(MSK).strftime("%Y-%m-%d"); days={}
+    for g in games: days.setdefault(kday(g["t"]),[]).append(g)
+    def ana(g,jour):
+        dt=datetime.fromtimestamp(g["t"],FUSEAU)
+        ex={"id":g["id"],"utc":datetime.fromtimestamp(g["t"],timezone.utc).isoformat(),"night":kday(g["t"])}
+        if jour: ex["jour"]=JOURS[dt.weekday()]+" "+dt.strftime("%d/%m")
+        return analyse_match(g["dom"],g["ext"],dt.strftime("%H:%M"),eq,cl,ex)
+    an=[ana(g,False) for g in days.get(today,[]) if g["dom"] in eq and g["ext"] in eq]
+    av=[{"date":d_,"games":[ana(g,True) for g in days[d_] if g["dom"] in eq and g["ext"] in eq]} for d_ in sorted(x for x in days if x>today)[:2]]
+    live=[{"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":{"in_progress":"LIVE","finished":"FINAL"}.get(g["st"],"FUT"),"per":g["per"] if (g["per"] or 0)>0 else 0,"clock":"","goals":[]} for g in days.get(today,[])]
+    sk_all=[p for p in players.values() if p["pos"]!="G"]
+    def lead(k): return [{"prenom":"","nom":p["n"],"eq":p["t"],"val":int(knum(p.get(k))),"photo":p["ph"],"id":p["id"]} for p in sorted(sk_all,key=lambda p:-knum(p.get(k)))[:10]]
+    s_=core["sinfo"] or {}
+    K={"night":today,"saison":(("Saison régulière" if s_.get("type")=="regular" else "Séries" if s_.get("type")=="playoff" else (s_.get("title") or ""))+" "+(s_.get("season") or "")).strip(),
+       "eq":eq,"an":an,"av":av,"live":live,"but":lead("g"),"pas":lead("a"),"maj":datetime.now(FUSEAU).strftime("%H:%M")}
+    return {"K":K,"players":players,"games":games,"codes":codes,"tid":tid,"stage":core["stage"]}
+_kc={"t":0.0,"d":None,"ttl":900,"fail":0.0,"err":""}; _lk_kc=threading.Lock()
+def k_cached():
+    c=_kc
+    if c["d"] is not None and time.time()-c["t"]<c["ttl"]: return c["d"]
+    if c["d"] is None and time.time()-c["fail"]<20: return None
+    if not _lk_kc.acquire(blocking=(c["d"] is None)): return c["d"]
+    try:
+        if c["d"] is not None and time.time()-c["t"]<c["ttl"]: return c["d"]
+        try:
+            core=k_core(); c["d"]=k_build(core); c["t"]=time.time(); c["ttl"]=900 if core["full"] else 180; c["err"]=""
+        except Exception as e:
+            print("KHL KO:",type(e).__name__,e); c["fail"]=time.time(); c["err"]=(type(e).__name__+": "+str(e))[:200]
+            if c["d"] is not None: c["t"]=time.time()-c["ttl"]+60
+        return c["d"]
+    finally:
+        _lk_kc.release()
+# ---- feuilles de match KHL (resume compact garde en memoire une fois le match fini) ----
+_kev={}; _lk_kev=threading.Lock()
+def k_digest(det,codes):
+    a=det.get("team_a") or {}; b=det.get("team_b") or {}; ia=str(a.get("id")); ib=str(b.get("id"))
+    ca=codes.get(ia,a.get("name") or "?"); cb=codes.get(ib,b.get("name") or "?")
+    def side_of(tid):
+        tid=str(tid) if tid is not None else ""
+        return "a" if tid==ia else ("b" if tid==ib else None)
+    goals=[]; prev=(0,0)
+    for g in det.get("goals") or []:
+        if not isinstance(g,dict): continue
+        au=g.get("author") or {}; sc=kscore(g.get("score")); sd=side_of(au.get("team_id"))
+        if sd is None and sc: sd="a" if sc[0]>prev[0] else "b"
+        if sc: prev=sc
+        asl=[x for x in (g.get("assistants") or []) if isinstance(x,dict)]
+        goals.append({"side":sd,"eq":ca if sd=="a" else cb,"j":au.get("name") or "?","no":au.get("shirt_number"),"a":[x.get("name") for x in asl if x.get("name")],"ano":[x.get("shirt_number") for x in asl],"per":g.get("period") or "","t":kclock(g.get("period"),g.get("time")),"str":str(g.get("status_abbr") or "").lower()})
+    pens=[]
+    for v in det.get("violations") or []:
+        if not isinstance(v,dict): continue
+        vi=v.get("violator") or {}; sd=side_of(vi.get("team_id") if vi.get("team_id") is not None else (vi.get("team") or {}).get("id"))
+        pens.append({"eq":ca if sd=="a" else (cb if sd=="b" else ""),"j":vi.get("name") or "","type":str(v.get("penalty_reason") or "").lower(),"min":v.get("penalty_time") if v.get("penalty_time") is not None else "","per":v.get("period") or "","t":kclock(v.get("period"),v.get("time"))})
+    pl={}
+    for sd,tm in (("a",a),("b",b)):
+        for p in tm.get("players") or []:
+            p=khl_unwrap(p)
+            if isinstance(p,dict) and p.get("id") is not None: pl[str(p["id"])]={"s":sd,"no":p.get("shirt_number"),"ms":kstat(p.get("match_stats"))}
+    return {"goals":goals,"pens":pens,"players":pl,"shots":{"a":a.get("shots"),"b":b.get("shots")},"ppg":{"a":a.get("ppg"),"b":b.get("ppg")},"ppc":{"a":a.get("ppc"),"b":b.get("ppc")}}
+def k_detail(eid,codes,keep):
+    with _lk_kev:
+        if eid in _kev: return _kev[eid]
+    dg=k_digest(kd(kget("/event_v2.json",{"id":eid,"locale":"en"})),codes)
+    if keep:
+        with _lk_kev:
+            _kev[eid]=dg
+            if len(_kev)>800:
+                for k in list(_kev.keys())[:200]: _kev.pop(k,None)
+    return dg
+def k_details(games,codes):
+    def one(g):
+        try: return k_detail(g["id"],codes,g["st"]=="finished")
+        except Exception as e:
+            print("feuille KHL KO",g["id"],e); return None
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        return list(ex.map(one,games))
+_klv={"t":0.0,"d":None}; _lk_klv=threading.Lock()
+def k_live():
+    if _klv["d"] is not None and time.time()-_klv["t"]<25: return _klv["d"]
+    with _lk_klv:
+        if _klv["d"] is not None and time.time()-_klv["t"]<25: return _klv["d"]
+        kc=k_cached()
+        if not kc: return None
+        n=datetime.now(MSK); d0=datetime(n.year,n.month,n.day,tzinfo=MSK).timestamp()
+        try: evs=[k_ev(e,kc["codes"]) for e in k_events(kc["stage"],d0-60,d0+86400)]
+        except Exception as e:
+            print("live KHL KO",e); return _klv["d"]
+        evs=[g for g in evs if kday(g["t"])==kc["K"]["night"]] or evs
+        played=[g for g in evs if g["st"] in ("in_progress","finished")]
+        digs=dict(zip([g["id"] for g in played],k_details(played,kc["codes"])))
+        out=[]
+        for g in evs:
+            dg=digs.get(g["id"])
+            out.append({"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":{"in_progress":"LIVE","finished":"FINAL"}.get(g["st"],"FUT"),"per":g["per"] if (g["per"] or 0)>0 else 0,"clock":"","fin":g["fin"],
+                        "goals":[{"eq":x["eq"],"j":x["j"],"a":x["a"],"per":x["per"],"t":x["t"]} for x in (dg["goals"] if dg else [])]})
+        _klv["d"]=out; _klv["t"]=time.time(); return out
+def k_last_games(kc,code,n=10):
+    return [g for g in kc["games"] if g["st"]=="finished" and code in (g["dom"],g["ext"])][-n:]
+_ktd={}
+def k_team(code):
+    c=_ktd.get(code)
+    if c and time.time()-c[0]<300: return c[1]
+    kc=k_cached()
+    if not kc or code not in kc["K"]["eq"]: return None
+    games=k_last_games(kc,code); digs=k_details(games,kc["codes"]); rows=[]
+    for g,dg in zip(games,digs):
+        home=g["dom"]==code; me="a" if home else "b"; op="b" if home else "a"; ts,os_=(g["sd"],g["se"]) if home else (g["se"],g["sd"])
+        row={"date":kday(g["t"]),"opp":g["ext"] if home else g["dom"],"home":home,"tS":ts,"oS":os_,"win":ts>os_,"fin":g["fin"],"goals":[],"pens":[],"shots":None,"pp":None,"det":False,"dsrc":"KHL"}
+        if dg:
+            row["goals"]=[{"eq":x["eq"],"j":x["j"],"a":x["a"],"per":x["per"],"t":x["t"],"str":"pp" if "pp" in x["str"] else ""} for x in dg["goals"]]
+            row["pens"]=dg["pens"]
+            if dg["shots"][me] is not None: row["shots"]={"t":dg["shots"][me],"o":dg["shots"][op]}
+            pg=dg["ppg"]; pc=dg["ppc"]
+            row["pp"]={"t":pg[me] or 0,"o":pg[op] or 0,"c":(str(pg[me])+"/"+str(pc[me])) if (pg[me] is not None and pc[me] is not None) else None}
+            row["det"]=True
+        rows.append(row)
+    rows.reverse(); _ktd[code]=(time.time(),rows); return rows
+def k_players_index():
+    kc=k_cached()
+    if not kc: return None
+    return [{"id":p["id"],"n":p["n"],"t":p["t"],"pos":p["pos"],"no":p["no"],"ph":p["ph"],"flag":p["flag"],"c":p["c"],"age":p["age"]} for p in kc["players"].values()]
+_kpd={}
+def k_player_detail(pid):
+    c=_kpd.get(pid)
+    if c and time.time()-c[0]<600: return c[1]
+    kc=k_cached()
+    if not kc or pid not in kc["players"]: return None
+    P=dict(kc["players"][pid]); code=P["t"]; games=k_last_games(kc,code); digs=k_details(games,kc["codes"]); rows=[]
+    for g,dg in zip(games,digs):
+        if not dg or pid not in dg["players"]: continue
+        me=dg["players"][pid]; sd=me["s"]; no=me["no"] if me["no"] is not None else P["no"]; ms=me["ms"]
+        gl=sum(1 for x in dg["goals"] if x["side"]==sd and ((no is not None and x["no"]==no) or (no is None and x["j"]==P["n"])))
+        asg=sum(1 for x in dg["goals"] if x["side"]==sd and ((no is not None and no in x["ano"]) or P["n"] in x["a"]))
+        home=g["dom"]==code; ts,os_=(g["sd"],g["se"]) if home else (g["se"],g["sd"])
+        rows.append({"d":kday(g["t"]),"o":g["ext"] if home else g["dom"],"h":home,"g":gl,"a":asg,"p":gl+asg,"s":ms.get("shots"),"toi":ktoi(ms.get("toi")),"res":"V" if ts>os_ else "D","sc":"%d-%d"%(ts,os_),"fin":g["fin"]})
+    rows.reverse(); P["games"]=rows; P["teamn"]=kc["K"]["eq"].get(code,{}).get("nom",code); P["teamlogo"]=kc["K"]["eq"].get(code,{}).get("logo","")
+    _kpd[pid]=(time.time(),P); return P
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
+        if self.path.startswith("/khl/") and not self.path.startswith("/khl/diag.json"):
+            pth=self.path.split("?",1)[0]; qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
+            try:
+                if pth=="/khl/data.json":
+                    kc=k_cached(); obj={"ok":kc is not None,"K":kc["K"] if kc else None,"err":None if kc else "Données KHL indisponibles pour le moment"+(" ("+_kc["err"]+")" if _kc.get("err") else "")+"."}
+                elif pth=="/khl/live.json":
+                    lv=k_live(); obj={"ok":lv is not None,"live":lv or []}
+                elif pth=="/khl/team":
+                    ab="".join(ch for ch in qs.get("ab",[""])[0][:6].upper() if ch.isalnum()); rows=k_team(ab) if ab else None; obj={"ok":rows is not None,"games":rows or []}
+                elif pth=="/khl/players.json":
+                    ix=k_players_index(); obj={"ok":ix is not None,"p":ix or []}
+                elif pth=="/khl/player":
+                    pid="".join(ch for ch in qs.get("id",[""])[0][:10] if ch.isdigit()); pdd=k_player_detail(pid) if pid else None; obj={"ok":pdd is not None,"p":pdd}
+                else:
+                    obj={"ok":False,"err":"route inconnue"}
+            except Exception as e:
+                print("KHL route KO",pth,type(e).__name__,e); obj={"ok":False,"err":"Erreur KHL, réessaie dans un instant."}
+            dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
         if self.path.startswith("/khl/diag.json"):
             dd=json.dumps(khl_diag_cached("force=1" in self.path), ensure_ascii=True).encode("utf-8")
             self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
