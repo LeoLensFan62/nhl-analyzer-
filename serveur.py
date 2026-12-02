@@ -1518,6 +1518,144 @@ def khl_text(rep):
     L.append("resume: "+json.dumps(r,ensure_ascii=False,default=str)[:2500])
     return "\n".join(L)[:15000]
 _kd={"t":0.0,"d":None}; _lk_kd=threading.Lock()
+# ===================== DIAGNOSTIC LIIGA (hockey finlandais) =====================
+LIIGA="https://liiga.fi/api/v2"
+LIIGA_UA={"User-Agent":"hockey-analyzer/1.0 (+site perso)","Accept":"application/json"}
+def liiga_season(d=None):
+    d=d or datetime.now(FUSEAU)
+    return d.year+1 if d.month>=7 else d.year
+def liiga_probe(name,path,params=None,essai=False):
+    t=time.time(); st={"nom":name,"url":path+("?"+urllib.parse.urlencode(params) if params else "")}
+    if essai: st["essai"]=True
+    try:
+        r=requests.get(LIIGA+path,params=params,headers=LIIGA_UA,timeout=25)
+        st["http"]=r.status_code; st["ms"]=int((time.time()-t)*1000); st["ko"]=len(r.content)//1024
+        try: j=r.json()
+        except Exception:
+            st["ok"]=False; st["texte"]=(getattr(r,"text","") or "")[:200]; return st,None
+        st["ok"]=(r.status_code==200 and j is not None); return st,j
+    except Exception as e:
+        st["ok"]=False; st["ms"]=int((time.time()-t)*1000); st["erreur"]=(type(e).__name__+": "+str(e))[:220]; return st,None
+def liiga_diag_page(rep):
+    def e(x): return str(x).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+    R=rep.get("resume") or {}; et=rep.get("etapes") or []
+    ko=[x for x in et if not x.get("ok") and not x.get("essai")]
+    if rep.get("erreur"): tete="<p class='ko'><b>Le diagnostic n&#39;a pas pu tourner :</b> "+e(rep["erreur"])+"</p>"
+    elif not et: tete="<p class='ko'><b>Aucune reponse de liiga.fi.</b></p>"
+    elif ko: tete="<p class='ko'><b>"+str(rep.get("ok",0))+" etape(s) sur "+str(rep.get("total",0))+" ont fonctionne.</b> Bloque sur : "+e(ko[0].get("nom",""))+" ("+e(ko[0].get("erreur") or ("HTTP "+str(ko[0].get("http"))))+")</p>"
+    else: tete="<p class='ok'><b>&#10003; Tout fonctionne : "+str(rep.get("ok",0))+" etapes sur "+str(rep.get("total",0))+".</b></p>"
+    li=""
+    for x in et:
+        mk="&#10003;" if x.get("ok") else "&#9888;"
+        cl="ok" if x.get("ok") else ("wait" if x.get("essai") else "ko")
+        info=str(x.get("ms","?"))+" ms"+((" &middot; "+str(x.get("ko"))+" Ko") if x.get("ko") else "")
+        li+="<tr><td class='"+cl+"'>"+mk+" "+e(x.get("nom",""))+(" <small>(essai)</small>" if x.get("essai") else "")+"</td><td>"+(("HTTP "+str(x.get("http"))) if x.get("http") else e(x.get("erreur","")[:40]))+"<br><small>"+info+"</small></td></tr>"
+    res=""
+    for k,v in (("Saison",rep.get("saison")),("Equipes",R.get("equipes")),("Matchs",R.get("matchs")),("Joueurs",R.get("joueurs")),("Buts sur la feuille",(R.get("feuille") or {}).get("buts"))):
+        if v is not None: res+="<tr><td>"+k+"</td><td><b>"+e(v)+"</b></td></tr>"
+    j=json.dumps(rep,ensure_ascii=False,indent=1)
+    return ("<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
+     "<title>Diagnostic Liiga</title><style>*{box-sizing:border-box}body{margin:0;padding:14px;background:#0b1b2b;color:#eaf2fa;font-family:-apple-system,Segoe UI,Roboto,sans-serif;overflow-wrap:break-word}"
+     ".c{max-width:600px;margin:0 auto}h1{font-size:21px;margin:0 0 10px}p{line-height:1.5}.ok{color:#5ed08a}.ko{color:#ff8e8e}.wait{color:#b9c8d8}"
+     "table{width:100%;table-layout:fixed;border-collapse:collapse;margin:10px 0;font-size:14px}td{padding:7px 5px;border-bottom:1px solid #1e3245;vertical-align:top;word-break:break-word}"
+     "td:last-child{text-align:right;color:#b9c8d8;width:40%}small{color:#8ea3b8}"
+     "button{width:100%;padding:15px;font-size:16px;font-weight:700;border:0;border-radius:10px;background:#2f6fd0;color:#fff;margin:6px 0}"
+     "textarea{width:100%;height:150px;background:#07121d;color:#9fd6b4;border:1px solid #244;border-radius:8px;font-family:monospace;font-size:10px;padding:8px}"
+     "a{color:#7fb8ff}</style></head><body><div class='c'><h1>Diagnostic Liiga</h1>"+tete+
+     "<table>"+li+"</table>"+("<table>"+res+"</table>" if res else "")+
+     "<button id='b'>&#128203; Tout copier</button>"
+     "<p><small>Touche le bouton, puis colle le resultat dans la conversation avec Claude.</small></p>"
+     "<textarea id='j' readonly>"+e(j)+"</textarea>"
+     "<p><a href='/'>&larr; Retour au site</a> &middot; <a href='/liiga/diag?force=1'>Relancer</a></p>"
+     "<script>document.getElementById('b').onclick=function(){var t=document.getElementById('j');t.select();t.setSelectionRange(0,999999);"
+     "var o=document.getElementById('b');var f=function(){try{document.execCommand('copy');o.textContent='Copie !';}catch(e){o.textContent='Selectionne le texte en dessous et copie-le';}};try{navigator.clipboard.writeText(t.value).then(function(){o.textContent='Copie !';},f);}catch(e){f();}"
+     "};</script></div></body></html>")
+def liiga_diag():
+    S_=liiga_season(); rep={"saison":S_,"etapes":[],"resume":{}}; R=rep["resume"]
+    def add(st,j,n=900):
+        first=j
+        if isinstance(j,list): st["n"]=len(j); first=j[0] if j else None
+        elif isinstance(j,dict): st["cles"]=list(j.keys())[:25]
+        st["forme"]=khl_shape(first) if first is not None else None
+        st["exemple"]=json.dumps(first,ensure_ascii=False,default=str)[:n] if first is not None else None
+        rep["etapes"].append(st); return j
+    st,j=liiga_probe("Classement","/standings/",{"season":S_}); sta=add(st,j)
+    rows=None
+    if isinstance(sta,dict):
+        for k in ("season","runkosarja","standings","teams"):
+            if isinstance(sta.get(k),list) and sta[k]: rows=sta[k]; R["cle_classement"]=k; break
+    elif isinstance(sta,list): rows=sta; R["cle_classement"]="(racine)"
+    if rows:
+        R["equipes"]=len(rows)
+        R["exemple_equipes"]=[{"id":t.get("teamId"),"nom":t.get("teamName"),"rang":t.get("ranking"),"mj":t.get("games"),"v":t.get("wins"),
+                               "vp":t.get("overtimeWins"),"dp":t.get("overtimeLosses"),"d":t.get("losses"),"bp":t.get("goals"),
+                               "bc":t.get("goalsAgainst"),"pts":t.get("points"),"logo":(t.get("teamLogos") or {}).get("darkBg") if isinstance(t.get("teamLogos"),dict) else t.get("teamLogos")}
+                              for t in rows[:16] if isinstance(t,dict)]
+    st,j=liiga_probe("Matchs de la saison","/games",{"tournament":"runkosarja","season":S_}); gms=add(st,j,700)
+    L=[g for g in gms if isinstance(g,dict)] if isinstance(gms,list) else []
+    fin=None; live=None; nxt=None
+    if L:
+        R["matchs"]=len(L); series={}
+        for g in L:
+            series[g.get("serie") or "?"]=series.get(g.get("serie") or "?",0)+1
+            if g.get("ended"): fin=g
+            elif g.get("started"): live=live or g
+            elif nxt is None: nxt=g
+        R["series"]=series
+        def gs(g):
+            h=g.get("homeTeam") or {}; a=g.get("awayTeam") or {}
+            return {"id":g.get("id"),"saison":g.get("season"),"dom":h.get("teamName"),"ext":a.get("teamName"),
+                    "score":str(h.get("goals"))+"-"+str(a.get("goals")),"debut":g.get("start"),"commence":g.get("started"),
+                    "fini":g.get("ended"),"type_fin":g.get("finishedType"),"patinoire":(g.get("iceRink") or {}).get("name") if isinstance(g.get("iceRink"),dict) else g.get("iceRink")}
+        if fin: R["dernier_termine"]=gs(fin)
+        if live: R["en_cours"]=gs(live)
+        if nxt: R["prochain"]=gs(nxt)
+    ref=live or fin
+    if ref and ref.get("id") is not None:
+        sid=ref.get("season") or S_
+        st,j=liiga_probe("Feuille d'un match","/games/"+str(sid)+"/"+str(ref["id"])); det=add(st,j,1200)
+        if isinstance(det,dict):
+            g=det.get("game") if isinstance(det.get("game"),dict) else det
+            h=g.get("homeTeam") or {}; a=g.get("awayTeam") or {}
+            gl=[x for x in (h.get("goalEvents") or [])+(a.get("goalEvents") or []) if isinstance(x,dict)]
+            pe=[x for x in (h.get("penaltyEvents") or [])+(a.get("penaltyEvents") or []) if isinstance(x,dict)]
+            pl=(det.get("homeTeamPlayers") or [])+(det.get("awayTeamPlayers") or [])
+            g0=gl[0] if gl else None
+            def nom(p): return ((p or {}).get("firstName") or "")+" "+((p or {}).get("lastName") or "")
+            R["feuille"]={"periode":g.get("currentPeriod"),"periodes":len(g.get("periods") or []),"buts":len(gl),"penalites":len(pe),
+                          "joueurs_listes":len(pl),"tirs_au_but":len(g.get("winningShotCompetitionEvents") or []),
+                          "pp_dom":h.get("powerplayInstances"),"ppb_dom":h.get("powerplayGoals"),
+                          "premier_but":{"buteur":nom(g0.get("scorerPlayer")),"id_buteur":g0.get("scorerPlayerId"),
+                                         "passeurs":[nom(x) for x in (g0.get("assistantPlayers") or []) if isinstance(x,dict)],
+                                         "ids_passeurs":[x.get("playerId") or x.get("id") for x in (g0.get("assistantPlayers") or []) if isinstance(x,dict)],
+                                         "periode":g0.get("period"),"temps":g0.get("gameTime"),"types":g0.get("goalTypes")} if g0 else None,
+                          "exemple_joueur":{k:v for k,v in (pl[0] or {}).items() if k in ("id","firstName","lastName","jersey","role","picture","image","dateOfBirth","nationality","height","weight")} if pl and isinstance(pl[0],dict) else None}
+        st,j=liiga_probe("Statistiques d'un match","/games/stats/"+str(sid)+"/"+str(ref["id"]),None,True); add(st,j,500)
+    st,j=liiga_probe("Statistiques des joueurs","/players/stats/summed/"+str(S_)+"/"+str(S_)+"/runkosarja/true",{"dataType":"basicStats"}); ps=add(st,j,900)
+    P=[p for p in ps if isinstance(p,dict)] if isinstance(ps,list) else (ps.get("players") if isinstance(ps,dict) and isinstance(ps.get("players"),list) else [])
+    if P:
+        R["joueurs"]=len(P); R["gardiens"]=sum(1 for p in P if p.get("goalkeeper"))
+        top=sorted([p for p in P if not p.get("goalkeeper")],key=lambda p:-(p.get("points") or 0))[:5]
+        R["meilleurs"]=[{"id":p.get("playerId"),"nom":(p.get("firstName") or "")+" "+(p.get("lastName") or ""),"eq":p.get("teamShortName") or p.get("teamId"),
+                         "mj":p.get("games"),"b":p.get("goals"),"pa":p.get("assists"),"pts":p.get("points"),"tirs":p.get("shots"),"pm":p.get("plusMinus"),
+                         "photo":p.get("picture") or p.get("image") or p.get("playerImage")} for p in top]
+        R["champs_joueur"]=sorted(list(P[0].keys()))[:60]
+        pid=(top[0].get("playerId") or top[0].get("id")) if top else None
+        if pid:
+            for nm,pa,pr in (("Essai fiche joueur 1","/players/info",{"playerId":pid}),("Essai fiche joueur 2","/players/"+str(pid),None)):
+                st,j=liiga_probe(nm,pa,pr,True); add(st,j,500)
+    rep["ok"]=sum(1 for e in rep["etapes"] if e.get("ok") and not e.get("essai"))
+    rep["total"]=sum(1 for e in rep["etapes"] if not e.get("essai"))
+    return rep
+_ld={"t":0.0,"d":None}; _lk_ld=threading.Lock()
+def liiga_diag_cached(force=False):
+    if not force and _ld["d"] is not None and time.time()-_ld["t"]<600: return _ld["d"]
+    with _lk_ld:
+        if not force and _ld["d"] is not None and time.time()-_ld["t"]<600: return _ld["d"]
+        try: _ld["d"]=liiga_diag()
+        except Exception as e:
+            _ld["d"]={"erreur":(type(e).__name__+": "+str(e))[:300],"etapes":[],"resume":{}}
+        _ld["t"]=time.time(); return _ld["d"]
 def khl_diag_cached(force=False):
     if not force and _kd["d"] is not None and time.time()-_kd["t"]<600: return _kd["d"]
     with _lk_kd:
@@ -2267,6 +2405,13 @@ class H(http.server.BaseHTTPRequestHandler):
             except Exception as e:
                 print("KHL route KO",pth,type(e).__name__,e); obj={"ok":False,"err":"Erreur KHL, réessaie dans un instant."}
             dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+        if self.path.split("?",1)[0]=="/liiga/diag":
+            try: b=liiga_diag_page(liiga_diag_cached("force=1" in self.path)).encode("utf-8")
+            except Exception as ex: b=("<h2>Erreur</h2><p>"+str(ex)[:300]+"</p>").encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if self.path.startswith("/liiga/diag.json"):
+            dd=json.dumps(liiga_diag_cached("force=1" in self.path), ensure_ascii=False, indent=1).encode("utf-8")
             self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
         if self.path.startswith("/khl/diag.json"):
             dd=json.dumps(khl_diag_cached("force=1" in self.path), ensure_ascii=True).encode("utf-8")
