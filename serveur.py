@@ -1,4 +1,4 @@
-import http.server, socketserver, requests, math, json, time, sys, os, threading, re
+import http.server, socketserver, requests, math, json, time, sys, os, threading, re, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 try:
@@ -553,7 +553,7 @@ def get_data_cached():
     finally:
         _lk_data.release()
 
-PAGE = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NHL Analyzer by xLeo62</title>
+PAGE = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NHL/KHL Analyzer by xLeo62</title>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#e8f1f9;--panel:#ffffff;--panel2:#f2f8fd;--fg:#0b2238;--muted:#5d7694;--line:#d4e4f1;--ice:#0a6cb4;--red:#d2232f}
@@ -651,6 +651,35 @@ table.gl10 td.hl{color:var(--fg);font-weight:700}
 .small{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
 .sumline{font-size:13px;color:var(--fg);margin:-2px 0 10px}
 .moreh{width:100%;margin-top:10px}
+h1 .sl{color:var(--muted);margin:0 1px;font-weight:500}
+body:not(.khl) h1 .lgk,body.khl h1 .lgn{color:#9aaabb}
+.lsw{display:flex;gap:6px;margin:12px 0 2px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:5px;box-shadow:0 3px 12px rgba(11,34,56,.06)}
+.lsw button{flex:1;border:0;border-radius:10px;padding:9px 4px 8px;font-family:'Oswald',sans-serif;font-size:19px;font-weight:700;letter-spacing:1.5px;color:var(--muted);background:transparent;line-height:1.1}
+.lsw button small{display:block;font-family:-apple-system,Roboto,Arial,sans-serif;font-size:10px;font-weight:500;letter-spacing:0;margin-top:2px;opacity:.8}
+.lsw button[data-lg="nhl"].on{background:#0a6cb4;color:#fff;box-shadow:0 3px 10px rgba(10,108,180,.3)}
+.lsw button[data-lg="khl"].on{background:#b5132e;color:#fff;box-shadow:0 3px 10px rgba(181,19,46,.3)}
+body.khl{--bg:#f5eeeb;--panel:#ffffff;--panel2:#fbf4f1;--fg:#1d1418;--muted:#77666b;--line:#ecdcd6;--ice:#b5132e;--red:#1b2f5e}
+body.khl::before{background:repeating-linear-gradient(115deg,rgba(255,255,255,.55) 0 2px,transparent 2px 10px),radial-gradient(760px 440px at 50% -70px,#fff,transparent 72%)}
+body.khl header{background:linear-gradient(180deg,#fffdfc,#f8ebe7)}
+body.khl header::before{border-color:rgba(181,19,46,.15)}
+body.khl header::after{background:rgba(27,47,94,.3)}
+body.khl .bl{background:rgba(181,19,46,.2)}
+body.khl .refresh{box-shadow:0 3px 10px rgba(181,19,46,.3)}
+body.khl .nhlonly{display:none !important}
+body.khl h2::after{background:linear-gradient(90deg,rgba(181,19,46,.3),transparent)}
+body.khl .card::before{background:linear-gradient(180deg,var(--ice),rgba(181,19,46,.22))}
+body:not(.khl) #khlv{display:none}
+#khlv{margin-top:12px}
+.kbtn{width:100%;padding:13px;border:0;border-radius:12px;background:var(--ice);color:#fff;font-weight:700;font-size:15px;margin-top:10px}
+.kbtn.alt{background:#fff;color:var(--ice);border:1px solid var(--line)}
+.kstep{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.kstep:last-child{border-bottom:0}.kstep span{color:var(--muted);font-size:11px;white-space:nowrap}
+.klogos{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
+.klogos div{background:#fff;border:1px solid var(--line);border-radius:10px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;padding:4px}
+.klogos img{max-width:100%;max-height:100%}
+.kplayer{display:flex;gap:12px;align-items:center}
+.kplayer img{width:70px;height:70px;border-radius:50%;object-fit:cover;background:var(--panel2);border:1px solid var(--line)}
+#khltxt{width:100%;height:160px;margin-top:10px;font-family:monospace;font-size:11px;border:1px solid var(--line);border-radius:10px;padding:8px;display:none}
 .pbtn{width:100%;margin-top:11px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--ice);text-align:left;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .pbtn b{font-weight:700}.pbtn span{font-weight:500;color:var(--muted);font-size:11px;white-space:nowrap}
 .pbox{margin-top:4px}
@@ -681,13 +710,14 @@ table.ptab tr[data-pid]{cursor:pointer}
 .thr{font-family:'Oswald',sans-serif;color:var(--ice);font-size:13px;font-weight:700;margin-top:3px;letter-spacing:.5px}
 .thf{font-size:11.5px;color:var(--muted);margin-top:2px}
 </style></head><body><div class="wrap">
-<header><span class="bl a"></span><span class="bl b"></span><h1>NHL <span class="p">ANALYZER</span><small>by xLeo62</small></h1><button class="refresh" id="refresh">&#8635; Live</button></header>
-<div class="sub" id="sub"></div>
-<div class="search"><input id="q" placeholder="Cherche une equipe (Canadiens, Oilers...)"><button class="ask" id="ask">OK</button></div>
-<div class="chips" id="chips"></div>
-<div id="rep"></div>
-<button class="legbtn" id="legbtn"><span>&#9432; Legende : que veulent dire les %</span><span class="ar" id="legar">+</span></button>
-<div class="leg hide" id="leg"><dl>
+<header><span class="bl a"></span><span class="bl b"></span><h1><span class="lgn">NHL</span><span class="sl">/</span><span class="lgk">KHL</span> <span class="p">ANALYZER</span><small>by xLeo62</small></h1><button class="refresh" id="refresh">&#8635; Live</button></header>
+<div class="lsw"><button data-lg="nhl" class="on">NHL<small>Amérique du Nord</small></button><button data-lg="khl">KHL<small>Europe de l&#39;Est et Asie</small></button></div>
+<div class="sub nhlonly" id="sub"></div>
+<div class="search nhlonly"><input id="q" placeholder="Cherche une equipe (Canadiens, Oilers...)"><button class="ask" id="ask">OK</button></div>
+<div class="chips nhlonly" id="chips"></div>
+<div id="rep" class="nhlonly"></div>
+<button class="legbtn nhlonly" id="legbtn"><span>&#9432; Legende : que veulent dire les %</span><span class="ar" id="legar">+</span></button>
+<div class="leg hide nhlonly" id="leg"><dl>
 <dt>Les pourcentages</dt>
 <dd><span class="k">72%<sup class="m">**</sup></span> = <b>probabilite de victoire</b> de l equipe (la barre bleue / rouge). Elle bouge en direct avec le score et le temps restant.</dd>
 <dd><span class="k">But 14%<sup class="m">*</sup></span> = chance que ce <b>joueur marque</b> au moins un but <b>dans le match</b>, selon ses stats de la saison, l adversaire et son gardien (onglets Matchs et A venir, case &laquo; Chances des joueurs &raquo;).</dd>
@@ -702,9 +732,10 @@ table.ptab tr[data-pid]{cursor:pointer}
 <dt>A retenir</dt>
 <dd>Tout est une <b>estimation</b> calculee a partir des stats NHL, pas une certitude. Le gardien affiche est le gardien <b>probable</b>, pas confirme.</dd>
 </dl></div>
-<div class="tabs"><button data-v="matchs" class="on">Matchs</button><button data-v="avenir">À venir</button><button data-v="live">Live</button><button data-v="equipes">Equipes</button><button data-v="fiches">Joueurs</button><button data-v="classement">Classt</button></div>
-<div id="content"></div>
-<div class="foot">Estimations &middot; gardien probable, pas confirme &middot; Donnees : NHL.</div>
+<div class="tabs nhlonly"><button data-v="matchs" class="on">Matchs</button><button data-v="avenir">À venir</button><button data-v="live">Live</button><button data-v="equipes">Equipes</button><button data-v="fiches">Joueurs</button><button data-v="classement">Classt</button></div>
+<div id="content" class="nhlonly"></div>
+<div id="khlv"></div>
+<div class="foot nhlonly">Estimations &middot; gardien probable, pas confirme &middot; Donnees : NHL.</div>
 </div><script>
 var S=__DATA__, vue='matchs', prevGoals={}, flashSet={}, selTeam=null, eqKey=null, tdCache={};
 function norm(s){s=s.toLowerCase();var m={'à':'a','â':'a','ä':'a','é':'e','è':'e','ê':'e','ë':'e','î':'i','ï':'i','ô':'o','ö':'o','û':'u','ù':'u','ü':'u','ç':'c'};var o='';for(var i=0;i<s.length;i++)o+=(m[s[i]]||s[i]);return o;}
@@ -842,15 +873,160 @@ h+='<h2>Historique</h2>'+(hn.length?htab(hn,false,G):'<div class="status">Pas en
 if(ho.length)h+='<button class="back moreh" id="morehist">Voir aussi juniors et autres ligues ('+ho.length+')</button><div id="othhist" style="display:none;margin-top:10px">'+htab(ho,true,G)+'</div>';
 return h;}
 document.getElementById('content').addEventListener('click',function(e){var el=e.target;while(el&&el!==this&&!(el.getAttribute&&el.getAttribute('data-pid')))el=el.parentNode;if(!el||el===this)return;var from=vue;selPlayer=el.getAttribute('data-pid');if(from!=='fiches'){plBack=from;plFromLink=true;plScroll=window.pageYOffset||0;}else{plBack=null;plFromLink=false;}vue='fiches';setTab('fiches');render(true);try{window.scrollTo(0,0);}catch(err){}});
-initChips();render(true);pullScores();pullStandings();
+var LG='nhl';try{if(localStorage.getItem('lg')==='khl')LG='khl';}catch(e){}
+var KD=null,kdLoading=false;
+function setLeague(l){LG=l;try{localStorage.setItem('lg',l);}catch(e){}document.body.classList.toggle('khl',l==='khl');var bs=document.querySelectorAll('.lsw button');for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].getAttribute('data-lg')===l);if(l==='khl')drawKhl();else render(true);try{window.scrollTo(0,0);}catch(e){}}
+(function(){var bs=document.querySelectorAll('.lsw button');for(var i=0;i<bs.length;i++)bs[i].onclick=function(){setLeague(this.getAttribute('data-lg'));};})();
+function kts(v){if(v==null||v==='')return '';var n=+v;if(isNaN(n))return esc(v);var d=new Date(n>1e12?n:n*1000);return ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'][d.getDay()]+' '+('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+' &middot; '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+function loadKhl(force){if(kdLoading)return;kdLoading=true;drawKhl();jget('khl/diag.json?t='+Date.now()+(force?'&force=1':''),110000).then(function(d){kdLoading=false;KD=d;drawKhl();}).catch(function(){kdLoading=false;KD={err:1};drawKhl();});}
+function drawKhl(){var c=document.getElementById('khlv');if(!c)return;
+var h='<div class="card"><div class="pzt" style="font-family:Oswald,sans-serif;font-size:21px;font-weight:700">KHL &middot; section en construction</div><div class="small" style="margin-top:2px">La KHL n&#39;a pas d&#39;API publique officielle : le site utilise celle de son <b>application mobile</b>. Avant de construire les menus (matchs, live, classement, équipes, joueurs), ce test vérifie que ton serveur y a bien accès et montre la forme exacte des données.</div>';
+if(kdLoading){h+='<div class="status" style="margin-top:12px">Test en cours... (jusqu&#39;à 1 minute)</div></div>';c.innerHTML=h;return;}
+if(!KD){h+='<button class="kbtn" id="krun">Lancer le test de connexion KHL</button></div>';c.innerHTML=h;document.getElementById('krun').onclick=function(){loadKhl(false);};return;}
+if(KD.err||!KD.rep){h+='<div class="pzmsg" style="margin-top:12px">Ton serveur n&#39;a pas répondu au test. Réessaie dans un instant.</div><button class="kbtn" id="krun">Relancer</button></div>';c.innerHTML=h;document.getElementById('krun').onclick=function(){loadKhl(true);};return;}
+var R=KD.rep,S2=R.resume||{},allok=R.ok===R.total&&R.total>0;
+h+=(allok?'<div class="pzok" style="margin-top:12px">&#9989; <b>Connexion KHL réussie</b> : '+R.ok+'/'+R.total+' étapes OK. Envoie le rapport à Claude pour qu&#39;il construise les menus.</div>':(R.ok?'<div class="pzmsg" style="margin-top:12px">&#9888;&#65039; Connexion partielle : '+R.ok+'/'+R.total+' étapes OK. Envoie le rapport à Claude.</div>':'<div class="pzmsg" style="margin-top:12px">&#10060; <b>Le serveur n&#39;arrive pas à joindre la KHL</b> (0/'+R.total+'). Envoie le rapport à Claude.</div>'));
+h+='<button class="kbtn" id="kcopy">&#128203; Copier le rapport pour Claude</button><button class="kbtn alt" id="kre">&#8635; Relancer le test</button><textarea id="khltxt" readonly></textarea></div>';
+h+='<h2>Étapes du test</h2><div class="card" style="padding:4px 14px">'+R.etapes.map(function(x){return '<div class="kstep"><div>'+(x.ok?'&#9989;':'&#10060;')+' '+esc(x.nom)+(x.n!=null?' <span>('+x.n+')</span>':'')+(x.erreur?'<div class="small" style="margin-top:2px">'+esc(x.erreur)+'</div>':'')+'</div><span>'+(x.http!=null?'HTTP '+x.http+' &middot; ':'')+(x.ms!=null?x.ms+' ms':'')+'</span></div>';}).join('')+'</div>';
+var info=[];if(S2.saison)info.push(['Saison en cours',esc(S2.saison)]);if(S2.equipes!=null)info.push(['Équipes',S2.equipes]);if(S2.matchs!=null)info.push(['Matchs sur 7 jours',S2.matchs]);
+if(S2.prochain)info.push(['Prochain match',esc(S2.prochain.dom||'?')+' &ndash; '+esc(S2.prochain.ext||'?')+'<br><span class="tm">'+kts(S2.prochain.debut)+' (ton heure)</span>']);
+if(S2.dernier)info.push(['Dernier résultat',esc(S2.dernier.dom||'?')+' <b>'+esc(S2.dernier.score||'')+'</b> '+esc(S2.dernier.ext||'?')]);
+if(S2.feuille)info.push(['Feuille de ce match',S2.feuille.buts+' buts, '+S2.feuille.penalites+' pénalités'+(S2.feuille.tirs_dom!=null?', tirs '+esc(S2.feuille.tirs_dom)+'-'+esc(S2.feuille.tirs_ext):'')+(S2.feuille.premier_but&&S2.feuille.premier_but.buteur?'<br><span class="tm">1er but : '+esc(S2.feuille.premier_but.buteur)+(S2.feuille.premier_but.passeurs&&S2.feuille.premier_but.passeurs.length?' ('+esc(S2.feuille.premier_but.passeurs.join(', '))+')':'')+'</span>':'')]);
+if(S2.effectif)info.push(['Effectif',esc(S2.effectif.equipe||'')+' : '+S2.effectif.joueurs+' joueurs']);
+if(info.length)h+='<h2>Ce que ton serveur reçoit</h2><div class="card">'+info.map(function(x){return '<div class="kstep"><div style="color:var(--muted);font-size:12px">'+x[0]+'</div><div style="text-align:right;font-size:13px">'+x[1]+'</div></div>';}).join('')+'</div>';
+if(S2.joueur){var j=S2.joueur;h+='<div class="card"><div class="kplayer">'+(j.photo?'<img src="'+esc(j.photo)+'" alt="">':'')+'<div><div style="font-family:Oswald,sans-serif;font-size:18px;font-weight:700">'+esc(j.nom||'?')+(j.numero!=null?' <span class="tm">#'+esc(j.numero)+'</span>':'')+'</div><div class="small" style="margin-top:2px">'+[j.age?esc(j.age)+' ans':'',j.taille?esc(j.taille)+' cm':'',j.poids?esc(j.poids)+' kg':'',j.pays?esc(j.pays):'',j.poste?esc(j.poste):''].filter(function(x){return x;}).join(' &middot; ')+'</div><div class="small">Exemple de fiche joueur reçue</div></div></div></div>';}
+if(S2.logos&&S2.logos.length)h+='<h2>Équipes reçues</h2><div class="klogos">'+S2.logos.map(function(t){return '<div title="'+esc(t.n||'')+'">'+(t.img?'<img src="'+esc(t.img)+'" alt="'+esc(t.n||'')+'" loading="lazy">':'<span class="tm">'+esc(t.n||'?')+'</span>')+'</div>';}).join('')+'</div>';
+c.innerHTML=h;
+document.getElementById('kre').onclick=function(){loadKhl(true);};
+document.getElementById('kcopy').onclick=function(){var b=this,t=KD.text||'',ta=document.getElementById('khltxt');function ok(){b.innerHTML='&#9989; Copié ! Colle-le dans la conversation avec Claude';}function manual(){ta.style.display='block';ta.value=t;try{ta.focus();ta.select();if(document.execCommand('copy')){ok();return;}}catch(e){}b.textContent='Copie le texte ci-dessous (appui long, Tout sélectionner, Copier)';}try{if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(ok,manual);return;}}catch(e){}manual();};}
+initChips();render(true);pullScores();pullStandings();if(LG==='khl')setLeague('khl');
 document.addEventListener("visibilitychange",function(){if(!document.hidden){pullScores();pullStandings();}});
 window.addEventListener("focus",function(){pullScores();});
 window.addEventListener("online",function(){pullScores();pullStandings();});
 </script></body></html>'''
 
+# ===================== KHL : etape 1 = test de connexion a l'API de l'appli mobile KHL =====================
+KHL_API="https://khl.api.webcaster.pro/api/khl_mobile"
+KHL_UA={"User-Agent":"KHL/4.11.2 (iPhone; iOS 16.3; Scale/2.00)","Accept":"application/json","Accept-Language":"en"}
+KHL_HIDE=("remote_ip","mqtt_broker","test_event","mastercard_api","geo_error","balance_payment_services")
+def khl_unwrap(x):
+    if isinstance(x,list): return [khl_unwrap(i) for i in x]
+    if isinstance(x,dict):
+        for k in ("events","teams","players","items","stages","data"):
+            if isinstance(x.get(k),list) and len(x)<=3: return [khl_unwrap(i) for i in x[k]]
+        if len(x)==1:
+            v=next(iter(x.values()))
+            if isinstance(v,dict): return v
+    return x
+def khl_shape(x,d=0):
+    if isinstance(x,dict):
+        if d>=2: return "{"+",".join(list(x.keys())[:30])+"}"
+        return {k:khl_shape(v,d+1) for k,v in list(x.items())[:45] if k not in KHL_HIDE}
+    if isinstance(x,list): return [khl_shape(x[0],d+1)] if x else []
+    return type(x).__name__
+def khl_probe(name,path,params):
+    t=time.time(); st={"nom":name,"url":path+("?"+urllib.parse.urlencode(params) if params else "")}
+    try:
+        r=requests.get(KHL_API+path,params=params,headers=KHL_UA,timeout=15)
+        st["http"]=r.status_code; st["ms"]=int((time.time()-t)*1000)
+        try: j=r.json()
+        except Exception:
+            st["ok"]=False; st["texte"]=(getattr(r,"text","") or "")[:300]; return st,None
+        st["ok"]=(r.status_code==200 and j is not None); return st,j
+    except Exception as e:
+        st["ok"]=False; st["ms"]=int((time.time()-t)*1000); st["erreur"]=(type(e).__name__+": "+str(e))[:220]; return st,None
+def khl_diag():
+    now=int(time.time()); rep={"etapes":[],"resume":{}}; R=rep["resume"]
+    def add(st,j):
+        u=khl_unwrap(j) if j is not None else None
+        first=u[0] if isinstance(u,list) and u else u
+        if isinstance(first,dict): first={k:v for k,v in first.items() if k not in KHL_HIDE}
+        st["n"]=len(u) if isinstance(u,list) else None
+        st["forme"]=khl_shape(first) if first is not None else None
+        st["exemple"]=json.dumps(first,ensure_ascii=False,default=str)[:1300] if first is not None else None
+        rep["etapes"].append(st); return u
+    st,j=khl_probe("Infos générales (saison en cours)","/data.json",{"locale":"en"}); d=add(st,j)
+    stage=None
+    if isinstance(d,dict):
+        stage=d.get("current_stage_id"); R["stage_id"]=stage
+        for x in d.get("stages_v2") or []:
+            x=khl_unwrap(x)
+            if isinstance(x,dict) and x.get("id")==stage: R["saison"]=x.get("title") or x.get("season")
+    P={"locale":"en"}
+    if stage: P["stage_id"]=stage
+    st,j=khl_probe("Équipes","/teams_v2.json",dict(P)); teams=add(st,j)
+    if isinstance(teams,list):
+        T=[t for t in teams if isinstance(t,dict)]
+        R["equipes"]=len(T); R["logos"]=[{"n":t.get("name"),"img":t.get("image"),"ville":t.get("location"),"conf":t.get("conference")} for t in T[:30]]
+    q=dict(P); q.update({"q[start_at_gt_time_from_unixtime]":now-4*86400,"q[start_at_lt_time_from_unixtime]":now+3*86400,"order_direction":"asc"})
+    st,j=khl_probe("Matchs (4 jours avant, 3 jours après)","/events_v2.json",q); ev=add(st,j)
+    fin=None; nxt=None
+    if isinstance(ev,list):
+        G=[e for e in ev if isinstance(e,dict) and isinstance(e.get("team_a"),dict) and isinstance(e.get("team_b"),dict)]
+        R["matchs"]=len(G); et={}
+        for e in G:
+            k=e.get("game_state_key") or "?"; et[k]=et.get(k,0)+1
+            if k=="finished": fin=e
+            elif nxt is None: nxt=e
+        R["etats"]=et
+        def gs(e): return {"dom":(e.get("team_a") or {}).get("name"),"ext":(e.get("team_b") or {}).get("name"),"score":e.get("score"),"debut":e.get("start_at"),"etat":e.get("game_state_key"),"id":e.get("id")}
+        if nxt: R["prochain"]=gs(nxt)
+        if fin: R["dernier"]=gs(fin)
+    if fin and fin.get("id"):
+        st,j=khl_probe("Feuille d'un match terminé","/event_v2.json",{"id":fin.get("id"),"locale":"en"}); det=add(st,j)
+        if isinstance(det,dict):
+            gl=det.get("goals") or []; vi=det.get("violations") or []; g0=gl[0] if gl and isinstance(gl[0],dict) else None
+            R["feuille"]={"buts":len(gl),"penalites":len(vi),"tirs_dom":(det.get("team_a") or {}).get("shots"),"tirs_ext":(det.get("team_b") or {}).get("shots"),
+                          "premier_but":{"buteur":(g0.get("author") or {}).get("name"),"passeurs":[a.get("name") for a in (g0.get("assistants") or []) if isinstance(a,dict)],"periode":g0.get("period"),"temps":g0.get("time")} if g0 else None}
+    tid=None
+    if isinstance(teams,list):
+        for t in teams:
+            if isinstance(t,dict) and t.get("id"): tid=t["id"]; break
+    pid=None
+    if tid:
+        q=dict(P); q["id"]=tid
+        st,j=khl_probe("Fiche équipe et effectif","/team_v2.json",q); tm=add(st,j)
+        if isinstance(tm,dict):
+            pl=[khl_unwrap(x) for x in (tm.get("players") or [])]
+            R["effectif"]={"equipe":tm.get("name"),"joueurs":len(pl),"stats":[[x.get("id"),x.get("val")] for x in (tm.get("stats") or []) if isinstance(x,dict)][:12]}
+            for x in pl:
+                if isinstance(x,dict) and x.get("id"): pid=x["id"]; break
+    if pid:
+        q=dict(P); q["q[id_in][]"]=pid
+        st,j=khl_probe("Fiche joueur","/players_v2.json",q); pls=add(st,j)
+        p0=pls[0] if isinstance(pls,list) and pls else (pls if isinstance(pls,dict) else None)
+        if isinstance(p0,dict):
+            R["joueur"]={"nom":p0.get("name"),"photo":p0.get("image"),"age":p0.get("age"),"taille":p0.get("height"),"poids":p0.get("weight"),"naissance":p0.get("birthday"),"pays":p0.get("country"),"poste":p0.get("role_key") or p0.get("role"),"numero":p0.get("shirt_number"),
+                         "stats":[[x.get("id"),x.get("val")] for x in (p0.get("stats") or []) if isinstance(x,dict)][:14]}
+    rep["ok"]=sum(1 for x in rep["etapes"] if x.get("ok")); rep["total"]=len(rep["etapes"])
+    return rep
+def khl_text(rep):
+    L=["RAPPORT KHL - NHL/KHL Analyzer - "+datetime.now(FUSEAU).strftime("%d/%m/%Y %H:%M")+" - "+str(rep.get("ok"))+"/"+str(rep.get("total"))+" etapes OK"]
+    for x in rep["etapes"]:
+        L.append("== "+x["nom"]+" | "+x["url"]+" | http "+str(x.get("http"))+" | "+str(x.get("ms"))+" ms | "+("OK" if x.get("ok") else "ECHEC"))
+        for k in ("erreur","texte"):
+            if x.get(k): L.append(k+": "+x[k])
+        if x.get("n") is not None: L.append("elements: "+str(x["n"]))
+        if x.get("forme") is not None: L.append("forme: "+json.dumps(x["forme"],ensure_ascii=False)[:1600])
+        if x.get("exemple"): L.append("exemple: "+x["exemple"])
+    r=dict(rep.get("resume") or {}); r.pop("logos",None)
+    L.append("resume: "+json.dumps(r,ensure_ascii=False,default=str)[:2500])
+    return "\n".join(L)[:15000]
+_kd={"t":0.0,"d":None}; _lk_kd=threading.Lock()
+def khl_diag_cached(force=False):
+    if not force and _kd["d"] is not None and time.time()-_kd["t"]<600: return _kd["d"]
+    with _lk_kd:
+        if not force and _kd["d"] is not None and time.time()-_kd["t"]<600: return _kd["d"]
+        try: rp=khl_diag()
+        except Exception as e: rp={"etapes":[{"nom":"Test","url":"","ok":False,"erreur":(type(e).__name__+": "+str(e))[:220]}],"resume":{},"ok":0,"total":1}
+        out={"ok":True,"rep":rp,"text":khl_text(rp)}; _kd["d"]=out; _kd["t"]=time.time(); return out
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
+        if self.path.startswith("/khl/diag.json"):
+            dd=json.dumps(khl_diag_cached("force=1" in self.path), ensure_ascii=True).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
         if self.path.startswith("/avenir.json"):
             avd=avenir_cached()
             dd=json.dumps({"ok":avd is not None,"days":avd or []}, ensure_ascii=True).encode("utf-8")
