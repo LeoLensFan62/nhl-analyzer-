@@ -927,35 +927,51 @@ body.thD .lvp .slogo{width:22px;height:22px;padding:1px;border-width:1px}
 
 .bcard{perspective:1200px;margin-top:14px;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
 .bc-inner{display:grid;transition:transform .8s cubic-bezier(.2,.75,.25,1);transform-style:preserve-3d}
-.bcard.flip .bc-inner{transform:rotateY(180deg)}
 .bc-face{grid-area:1/1;-webkit-backface-visibility:hidden;backface-visibility:hidden;border-radius:12px;padding:6px;box-shadow:0 8px 18px rgba(60,40,10,.22),0 2px 0 rgba(60,40,10,.15)}
-.bc-front{background:var(--ice);transform:rotateY(0deg)}
-.bc-back{transform:rotateY(180deg);background:#e6d6b4}
+.bc-face.k-dos{background:var(--ice)}
+.bc-face.k-but,.bc-face.k-pas{background:#e6d6b4}
+.bc-face.bc-b{transform:rotateY(180deg)}
 .bc-frame{position:relative;height:100%;border-radius:8px;overflow:hidden}
-.bc-front .bc-frame{border:2px solid #f0c96a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:12px 10px;text-align:center;color:#fbf5e6;background:repeating-linear-gradient(45deg,rgba(255,255,255,.055) 0 9px,transparent 9px 18px),radial-gradient(circle at 50% 42%,rgba(240,201,106,.24),transparent 66%)}
-.bc-front .bc-frame::before{content:"";position:absolute;inset:5px;border:1px dashed rgba(240,201,106,.55);border-radius:5px;pointer-events:none}
+.k-dos .bc-frame{border:2px solid #f0c96a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:12px 10px;text-align:center;color:#fbf5e6;background:repeating-linear-gradient(45deg,rgba(255,255,255,.055) 0 9px,transparent 9px 18px),radial-gradient(circle at 50% 42%,rgba(240,201,106,.24),transparent 66%)}
+.k-dos .bc-frame::before{content:"";position:absolute;inset:5px;border:1px dashed rgba(240,201,106,.55);border-radius:5px;pointer-events:none}
 .bc-logos{display:flex;align-items:center;gap:10px;font-family:'Oswald',sans-serif;font-weight:700;color:#f0c96a;font-size:13px;letter-spacing:2px}
 .bc-logos .slogo,.bc-th .slogo{margin:0!important}
 .bc-title{font-family:'Oswald',sans-serif;font-size:23px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#f0c96a;text-shadow:2px 2px 0 rgba(0,0,0,.35);line-height:1.15;margin-top:4px}
 .bc-sub{font-style:italic;font-size:12.5px;opacity:.92}
 .bc-hint{font-size:10.5px;font-style:italic;opacity:.78;margin-top:5px;letter-spacing:.3px}
-.bc-badge{position:absolute;top:10px;right:10px;background:#2e7d4f;color:#fff;font-family:'Oswald',sans-serif;font-weight:700;font-size:12px;border-radius:10px;padding:1px 9px;transform:rotate(7deg);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.bc-badge{position:absolute;top:11px;right:12px;background:#2e7d4f;color:#fff;font-family:'Oswald',sans-serif;font-weight:700;border-radius:10px;padding:1px 8px;transform:rotate(5deg);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 .bc-shine{position:absolute;inset:0;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.26) 45%,rgba(255,232,170,.2) 51%,transparent 62%);transform:translateX(-130%);animation:vcshine 5s ease-in-out infinite;pointer-events:none}
-.bc-back .bc-frame{border:2px solid var(--red);padding:9px 10px 8px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.2) 0 1px,transparent 1px 22px)}
+.k-but .bc-frame,.k-pas .bc-frame{border:2px solid var(--red);padding:9px 10px 8px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.2) 0 1px,transparent 1px 22px)}
 .bc-bt{display:flex;justify-content:space-between;align-items:baseline;gap:6px;border-bottom:3px double var(--red);padding-bottom:4px;margin-bottom:6px}
 .bc-bt span{font-family:'Oswald',sans-serif;font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--ice)}
 .bc-bt em{font-family:'Oswald',sans-serif;font-style:normal;color:var(--red);font-weight:700;font-size:11px;white-space:nowrap}
-.bc-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.bc-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
 .bc-col{min-width:0}
 .bc-th{display:flex;align-items:center;gap:6px;font-family:'Oswald',sans-serif;font-size:13px;color:var(--fg);margin-bottom:2px}
 .bc-th .slogo{width:22px!important;height:22px!important}
-.bc-r{display:flex;align-items:center;gap:3px;padding:4px 2px;border-bottom:1px dotted rgba(90,60,20,.35);font-size:12.5px;min-width:0;border-radius:3px}
+.bc-r{display:flex;align-items:center;gap:2px;padding:4px 2px;border-bottom:1px dotted rgba(90,60,20,.35);font-size:12.5px;min-width:0;border-radius:3px}
 .bc-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bc-r .pch{margin:0}
 .bc-r.hit{background:linear-gradient(90deg,rgba(46,125,79,.2),transparent);font-weight:700}
 .bc-ok{font-family:'Oswald',sans-serif;font-weight:700;color:#fff;background:#2e7d4f;border-radius:3px;padding:0 4px;font-size:10.5px;line-height:15px;white-space:nowrap}
 .bc-foot{margin-top:7px;text-align:center;font-style:italic;font-size:12px;color:var(--muted)}
 .bc-foot b{color:var(--fg);font-style:normal}
+.k-pas .bc-frame{border-color:var(--ice)}
+.k-pas .bc-bt{border-bottom-color:var(--ice)}
+.k-pas .bc-bt span{color:var(--red)}
+.k-pas .bc-bt em{color:var(--ice)}
+.bc-r .pch.pt{background:transparent;border:1px solid rgba(90,60,20,.4);color:var(--muted);font-size:9.5px;line-height:14px;padding:0 3px;letter-spacing:0}
+.k-pas .bc-r,.k-pas .bc-n{font-size:11.5px}
+.k-pas .bc-bt span{font-size:14px}
+.k-pas .bc-ok{padding:0 2px;font-size:9.5px}
+.k-pas .bc-r .pch.pt{border:0;background:rgba(90,60,20,.08);padding:0 2px}
+.k-pas .bc-r .pch{font-size:9.5px;padding:0 3px}
+.bc-dots{display:flex;gap:5px;justify-content:center;margin-top:7px}
+.bc-dots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.3}
+.bc-dots i.on{opacity:1;transform:scale(1.25)}
+.k-dos .bc-dots{color:#f0c96a;margin-top:6px}
+.k-but .bc-dots,.k-pas .bc-dots{color:var(--muted)}
+.bc-badge{font-size:10px;letter-spacing:.2px;max-width:58%;text-align:center;line-height:1.35}
 @media (prefers-reduced-motion:reduce){.bc-inner{transition:none}.bc-shine{display:none}}
 
 body.thD .hbtns{gap:7px}
@@ -1032,16 +1048,39 @@ function liveProbLine(m){var A=anaOf(m);if(!A)return '';var pre=Math.round(A.pd|
 if(et==='LIVE'||et==='CRIT'){var pd=liveProba(A,m);if(isNaN(pd))pd=pre;var pe=100-pd;return '<div class="lvp"><span class="lt">Chances de victoire en direct<sup class="m">**</sup></span><span>'+tlogo(m.ext)+m.ext+' <b>'+pe+'%</b>'+arr(pe,100-pre,key+'e')+'</span><span>'+tlogo(m.dom)+m.dom+' <b>'+pd+'%</b>'+arr(pd,pre,key+'d')+'</span><span class="lpre">avant le match : '+m.ext+' '+(100-pre)+'% &middot; '+m.dom+' '+pre+'%</span></div>';}
 if(et==='FINAL'||et==='OFF'){var w=m.sd>m.se?'d':(m.se>m.sd?'e':'');return '<div class="lvp"><span class="lt">Pronostic d&#39;avant match<sup class="m">**</sup></span><span>'+tlogo(m.ext)+m.ext+' <b>'+(100-pre)+'%</b></span><span>'+tlogo(m.dom)+m.dom+' <b>'+pre+'%</b></span></div>'+verdict(pre,w);}
 return '<div class="lvp"><span class="lt">Pronostic<sup class="m">**</sup></span><span>'+tlogo(m.ext)+m.ext+' <b>'+(100-pre)+'%</b></span><span>'+tlogo(m.dom)+m.dom+' <b>'+pre+'%</b></span></div>';}
-var flipOpen={};
+var flipStep={},bData={};
 function shortN(n){n=String(n||'');var p=n.split(' ');if(p.length<2)return n;if(S.kp)return p[0]+' '+p[1].charAt(0)+'.';return p[0].charAt(0)+'. '+p.slice(1).join(' ');}
-function bcard(m){var A=anaOf(m);if(!A)return '';var k=(S.kp||'')+'B'+m.ext+m.dom,et=m.etat,fin=et==='FINAL'||et==='OFF',st=fin||et==='LIVE'||et==='CRIT';var gc={},hit=0,tot=0;(m.goals||[]).forEach(function(g){if(g.id!=null&&g.id!==''){var x=String(g.id);gc[x]=(gc[x]||0)+1;}});
-function col(ab,L){var t=(L||[]).filter(function(p){return p.id!=null&&p.but!=null;}).slice().sort(function(a,b){return b.but-a.but;}).slice(0,3);var r='<div class="bc-col"><div class="bc-th">'+tlogo(ab)+'<b>'+esc(ab)+'</b></div>';t.forEach(function(p){tot++;var n=gc[String(p.id)]||0;if(n)hit++;r+='<div class="bc-r'+(n?' hit':'')+'"><span class="bc-n"><span class="pl" data-pid="'+esc(String(p.id))+'" title="'+esc(p.nom)+'">'+esc(shortN(p.nom))+'</span></span><span class="pch">'+p.but+'%</span>'+(n?'<span class="bc-ok" title="a marqué">&#10003;'+(n>1?' x'+n:'')+'</span>':'')+'</div>';});if(!t.length)r+='<div class="bc-r"><span class="bc-n">&mdash;</span></div>';return r+'</div>';}
-var cols=col(m.ext,A.je)+col(m.dom,A.jd),foot;
-if(!st)foot='Le match n&#39;a pas encore commencé';else if(!hit)foot=fin?'Bilan : aucun des favoris n&#39;a marqué':'Aucun favori n&#39;a encore marqué';else foot=(fin?'Bilan : ':'En direct : ')+'<b>'+hit+' sur '+tot+'</b> '+(hit>1?'ont':'a')+(fin?'':' déjà')+' marqué';
-return '<div class="bcard'+(flipOpen[k]?' flip':'')+'" data-flip="'+k+'" tabindex="0" role="button" aria-label="Retourner la carte des buteurs probables"><div class="bc-inner">'+
-'<div class="bc-face bc-front"><div class="bc-frame"><div class="bc-shine"></div><div class="bc-logos">'+tlogo(m.ext)+'<span>VS</span>'+tlogo(m.dom,1)+'</div><div class="bc-title">Buteurs probables</div><div class="bc-sub">Les 3 favoris de chaque équipe</div>'+(st&&hit?'<div class="bc-badge">'+hit+' &#10003;</div>':'')+'<div class="bc-hint">&#8635; Touche pour retourner la carte</div></div></div>'+
-'<div class="bc-face bc-back"><div class="bc-frame"><div class="bc-bt"><span>Qui devait marquer ?</span><em>% avant match</em></div><div class="bc-cols">'+cols+'</div><div class="bc-foot">'+foot+'</div></div></div></div></div>';}
-function bflip(c){var on=c.classList.toggle('flip'),k=c.getAttribute('data-flip');if(on)flipOpen[k]=1;else delete flipOpen[k];}
+function bKind(i){return i===0?'dos':(i===1?'but':'pas');}
+function bCount(m,k){var o={};(m.goals||[]).forEach(function(g){if(k==='but'){if(g.id!=null&&g.id!=='')o[String(g.id)]=(o[String(g.id)]||0)+1;}else{(g.aid||[]).forEach(function(x){if(x!=null&&x!=='')o[String(x)]=(o[String(x)]||0)+1;});}});return o;}
+function bTop(L,k){return (L||[]).filter(function(p){return p.id!=null&&p[k]!=null;}).slice().sort(function(a,b){return b[k]-a[k];}).slice(0,3);}
+function bDots(i){var h='<div class="bc-dots">';for(var j=0;j<3;j++)h+='<i'+(j===i?' class="on"':'')+'></i>';return h+'</div>';}
+function bFoot(m,hit,tot,quoi){var et=m.etat,fin=et==='FINAL'||et==='OFF',st=fin||et==='LIVE'||et==='CRIT';
+if(!st)return 'Le match n&#39;a pas encore commencé';
+if(!hit)return fin?'Bilan : aucun des favoris n&#39;'+(quoi==='but'?'a marqué':'a fait de passe'):'Aucun favori n&#39;'+(quoi==='but'?'a encore marqué':'a encore fait de passe');
+return (fin?'Bilan : ':'En direct : ')+'<b>'+hit+' sur '+tot+'</b> '+(hit>1?'ont':'a')+(fin?'':' déjà')+(quoi==='but'?' marqué':' fait une passe');}
+function bFaceHtml(m,i){var A=anaOf(m);if(!A)return '';var et=m.etat,st=et==='FINAL'||et==='OFF'||et==='LIVE'||et==='CRIT';
+if(i===0){var gc=bCount(m,'but'),ac=bCount(m,'pas'),nb=0,na=0;
+bTop(A.je,'but').concat(bTop(A.jd,'but')).forEach(function(p){if(gc[String(p.id)])nb++;});
+bTop(A.je,'passe').concat(bTop(A.jd,'passe')).forEach(function(p){if(ac[String(p.id)])na++;});
+var bg=st&&(nb||na)?'<div class="bc-badge">'+(nb?nb+' &#10003; but'+(nb>1?'s':''):'')+(nb&&na?' &middot; ':'')+(na?na+' &#10003; passe'+(na>1?'s':''):'')+'</div>':'';
+return '<div class="bc-frame"><div class="bc-shine"></div><div class="bc-logos">'+tlogo(m.ext)+'<span>VS</span>'+tlogo(m.dom,1)+'</div><div class="bc-title">Buteurs &amp; passeurs</div><div class="bc-sub">Les 3 favoris de chaque équipe</div>'+bg+'<div class="bc-hint">&#8635; Touche : les buteurs, puis les passeurs</div>'+bDots(0)+'</div>';}
+var but=i===1,key=but?'but':'passe',cnt=bCount(m,but?'but':'pas'),hit=0,tot=0;
+function col(ab,L){var t=bTop(L,key),r='<div class="bc-col"><div class="bc-th">'+tlogo(ab)+'<b>'+esc(ab)+'</b></div>';
+t.forEach(function(p){tot++;var n=cnt[String(p.id)]||0;if(n)hit++;
+r+='<div class="bc-r'+(n?' hit':'')+'"><span class="bc-n"><span class="pl" data-pid="'+esc(String(p.id))+'" title="'+esc(p.nom)+'">'+esc(shortN(p.nom))+'</span></span><span class="pch'+(but?'':' pa')+'">'+p[key]+'%</span>'+(but?'':'<span class="pch pt" title="Chance de marquer un point (but ou passe) avant le match">'+(p.point!=null?p.point:'-')+'</span>')+(n?'<span class="bc-ok" title="'+(but?'a marqué':'a fait une passe')+'">&#10003;'+(n>1?' x'+n:'')+'</span>':'')+'</div>';});
+if(!t.length)r+='<div class="bc-r"><span class="bc-n">&mdash;</span></div>';return r+'</div>';}
+var cols=col(m.ext,A.je)+col(m.dom,A.jd);
+return '<div class="bc-frame"><div class="bc-bt"><span>'+(but?'Qui devait marquer ?':'Qui devait faire une passe ?')+'</span><em>'+(but?'% avant match':'% passe &middot; point')+'</em></div><div class="bc-cols">'+cols+'</div><div class="bc-foot">'+bFoot(m,hit,tot,but?'but':'pas')+'</div>'+bDots(i)+'</div>';}
+function bFace(m,i,b){return '<div class="bc-face k-'+bKind(i)+(b?' bc-b':'')+'">'+bFaceHtml(m,i)+'</div>';}
+function bcard(m){var A=anaOf(m);if(!A)return '';var k=(S.kp||'')+'B'+m.ext+m.dom,st=flipStep[k]||0;bData[k]={m:m,kp:S.kp||''};
+var pair=st%2===0,cur=st%3,nxt=(st+1)%3;
+return '<div class="bcard" data-flip="'+k+'" tabindex="0" role="button" aria-label="Retourner la carte : buteurs puis passeurs probables"><div class="bc-inner" style="transform:rotateY(-'+(st*180)+'deg)">'+bFace(m,pair?cur:nxt,0)+bFace(m,pair?nxt:cur,1)+'</div></div>';}
+function bflip(c){var k=c.getAttribute('data-flip'),e=bData[k];if(!e)return;var st=(flipStep[k]||0)+1;flipStep[k]=st;
+var inner=c.querySelector('.bc-inner'),fs=c.querySelectorAll('.bc-face');if(!inner||fs.length<2)return;
+var pair=st%2===0,cur=st%3,tgt=pair?fs[0]:fs[1];
+tgt.className='bc-face k-'+bKind(cur)+(pair?'':' bc-b');
+tgt.innerHTML=e.kp==='k'?withK(function(){return bFaceHtml(e.m,cur);}):bFaceHtml(e.m,cur);
+inner.style.transform='rotateY(-'+(st*180)+'deg)';}
 var flapPrev={};
 function flap(v,k){var x=String(v),c=(flapPrev[k]!==undefined&&flapPrev[k]!==x)?' chg':'';flapPrev[k]=x;return '<span class="flap'+c+'">'+x+'</span>';}
 function REC(t){return S.recf?S.recf(t):t.v+'-'+t.d+'-'+t.dp;}
