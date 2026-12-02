@@ -100,6 +100,14 @@ def _horloge(g):
         return ""
 
 
+def _tps_min(sec):
+    try:
+        v = int(_n(sec))
+        return "%d:%02d" % (v // 60, v % 60) if v > 0 else None
+    except Exception:
+        return None
+
+
 def _tps(gt, per):
     """Secondes depuis le debut du match -> temps dans la periode (mm:ss)."""
     try:
@@ -312,6 +320,10 @@ def build():
           for j in sorted(x for x in jours if x > auj)[:2]]
     live = [{"id": g["id"], "ext": g["ext"], "dom": g["dom"], "se": g["se"], "sd": g["sd"],
              "etat": g["etat"], "per": g["per"], "clock": g["clock"], "goals": []} for g in jours.get(auj, [])]
+    sk = [p for L in cl.values() for p in L["sk"]]
+    vus = {}
+    for p in ps:
+        vus[str(p.get("playerId"))] = p
 
     def tete(k):
         L = sorted([p for p in ps if not p.get("goalkeeper")], key=lambda p: -_n(p.get(k)))[:10]
@@ -487,22 +499,74 @@ def joueur(pid):
         num[tid.split(":")[0]] = cc
     code = num.get(str(st.get("teamId")), "")
     gp = _n(st.get("playedGames")) or _n(st.get("games"))
-    fiche = {"id": pid, "n": _nom(st), "t": code, "no": st.get("jersey"),
+    eqi = (L["eq"].get(code) or {})
+
+    def S_(i, t, v):
+        return {"id": i, "t": t, "v": v}
+    fiche = {"id": pid, "n": _nom(st), "t": code, "teamn": eqi.get("nom") or code, "teamlogo": eqi.get("logo") or "",
+             "no": st.get("jersey"),
              "pos": "G" if st.get("goalkeeper") else ("D" if str(st.get("role") or "").upper().startswith("P") else "F"),
              "ph": st.get("pictureUrl") or "", "c": st.get("nationality") or "", "flag": "",
-             "age": None, "bd": None, "cm": None, "kg": None, "stick": "",
-             "g": int(_n(st.get("goals"))), "a": int(_n(st.get("assists"))), "nk": None, "clubs": [],
-             "stats": [("Matchs", int(_n(st.get("playedGames")) or _n(st.get("games")))),
-                       ("Buts", int(_n(st.get("goals")))), ("Passes", int(_n(st.get("assists")))),
-                       ("Points", int(_n(st.get("points")))), ("+/-", int(_n(st.get("plusMinus")))),
-                       ("Minutes de penalite", int(_n(st.get("penaltyMinutes")))),
-                       ("Tirs", int(_n(st.get("shots")))),
-                       ("Buts en superiorite", int(_n(st.get("powerplayGoals")))),
-                       ("Buts vainqueurs", int(_n(st.get("winningGoals"))))],
+             "age": None, "bd": None, "cm": None, "kg": None, "stick": "", "nk": None, "clubs": [],
+             "g": int(_n(st.get("goals"))), "a": int(_n(st.get("assists"))),
+             "stats": [S_("gp", "Matchs", int(gp)), S_("g", "Buts", int(_n(st.get("goals")))),
+                       S_("a", "Passes", int(_n(st.get("assists")))), S_("pts", "Points", int(_n(st.get("points")))),
+                       S_("pm", "Difference +/-", int(_n(st.get("plusMinus")))),
+                       S_("pim", "Minutes de penalite", int(_n(st.get("penaltyMinutes")))),
+                       S_("sog", "Tirs", int(_n(st.get("shots")))),
+                       S_("ppg", "Buts en superiorite", int(_n(st.get("powerplayGoals")))),
+                       S_("gw", "Buts vainqueurs", int(_n(st.get("winningGoals")))),
+                       S_("toi", "Temps de glace par match", _tps_min(st.get("timeOnIceAvg")))],
              "games": []}
-    if gp > 0:
-        fiche["stats"].insert(4, ("Points par match", round(_n(st.get("points")) / gp, 2)))
+    # ses 10 derniers matchs, avec ses buts et ses passes
+    try:
+        jeux = [_match(g, L["codes"]) for g in calendrier(S)]
+        brut = {g.get("id"): g for g in calendrier(S)}
+        mine = [g for g in jeux if g["etat"] == "FINAL" and code in (g["dom"], g["ext"])][-10:]
+        for g in mine:
+            src = brut.get(g["id"]) or {}
+            nb = na = 0
+            for cote in ("homeTeam", "awayTeam"):
+                for b_ in (src.get(cote) or {}).get("goalEvents") or []:
+                    if not isinstance(b_, dict):
+                        continue
+                    if str(b_.get("scorerPlayerId")) == pid:
+                        nb += 1
+                    if any(str(x) == pid for x in (b_.get("assistantPlayerIds") or [])):
+                        na += 1
+            home = g["dom"] == code
+            ts, os_ = (g["sd"], g["se"]) if home else (g["se"], g["sd"])
+            fiche["games"].append({"d": g["jour"], "o": g["ext"] if home else g["dom"], "h": home,
+                                   "res": "V" if ts > os_ else "D", "fin": "" if "REGULAR" in g["fin"] else ("SO" if "WINNING_SHOT" in g["fin"] else "OT"),
+                                   "sc": "%d-%d" % (ts, os_), "g": nb, "a": na, "p": nb + na, "s": None, "toi": ""})
+        fiche["games"].reverse()
+    except Exception as e:
+        print("Liiga matchs joueur KO", pid, type(e).__name__, e)
     # bio : dans la feuille du dernier match de son equipe
     try:
         jeux = [_match(g, L["codes"]) for g in calendrier(S)]
-        mine = [g for g in je
+        mine = [g for g in jeux if g["etat"] in ("FINAL", "LIVE") and code in (g["dom"], g["ext"])]
+        if mine:
+            d = feuille(S, mine[-1]["id"], 86400)
+            for cote in ("homeTeamPlayers", "awayTeamPlayers"):
+                for p in d.get(cote) or []:
+                    if isinstance(p, dict) and str(p.get("id")) == pid:
+                        fiche["bd"] = p.get("dateOfBirth")
+                        fiche["cm"] = p.get("height")
+                        fiche["kg"] = p.get("weight")
+                        fiche["c"] = p.get("nationality") or fiche["c"]
+                        fiche["stick"] = p.get("handedness") or ""
+                        fiche["ville"] = p.get("placeOfBirth") or ""
+                        fiche["cap"] = bool(p.get("captain"))
+                        if not fiche["ph"]:
+                            fiche["ph"] = p.get("pictureUrl") or ""
+                        bd = str(p.get("dateOfBirth") or "")[:10]
+                        if len(bd) == 10:
+                            n = datetime.now(timezone.utc)
+                            y, m, j = int(bd[:4]), int(bd[5:7]), int(bd[8:10])
+                            fiche["age"] = n.year - y - ((n.month, n.day) < (m, j))
+                        break
+    except Exception as e:
+        print("Liiga bio KO", pid, type(e).__name__, e)
+    _jd[pid] = (time.time(), fiche)
+    return fiche
