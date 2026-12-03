@@ -185,7 +185,7 @@ table.ptab tr[data-pid]{cursor:pointer}
 #pzm{position:sticky;top:8px;z-index:6}#pzm .pzmsg,#pzm .pzok{box-shadow:0 6px 18px rgba(11,34,56,.18)}
 .ot{font-size:10px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:4px;padding:1px 5px;vertical-align:middle;letter-spacing:.5px;font-weight:600}
 .ppb{font-size:9px;background:var(--ice);color:#fff;border-radius:3px;padding:1px 4px;margin-left:4px;font-family:'Oswald',sans-serif;vertical-align:middle;letter-spacing:.5px}
-#td .card,#td2 .card{background:linear-gradient(180deg,#f8fcfe,#edf5fc);box-shadow:none}
+#td .card,#td2 .card,#ktd .card{background:linear-gradient(180deg,var(--panel2),var(--panel));box-shadow:none}
 #td h2,#td2 h2{margin-top:16px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tbtn{background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 5px;display:flex;flex-direction:column;align-items:center;gap:5px;box-shadow:0 3px 12px rgba(11,34,56,.06);transition:transform .08s ease}
