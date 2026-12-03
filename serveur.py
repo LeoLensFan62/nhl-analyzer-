@@ -647,6 +647,11 @@ try:
 except Exception as _e:
     liiga = None
     print("Liiga indisponible (fichier liiga.py absent ?) :", _e)
+try:
+    import compos
+except Exception as _e:
+    compos = None
+    print("Compositions indisponibles (fichier compos.py absent ?) :", _e)
 
 # ===================== KHL : etape 1 = test de connexion a l'API de l'appli mobile KHL =====================
 KHL_API="https://khl.api.webcaster.pro/api/khl_mobile"
@@ -1760,6 +1765,33 @@ def compos_diag_cached(force=False):
         except Exception as e: _cd["d"]={"erreur":(type(e).__name__+": "+str(e))[:300],"etapes":[],"resume":{}}
         _cd["t"]=time.time(); return _cd["d"]
 
+if compos is not None:
+    compos.init(req=requests, UA=ESPN_UA, FUSEAU=FUSEAU, getj=getj, NHL=NHL,
+                eq_nhl=lambda: (get_data_cached() or {}).get("eq"), roster_nhl=lambda: players_index()[0],
+                kd=kd, kget=kget, k_cached=k_cached, khl_unwrap=khl_unwrap, liiga=liiga)
+def _match_de(lg,gid):
+    """Retrouve un match (du jour ou a venir) par son identifiant, dans la bonne ligue."""
+    if lg=="nhl": d=get_data_cached() or {}; av=avenir_cached() or []
+    elif lg=="khl": d=((k_cached() or {}).get("K")) or {}; av=d.get("av") or []
+    elif lg=="liiga" and liiga is not None: d=liiga.cached() or {}; av=d.get("av") or []
+    else: return None
+    for a in (d.get("an") or [])+[g for j in av for g in (j.get("games") or [])]:
+        if str(a.get("id"))==str(gid): return a
+    return None
+def compos_json(lg,gid):
+    if compos is None: return {"ok":False,"err":"Le fichier compos.py est absent du serveur."}
+    a=_match_de(lg,gid)
+    if not a: return {"ok":False,"err":"Match introuvable."}
+    try:
+        if lg=="nhl":
+            g={a["dom"]:(a.get("gd") or {}).get("nom"),a["ext"]:(a.get("ge") or {}).get("nom")}
+            r=compos.nhl_compo(gid,a["dom"],a["ext"],g)
+        elif lg=="khl": r=compos.khl_compo(gid,a["dom"],a["ext"])
+        else: r=compos.liiga_compo(gid,a["dom"],a["ext"])
+    except Exception as e:
+        print("compos KO",lg,gid,type(e).__name__,e); return {"ok":False,"err":"Compositions indisponibles pour le moment."}
+    r=dict(r); r["ok"]=True; r["maj"]=datetime.now(FUSEAU).strftime("%H:%M"); return r
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def _sid(self):
@@ -1898,6 +1930,19 @@ class H(http.server.BaseHTTPRequestHandler):
             tdd=team_detail_cached(ab) if ab else None
             dd=json.dumps({"ok":tdd is not None,"games":tdd or []}, ensure_ascii=True).encode("utf-8")
             self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+        if self.path.startswith("/compos.json") or self.path.startswith("/blesses.json"):
+            qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
+            lg="".join(ch for ch in qs.get("lg",[""])[0][:6] if ch.isalpha())
+            if self.path.startswith("/compos.json"):
+                gid="".join(ch for ch in qs.get("id",[""])[0][:14] if ch.isdigit())
+                obj=compos_json(lg,gid) if gid else {"ok":False,"err":"Match manquant."}
+            else:
+                ab="".join(ch for ch in qs.get("ab",[""])[0][:6].upper() if ch.isalnum())
+                try: L=compos.blesses_equipe(lg,ab) if compos is not None else None
+                except Exception as e: print("blesses KO",e); L=None
+                obj={"ok":L is not None,"b":L or [],"publie":lg!="khl"}
+            dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
         if self.path.startswith("/fiabilite.json"):
             lg=""
             if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
@@ -1961,6 +2006,7 @@ try:
         ("Données Liiga",(liiga.cached if liiga else (lambda: None)),300,55),
         ("Scores Liiga en direct",(liiga.live if liiga else (lambda: None)),lambda: 25 if _liiga_live() else 150,80),
         ("Suivi des pronostics",suivi,420,130),
+        ("Blessés NHL",(compos.nhl_blesses if compos else (lambda: None)),1200,160),
         ("Fiches joueurs NHL",players_index,1800,100),
         ("Fiches joueurs KHL",k_players_index,1800,140),
     ])

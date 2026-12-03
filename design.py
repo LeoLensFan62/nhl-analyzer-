@@ -382,6 +382,31 @@ table.ptab tr[data-pid]{cursor:pointer}
 .tp-next{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--ice);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:13px;line-height:1.5}
 .tp-next .tp-l{display:block;margin-bottom:2px}
 
+.cmpb{margin-top:8px}
+.cmp{margin-top:8px;padding:10px 2px 2px;border-top:1px dashed var(--line);animation:fadein .25s ease}
+.cmp-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.cmp-st{font-family:'Oswald',sans-serif;font-size:12px;letter-spacing:1px;text-transform:uppercase;padding:3px 9px;border-radius:999px;border:1px solid currentColor}
+.cmp-st.ok{color:#2e9e5b}.cmp-st.pr{color:#c88a12}.cmp-st.mi{color:var(--ice)}
+.cmp-eq{margin:10px 0 4px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.cmp-h{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.cmp-h img{width:26px;height:26px;object-fit:contain;background:#fff;border-radius:50%;padding:2px}
+.cmp-h b{flex:1;font-size:14px}
+.cmp-st2{font-size:10px;text-transform:uppercase;letter-spacing:1px;padding:2px 7px;border-radius:999px;border:1px solid currentColor;font-family:'Oswald',sans-serif}
+.cmp-st2.ok{color:#2e9e5b}.cmp-st2.pr{color:#c88a12}
+.cmp-g{margin-top:8px}
+.cmp-gt{font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.cmp-gt i{font-style:normal;opacity:.7;margin-left:3px}
+.cmp-j{display:flex;flex-wrap:wrap;gap:5px}
+.cmp-p{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 9px 4px 4px;border-radius:999px;background:var(--panel);border:1px solid var(--line);cursor:pointer;line-height:1.2}
+.cmp-p i{font-style:normal;font-family:'Oswald',sans-serif;font-size:11px;min-width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--ice);color:#fff}
+.cmp-p em{font-style:normal;font-size:9.5px;color:var(--muted);margin-left:2px}
+.cmp-p.tg{border-color:var(--ice)}
+.cmp-a{padding:6px 0;border-bottom:1px dotted var(--line);font-size:12.5px}
+.cmp-a:last-child{border-bottom:0}
+.cmp-s{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:999px;background:rgba(216,50,63,.12);color:var(--red);border:1px solid rgba(216,50,63,.35);margin-left:3px}
+.cmp-n{margin-top:8px}
+.tbl{margin-top:2px}
+
 /* ================= JUMBOTRON D'ARENA : le theme du site ================= */
 body.thA{--bg:#03050a;--panel:#0b111b;--panel2:#111a29;--fg:#eef5ff;--muted:#8ea3bf;--line:#1d2b41;--ice:#36c5ff;--red:#ff3355;
 --neon:#36c5ff;--neon2:#ff3355;--glow:rgba(54,197,255,.5);--glow2:rgba(255,51,85,.45);--beam:rgba(54,197,255,.07);--led:#ffcf3a;--ledg:rgba(255,207,58,.55);--vert:#3dffa2;
@@ -680,6 +705,22 @@ body.thA .deal .acc>.card:nth-child(n+9),body.thA .deal>.card:nth-child(n+9),bod
 body.thA .deal .stamp{animation:aStamp .7s cubic-bezier(.2,1.6,.4,1) .5s backwards,aFlick 5s 1.2s infinite}
 @keyframes aStamp{0%{transform:scale(2.4) rotate(-4deg);opacity:0}100%{transform:rotate(-4deg);opacity:1}}
 
+
+/* --- compositions et blesses (jumbotron) --- */
+body.thA .cmp{border-top-color:rgba(255,255,255,.1)}
+body.thA .cmp-st.ok,body.thA .cmp-st2.ok{color:var(--vert);box-shadow:0 0 10px rgba(61,255,162,.35);text-shadow:0 0 6px rgba(61,255,162,.6)}
+body.thA .cmp-st.pr,body.thA .cmp-st2.pr{color:var(--led);box-shadow:0 0 10px var(--ledg)}
+body.thA .cmp-st.mi{color:var(--neon);box-shadow:0 0 10px var(--glow)}
+body.thA .cmp-eq{background:rgba(0,0,0,.35);border-color:var(--line)}
+body.thA .cmp-h img{border:2px solid var(--neon)}
+body.thA .cmp-gt{color:var(--neon)}
+body.thA .cmp-p{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.12);color:var(--fg);transition:box-shadow .2s,border-color .2s}
+body.thA .cmp-p:hover{border-color:var(--neon);box-shadow:0 0 10px var(--glow)}
+body.thA .cmp-p i{background:#000;color:var(--led);border:1px solid rgba(255,207,58,.35);text-shadow:0 0 5px var(--ledg)}
+body.thA .cmp-p.tg{border-color:var(--neon);box-shadow:0 0 8px var(--glow)}
+body.thA .cmp-s{background:rgba(255,33,71,.1);color:#ff8aa0;border-color:rgba(255,33,71,.5)}
+body.thA .cmp-a{border-bottom-color:rgba(255,255,255,.07)}
+body.thA .cmp.on-anim .cmp-p{animation:aRise .4s backwards}
 @media (prefers-reduced-motion:reduce){body.thA::before,body.thA header,body.thA header::before,body.thA header::after,body.thA h1,body.thA .lsw button.on::after,body.thA .bar::after,body.thA .live,body.thA .card.islive,body.thA .card.islive::before,body.thA .stamp,body.thA .acc-hero::after,body.thA h2::before,body.thA .flap.chg,body.thA .card.flash,body.thA .card.flash::after,body.thA .butbanner{animation:none!important}
 body.thA .deal>.card,body.thA .deal .acc>.card,body.thA .deal .grid>.tbtn,body.thA .deal .tiles>.tile,body.thA .deal .tprof>.tp-c,body.thA .deal>table,body.thA .deal>h2,body.thA .deal .stamp{animation:none!important}}
 '''
