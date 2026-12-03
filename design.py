@@ -242,7 +242,7 @@ table.ptab tr[data-pid]{cursor:pointer}
 .vc-bgrid{display:grid;grid-template-columns:repeat(5,1fr);text-align:center}
 .vc-bgrid div{display:flex;flex-direction:column}.vc-bgrid b{font-family:'Oswald',sans-serif;font-size:20px;line-height:1.1}.vc-bgrid span{font-size:10px;opacity:.85}
 .vc-fact{margin-top:10px;background:#f4d47e;color:#2b2217;border-radius:6px;padding:8px 10px;font-size:12.5px;font-style:italic;line-height:1.4}
-@media (prefers-reduced-motion:reduce){body.thJ .hsnow,body.thJ .hpuck,.vc-shine{display:none!important}.status.ld::before,body.thJ .butbanner{animation:none}.vc-inner{transition:none}}
+@media (prefers-reduced-motion:reduce){body.thA .hsnow,body.thA .hpuck,.vc-shine{display:none!important}.status.ld::before,body.thA .butbanner{animation:none}.vc-inner{transition:none}}
 @keyframes deal{from{opacity:0;transform:translateY(26px) rotate(-1.5deg) scale(.97)}to{opacity:1;transform:none}}
 @keyframes livecard{from{box-shadow:inset 0 0 0 6px var(--panel),inset 0 0 0 7px var(--line),0 0 0 rgba(198,40,40,0)}to{box-shadow:inset 0 0 0 6px var(--panel),inset 0 0 0 7px #c62828,0 0 24px rgba(198,40,40,.4)}}
 .flap{display:inline-block;min-width:.95em;text-align:center}
@@ -250,7 +250,7 @@ table.ptab tr[data-pid]{cursor:pointer}
 @keyframes pennant{0%,100%{transform:skewY(0)}50%{transform:skewY(-1.3deg)}}
 .rkm{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;font-family:'Oswald',sans-serif;font-weight:700;font-size:12px;background:var(--panel2);border:1px solid var(--line)}
 @keyframes medal{0%,100%{filter:brightness(1)}50%{filter:brightness(1.22)}}
-@media (prefers-reduced-motion:reduce){body.thJ .deal>.card,body.thJ .grid>.tbtn,body.thJ #td2>.card,body.thJ #ktd>.card,body.thJ #td>.card,body.thJ .card:has(.live),body.thJ .teamhead,body.thJ .rkm,body.thJ .prow .rk,body.thJ .flap.chg,body.thJ .pbox{animation:none!important}}
+@media (prefers-reduced-motion:reduce){body.thA .deal>.card,body.thA .grid>.tbtn,body.thA #td2>.card,body.thA #ktd>.card,body.thA #td>.card,body.thA .card:has(.live),body.thA .teamhead,body.thA .rkm,body.thA .prow .rk,body.thA .flap.chg,body.thA .pbox{animation:none!important}}
 .pl[data-pid]{cursor:pointer;text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:3px}
 .pch{display:inline-block;margin:0 0 0 4px;font-family:'Oswald',sans-serif;font-size:10px;font-weight:700;color:#2b2217;background:#f4d47e;border-radius:3px;padding:0 4px;line-height:15px;vertical-align:1px;font-style:normal}
 .pch.pa{background:#e9dfc6;color:#5c4d38}
@@ -382,237 +382,304 @@ table.ptab tr[data-pid]{cursor:pointer}
 .tp-next{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--ice);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:13px;line-height:1.5}
 .tp-next .tp-l{display:block;margin-bottom:2px}
 
-/* ============ MAILLOT & VESTIAIRE : le theme du site ============ */
-body.thJ{--bg:#15100b;--panel:#1a2535;--panel2:#223047;--fg:#eef4fb;--muted:#9bb0c8;--line:#32455f;--ice:#2f6fd0;--red:#d8323f;
---jersey:#14243d;--jersey2:#1d3457;--stripe:#c8102e;--stripe2:#f2f6fb;--gold:#e8c468;--encre:#0b121c;
-font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-body.thJ.khl{--jersey:#3b1119;--jersey2:#58202b;--stripe:#e8c468;--stripe2:#f5ead0;--ice:#b3203a;--red:#e0a526;--panel:#2a1820;--panel2:#352029;--line:#4e3038}
-body.thJ.liiga{--jersey:#0b2a55;--jersey2:#114074;--stripe:#dce9f7;--stripe2:#6fb3ec;--ice:#1b63c4;--red:#4aa3e8;--panel:#14263e;--panel2:#1b3250;--line:#2d4a6e}
-body.thJ{background:repeating-linear-gradient(90deg,rgba(0,0,0,.33) 0 3px,transparent 3px 92px),repeating-linear-gradient(0deg,rgba(255,255,255,.028) 0 1px,transparent 1px 8px),linear-gradient(180deg,#2b1d12,#1b120b 55%,#120c07)}
-body.thJ::before{background:radial-gradient(900px 430px at 50% -130px,rgba(255,255,255,.11),transparent 72%),repeating-linear-gradient(45deg,rgba(255,255,255,.022) 0 3px,transparent 3px 7px)}
-body.thJ .wrap{position:relative;z-index:1}
+/* ================= JUMBOTRON D'ARENA : le theme du site ================= */
+body.thA{--bg:#03050a;--panel:#0b111b;--panel2:#111a29;--fg:#eef5ff;--muted:#8ea3bf;--line:#1d2b41;--ice:#36c5ff;--red:#ff3355;
+--neon:#36c5ff;--neon2:#ff3355;--glow:rgba(54,197,255,.5);--glow2:rgba(255,51,85,.45);--beam:rgba(54,197,255,.07);--led:#ffcf3a;--ledg:rgba(255,207,58,.55);--vert:#3dffa2;
+font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--fg)}
+body.thA.khl{--neon:#ff4646;--neon2:#ffc53d;--ice:#ff4646;--red:#ffc53d;--glow:rgba(255,70,70,.5);--glow2:rgba(255,197,61,.45);--beam:rgba(255,70,70,.07);--panel:#120a10;--panel2:#1b0f17;--line:#3a1d28}
+body.thA.liiga{--neon:#3d9bff;--neon2:#dff0ff;--ice:#3d9bff;--red:#8fd8ff;--glow:rgba(61,155,255,.55);--glow2:rgba(223,240,255,.4);--beam:rgba(61,155,255,.08);--panel:#08111f;--panel2:#0d1a2e;--line:#1a2d4b}
+body.thA{background:radial-gradient(1100px 520px at 50% -180px,var(--beam),transparent 70%),linear-gradient(180deg,#060a12,#020306 60%,#010203)}
+body.thA::before{inset:-30% -60%;background:linear-gradient(100deg,transparent 43%,rgba(255,255,255,.045) 48%,transparent 53%),linear-gradient(78deg,transparent 41%,var(--beam) 47%,transparent 54%),linear-gradient(118deg,transparent 58%,var(--beam) 62%,transparent 66%);
+transform-origin:50% 0;animation:aBeams 13s ease-in-out infinite alternate}
+body.thA::after{content:"";position:fixed;left:0;right:0;bottom:0;height:42vh;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 50% 120%,var(--beam),transparent 65%),radial-gradient(circle at 1px 1px,rgba(255,255,255,.05) 1px,transparent 1.5px) 0 0/7px 7px;-webkit-mask:linear-gradient(0deg,#000,transparent);mask:linear-gradient(0deg,#000,transparent)}
+@keyframes aBeams{0%{transform:rotate(-9deg) translateX(-5%)}100%{transform:rotate(9deg) translateX(5%)}}
 
-/* --- maille du tissu, reprise sur les panneaux --- */
-body.thJ{--maille:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'><g fill='none' stroke='%23ffffff' stroke-width='.7' opacity='.055'><path d='M0 7h14M7 0v14'/><circle cx='7' cy='7' r='2.4'/></g></svg>")}
-body.thJ{--lacet:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='54' height='30' viewBox='0 0 54 30'><g fill='none' stroke='%23f0e6d2' stroke-width='3.4' stroke-linecap='round' opacity='.85'><path d='M6 4 L48 16'/><path d='M48 4 L6 16'/><path d='M8 24 L46 24'/></g><g fill='%230b121c' opacity='.5'><circle cx='6' cy='4' r='2.6'/><circle cx='48' cy='4' r='2.6'/><circle cx='6' cy='16' r='2.6'/><circle cx='48' cy='16' r='2.6'/></g></svg>")}
+/* --- l'ecran geant : en-tete --- */
+body.thA header{background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.07) 1px,transparent 1.5px) 0 0/5px 5px,linear-gradient(180deg,#0d1524,#05080f);border:1px solid rgba(255,255,255,.09);border-radius:16px;
+box-shadow:0 0 0 1px #000,0 0 34px var(--glow),inset 0 0 44px rgba(0,0,0,.85);padding:18px 16px 20px;overflow:hidden;animation:aPower 1.1s ease-out both}
+body.thA header::before{content:"";position:absolute;left:0;right:0;top:-45%;height:45%;background:linear-gradient(180deg,transparent,rgba(255,255,255,.09),transparent);animation:aScan 5.5s linear infinite;pointer-events:none;z-index:1;border:0}
+body.thA header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--neon2),var(--neon),var(--neon2),var(--neon));background-size:200% 100%;animation:aRun 3s linear infinite;box-shadow:0 0 12px var(--glow)}
+@keyframes aPower{0%{opacity:0;filter:brightness(3) saturate(0)}35%{opacity:1}45%{opacity:.4}55%{opacity:1}100%{filter:none}}
+@keyframes aScan{from{transform:translateY(0)}to{transform:translateY(420%)}}
+@keyframes aRun{from{background-position:0 0}to{background-position:200% 0}}
+body.thA .hsnow,body.thA .hpuck,body.thA .bl{display:none}
+body.thA h1{color:#fff;font-size:27px;letter-spacing:2.5px;text-shadow:0 0 6px rgba(255,255,255,.55),0 0 22px var(--glow);z-index:2;animation:aFlick 6s infinite}
+@keyframes aFlick{0%,92%,96%,100%{opacity:1}93%,95%{opacity:.55}}
+body.thA h1 .p{color:var(--neon);text-shadow:0 0 10px var(--glow),0 0 26px var(--glow)}
+body.thA h1 small{display:block;font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:5px;color:rgba(255,255,255,.55);font-weight:400;margin-top:4px;text-shadow:none}
+body.thA h1 .lgn,body.thA h1 .lgk,body.thA h1 .lgl{color:rgba(255,255,255,.28);text-shadow:none;transition:color .4s,text-shadow .4s}
+body.thA h1 .sl{color:rgba(255,255,255,.2);text-shadow:none}
+body.thA:not(.lig) h1 .lgn,body.thA.khl h1 .lgk,body.thA.liiga h1 .lgl{color:var(--neon);text-shadow:0 0 8px var(--glow),0 0 24px var(--glow)}
+body.thA .refresh{background:transparent;color:var(--neon);border:1.5px solid var(--neon);border-radius:999px;box-shadow:0 0 12px var(--glow),inset 0 0 10px var(--glow);font-family:'Oswald',sans-serif;letter-spacing:1.5px;text-shadow:0 0 6px var(--glow)}
+body.thA .accb{background:transparent;border:1.5px solid rgba(255,255,255,.25);color:#fff;box-shadow:0 0 10px rgba(255,255,255,.12)}
+body.thA #sub{color:rgba(255,255,255,.75)}
 
-/* --- en-tete : le haut d'un maillot, col lace --- */
-body.thJ header{background:linear-gradient(180deg,var(--jersey2),var(--jersey) 72%),var(--maille);border:0;border-radius:20px 20px 8px 8px;padding:30px 16px 26px;overflow:hidden;
-box-shadow:0 14px 30px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.4)}
-body.thJ header::before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);width:62px;height:34px;background:var(--lacet) no-repeat center/contain;opacity:.9;z-index:3}
-body.thJ header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:16px;background:linear-gradient(180deg,var(--stripe) 0 6px,var(--stripe2) 6px 10px,var(--stripe) 10px 16px);box-shadow:0 -1px 0 rgba(0,0,0,.35)}
-body.thJ h1{color:#fff;font-size:27px;letter-spacing:2px;text-shadow:0 2px 0 rgba(0,0,0,.45);z-index:2}
-body.thJ h1 .p{color:var(--stripe2);opacity:.95}
-body.thJ h1 small{display:block;font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:4px;color:rgba(255,255,255,.65);font-weight:400;margin-top:3px}
-body.thJ h1 .lgn,body.thJ h1 .lgk,body.thJ h1 .lgl{color:rgba(255,255,255,.4);transition:color .25s}
-body.thJ h1 .sl{color:rgba(255,255,255,.25);margin:0 1px}
-body.thJ:not(.lig) h1 .lgn,body.thJ.khl h1 .lgk,body.thJ.liiga h1 .lgl{color:#fff;text-shadow:0 0 14px rgba(255,255,255,.45)}
-body.thJ .refresh{background:var(--stripe);color:#fff;border-radius:8px;border:1px solid rgba(255,255,255,.3);box-shadow:0 3px 0 rgba(0,0,0,.4);font-family:'Oswald',sans-serif;letter-spacing:1px}
-body.thJ.liiga .refresh{color:var(--encre)}
-body.thJ .bl{background:rgba(255,255,255,.12)}
-body.thJ .hsnow{opacity:.5}
-body.thJ #sub{color:rgba(255,255,255,.8)}
+/* --- les trois ligues : panneaux LED --- */
+body.thA .lsw{background:transparent;border:0;box-shadow:none;padding:0;gap:8px;margin:14px 0 10px}
+body.thA .lsw button{position:relative;overflow:hidden;border-radius:12px;padding:12px 4px 10px;background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.06) 1px,transparent 1.4px) 0 0/4px 4px,#070b13;
+color:rgba(255,255,255,.35);border:1px solid rgba(255,255,255,.08);font-size:18px;letter-spacing:2px;transition:color .3s,box-shadow .3s,border-color .3s,transform .2s}
+body.thA .lsw button small{color:rgba(255,255,255,.28);letter-spacing:.4px}
+body.thA .lsw button.on{color:#fff;border-color:var(--neon);box-shadow:0 0 18px var(--glow),inset 0 0 18px var(--glow);text-shadow:0 0 10px var(--glow);transform:translateY(-2px)}
+body.thA .lsw button.on small{color:rgba(255,255,255,.75)}
+body.thA .lsw button[data-lg="nhl"].on{--neon:#36c5ff;--glow:rgba(54,197,255,.5)}
+body.thA .lsw button[data-lg="khl"].on{border-color:#ff4646;box-shadow:0 0 18px rgba(255,70,70,.5),inset 0 0 18px rgba(255,70,70,.45)}
+body.thA .lsw button[data-lg="liiga"].on{border-color:#3d9bff;box-shadow:0 0 18px rgba(61,155,255,.55),inset 0 0 18px rgba(61,155,255,.45)}
+body.thA .lsw button.on::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.22) 48%,transparent 60%);animation:aSweep 3.8s ease-in-out infinite;pointer-events:none}
+@keyframes aSweep{0%,55%{transform:translateX(-120%)}90%,100%{transform:translateX(120%)}}
 
-/* --- choix de la ligue : trois maillots sur leur cintre --- */
-body.thJ .lsw{background:transparent;border:0;box-shadow:none;padding:0;gap:8px;margin:16px 0 10px}
-body.thJ .lsw button{position:relative;border-radius:4px 4px 12px 12px;padding:16px 4px 11px;background:linear-gradient(180deg,#2b3647,#1d2634);color:rgba(255,255,255,.45);
-border:1px solid rgba(255,255,255,.08);box-shadow:0 5px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.07);font-size:17px;letter-spacing:1px;overflow:hidden;transition:transform .2s,box-shadow .2s}
-body.thJ .lsw button::before{content:"";position:absolute;top:0;left:0;right:0;height:5px;background:rgba(255,255,255,.1)}
-body.thJ .lsw button small{color:rgba(255,255,255,.35);letter-spacing:.3px}
-body.thJ .lsw button.on{color:#fff;transform:translateY(-3px);box-shadow:0 10px 20px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.2)}
-body.thJ .lsw button.on small{color:rgba(255,255,255,.72)}
-body.thJ .lsw button[data-lg="nhl"].on{background:linear-gradient(180deg,#1d3457,#14243d)}
-body.thJ .lsw button[data-lg="nhl"].on::before{background:linear-gradient(180deg,#c8102e 0 3px,#f2f6fb 3px 5px)}
-body.thJ .lsw button[data-lg="khl"].on{background:linear-gradient(180deg,#58202b,#3b1119)}
-body.thJ .lsw button[data-lg="khl"].on::before{background:linear-gradient(180deg,#e8c468 0 3px,#f5ead0 3px 5px)}
-body.thJ .lsw button[data-lg="liiga"].on{background:linear-gradient(180deg,#114074,#0b2a55)}
-body.thJ .lsw button[data-lg="liiga"].on::before{background:linear-gradient(180deg,#dce9f7 0 3px,#6fb3ec 3px 5px)}
+/* --- onglets --- */
+body.thA .tabs{background:rgba(7,11,19,.92);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:4px;box-shadow:inset 0 2px 8px rgba(0,0,0,.7);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+body.thA .tabs button{border-radius:8px;color:rgba(255,255,255,.5);letter-spacing:.6px;transition:color .25s,background .25s,box-shadow .25s}
+body.thA .tabs button.on{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));color:#fff;text-shadow:0 0 8px var(--glow);box-shadow:inset 0 -2px 0 var(--neon),0 6px 14px -6px var(--glow)}
+body.thA .tabs button[data-v="accueil"],body.thA .tabs button[data-kv="accueil"],.tabs button[data-v="accueil"],.tabs button[data-kv="accueil"]{flex:0 0 34px;font-size:18px;padding-left:0;padding-right:0}
 
-/* --- onglets : les portes du vestiaire --- */
-body.thJ .tabs{background:linear-gradient(180deg,#232e3d,#19222e);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:5px;box-shadow:inset 0 2px 6px rgba(0,0,0,.5)}
-body.thJ .tabs button{border-radius:6px;color:rgba(255,255,255,.52);letter-spacing:.6px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 5px)}
-body.thJ .tabs button.on{background:linear-gradient(180deg,var(--jersey2),var(--jersey));color:#fff;box-shadow:0 2px 0 var(--stripe),0 4px 10px rgba(0,0,0,.45)}
+/* --- panneaux : verre sombre et filet neon --- */
+body.thA .card,body.thA .tbtn,body.thA .tile,body.thA .status,body.thA .leg,body.thA #rep,body.thA .back,body.thA table.stand,body.thA table.gl10,body.thA .ch,body.thA .search input,body.thA .dchip,body.thA .legbtn,body.thA .ticker,body.thA .tp-c,body.thA .tp-next{
+background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;color:var(--fg);box-shadow:0 10px 24px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
+body.thA .card{overflow:hidden;transition:box-shadow .3s,transform .2s}
+body.thA .card::before{content:"";position:absolute;top:0;left:12px;right:12px;height:1px;background:linear-gradient(90deg,transparent,var(--neon),transparent);opacity:.8;box-shadow:0 0 10px var(--glow)}
+body.thA .card::after{display:none}
+body.thA .card:active{transform:scale(.99)}
+body.thA .status{border-style:dashed;color:var(--muted)}
+body.thA .back{color:var(--neon);font-family:'Oswald',sans-serif;letter-spacing:1px}
+body.thA .tile .tv,body.thA .tv{color:#fff;text-shadow:0 0 10px var(--glow)}
+body.thA .tile .tl,body.thA .tl{color:var(--muted)}
+body.thA .tbtn{transition:transform .2s,box-shadow .3s}
+body.thA .tbtn:hover{box-shadow:0 0 18px var(--glow)}
 
-/* --- les panneaux : du tissu de maillot --- */
-body.thJ .card,body.thJ .tbtn,body.thJ .tile,body.thJ .status,body.thJ .leg,body.thJ #rep,body.thJ .back,body.thJ table.stand,body.thJ table.gl10,body.thJ .ch,body.thJ .search input,body.thJ .dchip,body.thJ .legbtn{
-background:linear-gradient(180deg,var(--panel2),var(--panel)),var(--maille);border:1px solid var(--line);border-radius:12px;color:var(--fg);
-box-shadow:0 6px 16px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.06)}
-body.thJ .card{padding:15px 14px 14px;overflow:hidden}
-body.thJ .card::before{content:"";position:absolute;top:0;left:0;right:0;height:7px;background:linear-gradient(180deg,var(--stripe) 0 3px,var(--stripe2) 3px 5px,var(--stripe) 5px 7px);opacity:.92}
-body.thJ .card::after{content:"";position:absolute;right:-18px;bottom:-26px;width:116px;height:116px;background:var(--motifj) no-repeat center/contain;opacity:.07;pointer-events:none}
-body.thJ{--motifj:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><g fill='none' stroke='%23ffffff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'><path d='M22 14 L64 86 Q68 94 78 94 L96 94'/><path d='M98 14 L56 86 Q52 94 42 94 L24 94'/></g><ellipse cx='60' cy='104' rx='15' ry='6' fill='%23ffffff'/></svg>")}
-body.thJ .status{border-style:dashed;color:var(--muted)}
-body.thJ .back{color:var(--stripe2);font-family:'Oswald',sans-serif;letter-spacing:1px}
-body.thJ .tile .tv,body.thJ .tv{color:#fff}
-body.thJ .tile .tl,body.thJ .tl{color:var(--muted)}
-
-/* --- titres : l'etiquette cousue du vestiaire --- */
-body.thJ h2{color:#fff;font-size:14px;letter-spacing:2.5px;background:linear-gradient(180deg,var(--jersey2),var(--jersey));border:1px solid rgba(255,255,255,.12);border-radius:5px;
-padding:8px 12px;box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.05);position:relative}
-body.thJ h2::before{content:"";position:absolute;inset:3px;border:1px dashed rgba(255,255,255,.22);border-radius:3px;pointer-events:none}
-body.thJ h2::after{display:none}
+/* --- titres : bandeau lumineux --- */
+body.thA h2{color:var(--neon);font-size:13px;letter-spacing:3px;text-shadow:0 0 8px var(--glow);background:none;border:0;box-shadow:none;padding:2px 0;display:flex;align-items:center;gap:10px}
+body.thA h2::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--neon);box-shadow:0 0 10px var(--neon);flex:0 0 auto;animation:pulse 1.8s infinite}
+body.thA h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--neon),transparent);opacity:.6;display:block}
 
 /* --- tableaux --- */
-body.thJ table.stand th,body.thJ table.gl10 th{background:linear-gradient(180deg,var(--jersey2),var(--jersey));color:rgba(255,255,255,.88);font-family:'Oswald',sans-serif;letter-spacing:1px;border-bottom:2px solid var(--stripe)}
-body.thJ table.stand td,body.thJ table.gl10 td{border-bottom:1px solid rgba(255,255,255,.07)}
-body.thJ table.stand tr:nth-child(even) td,body.thJ table.gl10 tr:nth-child(even) td{background:rgba(255,255,255,.022)}
-body.thJ table.stand tr.me td,body.thJ .tot td{background:rgba(255,255,255,.07)}
-body.thJ .hl{color:var(--stripe2)}
-body.thJ .w{color:#fff}
+body.thA table.stand th,body.thA table.gl10 th{background:#05080f;color:var(--neon);font-family:'Oswald',sans-serif;letter-spacing:1px;border-bottom:1px solid var(--neon);text-shadow:0 0 6px var(--glow)}
+body.thA table.stand td,body.thA table.gl10 td{border-bottom:1px solid rgba(255,255,255,.06)}
+body.thA table.stand tr:nth-child(even) td,body.thA table.gl10 tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+body.thA table.stand tr.me td,body.thA .tot td{background:rgba(255,255,255,.07)}
+body.thA .hl{color:var(--led);text-shadow:0 0 6px var(--ledg)}
+body.thA .w{color:#fff}
+body.thA .rkm{background:rgba(255,255,255,.07);color:#fff}
 
-/* --- score, pendule, badges --- */
-body.thJ .score{color:#fff;letter-spacing:1px}
-body.thJ .flap{background:var(--encre);color:var(--stripe2);border-radius:4px;padding:1px 7px;margin:0 2px;box-shadow:inset 0 2px 5px rgba(0,0,0,.7);font-variant-numeric:tabular-nums}
-body.thJ .live{background:var(--red);color:#fff;border-radius:4px;letter-spacing:1.5px;box-shadow:0 0 14px rgba(216,50,63,.55)}
-body.thJ.khl .live,body.thJ.liiga .live{background:#d8323f;color:#fff}
-body.thJ .butbanner{background:var(--stripe);color:#fff;letter-spacing:2px}
-body.thJ.liiga .butbanner{color:var(--encre)}
-body.thJ .bar{background:rgba(0,0,0,.45)}
-body.thJ .bar .d{background:linear-gradient(90deg,var(--ice),var(--stripe2))}
-body.thJ .bar .e{background:linear-gradient(90deg,var(--red),#ff8a93)}
-body.thJ .tm,body.thJ .small,body.thJ .plcount,body.thJ .k{color:var(--muted)}
-body.thJ .xg .n{color:#fff}
-body.thJ .xg .l{background:var(--stripe);color:#fff}
-body.thJ.liiga .xg .l{color:var(--encre)}
+/* --- tableau d'affichage : chiffres LED --- */
+body.thA .score{color:#fff;letter-spacing:1px}
+body.thA .flap{display:inline-block;background:#000;color:var(--led);border:1px solid rgba(255,207,58,.25);border-radius:6px;padding:0 8px;margin:0 2px;font-variant-numeric:tabular-nums;
+text-shadow:0 0 6px var(--ledg),0 0 16px var(--ledg);box-shadow:inset 0 0 10px rgba(255,207,58,.12),0 0 10px rgba(0,0,0,.6);
+background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.06) 1px,transparent 1.3px);background-size:3px 3px}
+body.thA .flap.chg{animation:aRoll .7s cubic-bezier(.2,1.4,.4,1)}
+@keyframes aRoll{0%{transform:translateY(-70%) scaleY(.4);opacity:0;filter:brightness(4)}55%{transform:translateY(8%) scaleY(1.05);opacity:1;filter:brightness(2)}100%{transform:none;filter:none}}
+body.thA .xg .n{color:var(--led);text-shadow:0 0 8px var(--ledg),0 0 22px var(--ledg)}
+body.thA .xg .l{background:transparent;color:var(--neon);border:1px solid var(--neon);border-radius:999px;box-shadow:0 0 10px var(--glow);letter-spacing:2px}
+body.thA .live{background:#ff2147;color:#fff;border-radius:6px;letter-spacing:1.5px;box-shadow:0 0 14px rgba(255,33,71,.8);animation:aLive 1.2s ease-in-out infinite}
+@keyframes aLive{0%,100%{box-shadow:0 0 6px rgba(255,33,71,.6)}50%{box-shadow:0 0 22px rgba(255,33,71,1)}}
+body.thA .card.islive{border-color:rgba(255,33,71,.55);animation:aLiveCard 2.4s ease-in-out infinite}
+body.thA .card.islive::before{left:0;right:0;height:2px;background:linear-gradient(90deg,#ff2147,transparent,#ff2147,transparent);background-size:200% 100%;animation:aRun 1.6s linear infinite;box-shadow:0 0 14px rgba(255,33,71,.8)}
+@keyframes aLiveCard{0%,100%{box-shadow:0 10px 24px rgba(0,0,0,.55),0 0 0 rgba(255,33,71,0)}50%{box-shadow:0 10px 24px rgba(0,0,0,.55),0 0 26px rgba(255,33,71,.35)}}
 
-/* --- chiffres et liens de joueurs --- */
-body.thJ .pch{background:var(--stripe);color:#fff;border-radius:3px}
-body.thJ.khl .pch,body.thJ.liiga .pch{color:var(--encre)}
-body.thJ .pch.pa{background:rgba(255,255,255,.22);color:#fff}
-body.thJ .bc-r .pch.pt{background:rgba(255,255,255,.1);color:var(--muted);border:0}
-body.thJ .pl[data-pid]{text-decoration-color:var(--stripe2)}
-body.thJ .slogo{background:rgba(255,255,255,.95);border:2px solid var(--stripe);border-radius:50%;padding:2px;box-sizing:border-box;width:32px;height:32px}
-body.thJ .arw.up{color:#67d49a}body.thJ .arw.dn{color:#ff8a93}
-body.thJ .stamp{border-radius:3px;letter-spacing:2px}
-body.thJ .stamp.ok{color:#67d49a}body.thJ .stamp.ko{color:#ff8a93}
-body.thJ .ppre,body.thJ .lpre{color:var(--muted)}
-body.thJ .gl{border-bottom:1px solid rgba(255,255,255,.07)}
+/* --- le BUT : explosion de lumiere --- */
+body.thA .card.flash{animation:aGoal 1.6s ease-out}
+body.thA .card.flash::after{display:block;content:"";position:absolute;inset:-40%;background:radial-gradient(circle,rgba(255,255,255,.9),var(--glow2) 25%,transparent 60%);animation:aBurst 1.2s ease-out forwards;pointer-events:none;z-index:3}
+@keyframes aGoal{0%{box-shadow:0 0 0 rgba(255,51,85,0)}15%{box-shadow:0 0 60px var(--neon2),0 0 0 3px var(--neon2)}100%{box-shadow:0 10px 24px rgba(0,0,0,.55)}}
+@keyframes aBurst{0%{transform:scale(.2);opacity:1}100%{transform:scale(1.6);opacity:0}}
+body.thA .butbanner{position:absolute;inset:0;margin:0;border-radius:0;display:flex;align-items:center;justify-content:center;z-index:5;pointer-events:none;background:radial-gradient(circle,rgba(0,0,0,.35),rgba(0,0,0,.75));color:#fff;font-family:'Oswald',sans-serif;font-size:44px;letter-spacing:8px;text-shadow:0 0 10px var(--neon2),0 0 30px var(--neon2),0 0 60px var(--neon2);animation:aBanner 2.2s cubic-bezier(.2,1.6,.4,1) forwards}
+@keyframes aBanner{0%{font-size:120px;opacity:0}22%{font-size:40px;opacity:1}30%{transform:translateX(-5px)}38%{transform:translateX(5px)}46%{transform:none;opacity:1}80%{opacity:1}100%{opacity:0}}
 
-/* --- la carte joueur : un maillot a son nom --- */
-body.thJ .vc-face{background:linear-gradient(180deg,var(--jersey2),var(--jersey) 70%),var(--maille);border-radius:16px 16px 12px 12px;box-shadow:0 16px 34px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.14)}
-body.thJ .vc-back{background:linear-gradient(180deg,var(--panel2),var(--panel)),var(--maille)}
-body.thJ .vc-frame{border:0;padding:26px 14px 14px;background:none}
-body.thJ .vc-face::before{content:"";position:absolute;top:6px;left:50%;transform:translateX(-50%);width:54px;height:30px;background:var(--lacet) no-repeat center/contain;opacity:.85;z-index:3}
-body.thJ .vc-face::after{content:"";position:absolute;left:0;right:0;bottom:0;height:13px;background:linear-gradient(180deg,var(--stripe) 0 5px,var(--stripe2) 5px 8px,var(--stripe) 8px 13px);border-radius:0 0 12px 12px}
-body.thJ .vc-lg{background:rgba(255,255,255,.1);border:2px solid var(--stripe2);color:#fff;transform:none;box-shadow:none}
-body.thJ .vc-no{color:#fff;font-size:40px;text-shadow:0 3px 0 rgba(0,0,0,.45),0 0 22px rgba(255,255,255,.2)}
-body.thJ .vc-photo{border:3px solid rgba(255,255,255,.22);box-shadow:0 0 0 1px rgba(0,0,0,.4);background-color:rgba(0,0,0,.3);background-image:radial-gradient(circle at 50% 24%,rgba(255,255,255,.2),transparent 62%)}
-body.thJ .vc-ribbon{background:linear-gradient(180deg,var(--stripe2),rgba(255,255,255,.75));color:var(--encre);clip-path:none;border-radius:4px;letter-spacing:2px;box-shadow:0 3px 10px rgba(0,0,0,.4)}
-body.thJ .vc-team{color:rgba(255,255,255,.9)}
-body.thJ .vc-team em{background:var(--stripe);color:#fff}
-body.thJ.liiga .vc-team em{color:var(--encre)}
-body.thJ .vc-line,body.thJ .vc-hint{color:rgba(255,255,255,.6)}
-body.thJ .vc-btitle{border-bottom:2px solid var(--stripe)}
-body.thJ .vc-btitle span{color:#fff}
-body.thJ .vc-btitle em{color:var(--stripe2)}
-body.thJ .vc-binfo div{border-bottom:1px dotted rgba(255,255,255,.2)}
-body.thJ .vc-binfo span{color:var(--muted)}
-body.thJ .vc-binfo b{color:#fff}
-body.thJ .vc-bstat{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.1)}
-body.thJ .vc-bst{color:var(--stripe2)}
-body.thJ .vc-fact{background:rgba(255,255,255,.08);color:rgba(255,255,255,.88)}
+/* --- barres et pourcentages --- */
+body.thA .bar{background:#000;border:1px solid rgba(255,255,255,.06);position:relative}
+body.thA .bar .d{background:linear-gradient(90deg,var(--neon),#fff);box-shadow:0 0 12px var(--glow)}
+body.thA .bar .e{background:linear-gradient(90deg,#fff,var(--neon2));box-shadow:0 0 12px var(--glow2)}
+body.thA .bar::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:translateX(-100%);animation:aShim 3.4s ease-in-out infinite;pointer-events:none}
+@keyframes aShim{0%,60%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+body.thA .tm,body.thA .small,body.thA .plcount,body.thA .k,body.thA .ppre,body.thA .lpre,body.thA .goalies{color:var(--muted)}
+body.thA .pch{background:rgba(255,255,255,.08);color:var(--neon);border:1px solid var(--neon);border-radius:999px;box-shadow:0 0 8px var(--glow)}
+body.thA .pch.pa{color:var(--neon2);border-color:var(--neon2);box-shadow:0 0 8px var(--glow2)}
+body.thA .bc-r .pch.pt{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,.15);box-shadow:none}
+body.thA .bc-r .pch{border:0;box-shadow:none;padding:0 3px;background:rgba(255,255,255,.1)}
+body.thA .bc-r .pch.pt{border:0}
+body.thA .pl[data-pid]{text-decoration-color:var(--neon)}
+body.thA .slogo{background:#fff;border:2px solid var(--neon);border-radius:50%;padding:2px;box-sizing:border-box;width:32px;height:32px;box-shadow:0 0 10px var(--glow)}
+body.thA .arw.up{color:var(--vert);text-shadow:0 0 6px rgba(61,255,162,.6)}body.thA .arw.dn{color:#ff5a76;text-shadow:0 0 6px rgba(255,90,118,.6)}
+body.thA .stamp{border-radius:8px;letter-spacing:2.5px;background:transparent;box-shadow:0 0 12px currentColor,inset 0 0 12px currentColor;text-shadow:0 0 8px currentColor;animation:aFlick 5s infinite}
+body.thA .stamp.ok{color:var(--vert)}body.thA .stamp.ko{color:#ff5a76}
+body.thA .gl{border-bottom:1px solid rgba(255,255,255,.06)}
+body.thA .scl .v b{color:var(--led);text-shadow:0 0 6px var(--ledg)}
+body.thA .fat{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:6px;padding:0 4px;color:var(--muted)}
+body.thA .ticker{border-left:3px solid var(--neon)}
+body.thA .tickt{color:var(--neon);text-shadow:0 0 6px var(--glow)}
+body.thA .ticker .pl{color:var(--fg)}
+body.thA .ot{background:rgba(255,255,255,.08);color:var(--muted);border-color:var(--line)}
+body.thA .ppb{background:var(--neon);color:#000}
+body.thA .dot.ok{background:var(--vert);box-shadow:0 0 8px var(--vert)}body.thA .dot.bad{background:#ff2147;box-shadow:0 0 8px #ff2147}body.thA .dot.warn{background:var(--led)}
+body.thA .kflag{border:1px solid rgba(255,255,255,.3)}
+body.thA .fi-t{color:var(--neon)}body.thA .fi-b{color:var(--led);text-shadow:0 0 10px var(--ledg),0 0 26px var(--ledg)}
+body.thA .fi-v{color:#ff5a76}body.thA .fi-v.ok{color:var(--vert)}body.thA .fi-r{border-bottom-color:rgba(255,255,255,.08)}
 
-/* --- la carte buteurs : la planchette du coach --- */
-body.thJ .bc-face.k-dos{background:linear-gradient(180deg,var(--jersey2),var(--jersey)),var(--maille)}
-body.thJ .bc-face.k-but,body.thJ .bc-face.k-pas{background:linear-gradient(180deg,#f3ede1,#e3dac8)}
-body.thJ .k-dos .bc-frame{border:1px solid rgba(255,255,255,.18);color:#fff;background:none}
-body.thJ .k-dos .bc-frame::before{border-color:rgba(255,255,255,.2)}
-body.thJ .bc-title{color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4)}
-body.thJ .bc-logos{color:var(--stripe2)}
-body.thJ .k-but .bc-frame,body.thJ .k-pas .bc-frame{border:1px solid rgba(0,0,0,.25);color:#1d2634;background:repeating-linear-gradient(0deg,rgba(0,0,0,.035) 0 1px,transparent 1px 24px)}
-body.thJ .k-but .bc-bt span,body.thJ .k-pas .bc-bt span{color:#1d2634}
-body.thJ .k-but .bc-bt{border-bottom-color:#c8102e}
-body.thJ .k-pas .bc-bt{border-bottom-color:#1b63c4}
-body.thJ .k-but .bc-bt em{color:#c8102e}
-body.thJ .k-pas .bc-bt em{color:#1b63c4}
-body.thJ .k-but .bc-th,body.thJ .k-pas .bc-th{color:#1d2634}
-body.thJ .k-but .bc-r,body.thJ .k-pas .bc-r{border-bottom-color:rgba(0,0,0,.18);color:#1d2634}
-body.thJ .k-but .bc-foot,body.thJ .k-pas .bc-foot{color:#5c6b7d}
-body.thJ .k-but .bc-foot b,body.thJ .k-pas .bc-foot b{color:#1d2634}
-body.thJ .k-but .pch,body.thJ .k-pas .pch{background:#1d2634;color:#fff}
-body.thJ .k-pas .bc-r .pch.pt{background:rgba(0,0,0,.08);color:#5c6b7d}
-body.thJ .k-but .bc-dots,body.thJ .k-pas .bc-dots{color:#5c6b7d}
-body.thJ .bc-r.hit{background:linear-gradient(90deg,rgba(46,125,79,.22),transparent)}
+/* --- carte joueur : presentation sur l'ecran geant --- */
+body.thA .vc-face{background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.06) 1px,transparent 1.4px) 0 0/5px 5px,linear-gradient(180deg,#0e1726,#04070d);border-radius:18px;border:1px solid var(--neon);box-shadow:0 0 26px var(--glow),inset 0 0 30px rgba(0,0,0,.8)}
+body.thA .vc-back{background:linear-gradient(180deg,var(--panel2),var(--panel))}
+body.thA .vc-frame{border:0;background:none}
+body.thA .vc-face::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%,var(--glow),transparent 55%);opacity:.55;pointer-events:none;border-radius:18px}
+body.thA .vc-face::after{display:none}
+body.thA .vc-lg{background:transparent;border:2px solid var(--neon);color:#fff;transform:none;box-shadow:0 0 12px var(--glow);text-shadow:0 0 6px var(--glow)}
+body.thA .vc-no{color:var(--led);font-size:42px;text-shadow:0 0 10px var(--ledg),0 0 30px var(--ledg)}
+body.thA .vc-photo{border:2px solid rgba(255,255,255,.12);box-shadow:0 0 0 1px #000,0 0 20px var(--glow);background-color:#02040a;background-image:radial-gradient(ellipse at 50% 15%,rgba(255,255,255,.35),transparent 60%)}
+body.thA .vc-ribbon{background:#000;color:#fff;clip-path:none;border:1px solid var(--neon);border-radius:8px;letter-spacing:3px;box-shadow:0 0 16px var(--glow);text-shadow:0 0 8px var(--glow)}
+body.thA .vc-team{color:rgba(255,255,255,.88)}
+body.thA .vc-team em{background:transparent;border:1px solid var(--neon2);color:var(--neon2)}
+body.thA .vc-line,body.thA .vc-hint{color:rgba(255,255,255,.6)}
+body.thA .vc-btitle{border-bottom:1px solid var(--neon)}
+body.thA .vc-btitle span{color:#fff}body.thA .vc-btitle em{color:var(--neon)}
+body.thA .vc-binfo div{border-bottom:1px dotted rgba(255,255,255,.15)}
+body.thA .vc-binfo span{color:var(--muted)}body.thA .vc-binfo b{color:#fff}
+body.thA .vc-bstat{background:#000;border:1px solid var(--line)}
+body.thA .vc-bst{color:var(--neon)}
+body.thA .vc-fact{background:rgba(255,255,255,.05);color:rgba(255,255,255,.88);border:1px solid var(--line)}
+
+/* --- carte buteurs / passeurs --- */
+body.thA .bc-face.k-dos{background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.07) 1px,transparent 1.4px) 0 0/5px 5px,#05080f;box-shadow:0 0 20px var(--glow)}
+body.thA .bc-face.k-but,body.thA .bc-face.k-pas{background:linear-gradient(180deg,var(--panel2),var(--panel));box-shadow:0 0 16px var(--glow)}
+body.thA .k-dos .bc-frame{border:1px solid var(--neon);color:#fff;background:none}
+body.thA .k-dos .bc-frame::before{border-color:rgba(255,255,255,.12)}
+body.thA .bc-title{color:#fff;text-shadow:0 0 10px var(--glow),0 0 24px var(--glow)}
+body.thA .bc-logos{color:var(--neon)}
+body.thA .k-but .bc-frame,body.thA .k-pas .bc-frame{border:1px solid var(--line);color:var(--fg);background:none}
+body.thA .k-but .bc-bt span,body.thA .k-pas .bc-bt span{color:#fff}
+body.thA .k-but .bc-bt{border-bottom:1px solid var(--neon2)}body.thA .k-pas .bc-bt{border-bottom:1px solid var(--neon)}
+body.thA .k-but .bc-bt em{color:var(--neon2)}body.thA .k-pas .bc-bt em{color:var(--neon)}
+body.thA .k-but .bc-th,body.thA .k-pas .bc-th{color:#fff}
+body.thA .k-but .bc-r,body.thA .k-pas .bc-r{border-bottom-color:rgba(255,255,255,.08);color:var(--fg)}
+body.thA .k-but .bc-foot,body.thA .k-pas .bc-foot{color:var(--muted)}
+body.thA .k-but .bc-foot b,body.thA .k-pas .bc-foot b{color:#fff}
+body.thA .k-but .bc-dots,body.thA .k-pas .bc-dots{color:var(--muted)}
+body.thA .bc-r.hit{background:linear-gradient(90deg,rgba(61,255,162,.18),transparent);box-shadow:inset 2px 0 0 var(--vert)}
 
 /* --- pronos --- */
-body.thJ .accb{background:linear-gradient(180deg,#2b3647,#1d2634);border:1px solid rgba(255,255,255,.14);color:#fff;box-shadow:0 4px 10px rgba(0,0,0,.4)}
-body.thJ .seg{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:8px}
-body.thJ .seg button{color:var(--muted);border-radius:5px}
-body.thJ .seg button.on{background:linear-gradient(180deg,var(--jersey2),var(--jersey));color:#fff;box-shadow:0 2px 0 var(--stripe)}
-body.thJ .accbar{background:linear-gradient(180deg,var(--jersey2),var(--jersey));border:1px solid rgba(255,255,255,.12);color:#fff;border-radius:10px;box-shadow:0 6px 16px rgba(0,0,0,.4)}
-body.thJ .accn span{color:var(--stripe2)}
-body.thJ .accbar .lnk{color:rgba(255,255,255,.75)}
-body.thJ .authf input{background:rgba(0,0,0,.3);border:1px solid var(--line);color:#fff;border-radius:8px}
-body.thJ .authf .ask{background:var(--stripe);color:#fff;border-radius:8px;font-family:'Oswald',sans-serif;letter-spacing:2px;box-shadow:0 3px 0 rgba(0,0,0,.45)}
-body.thJ.liiga .authf .ask{color:var(--encre)}
-body.thJ .wbtn{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);color:var(--fg);border-radius:10px}
-body.thJ .wbtn.on{border:2px solid var(--stripe2);background:linear-gradient(180deg,var(--jersey2),var(--jersey))}
-body.thJ .cote{color:var(--stripe2)}
-body.thJ .addb{background:rgba(255,255,255,.08);border:2px solid var(--stripe2);color:var(--stripe2);border-radius:50%}
-body.thJ .addb.on{background:var(--stripe2);color:var(--encre)}
-body.thJ .card.coupon{background:linear-gradient(180deg,#f3ede1,#e3dac8);color:#1d2634;border:2px dashed #b4463f}
-body.thJ .card.coupon::before{display:none}
-body.thJ .card.coupon::after{display:none}
-body.thJ .card.coupon .pbt{color:#b4463f;border-bottom:2px solid rgba(0,0,0,.2)}
-body.thJ .card.coupon .cprow{border-bottom-color:rgba(0,0,0,.15)}
-body.thJ .card.coupon .small{color:#5c6b7d}
-body.thJ .card.coupon .cote{color:#b4463f}
-body.thJ .stb{border-radius:3px;letter-spacing:1px}
-body.thJ .stb.ok{background:#2e7d4f;color:#fff}
-body.thJ .stb.ko{background:rgba(216,50,63,.2);color:#ff8a93;border:1px solid #ff8a93}
-body.thJ .stb.rb{background:rgba(255,255,255,.08);color:var(--muted);border:1px solid var(--line)}
-body.thJ .pzok{background:rgba(46,125,79,.18);border:1px solid #2e7d4f;color:#8ee0b0}
-body.thJ .pzmsg{background:rgba(216,50,63,.14);border:1px solid #d8323f;color:#ffb3b9}
-body.thJ .pzt{color:#fff;font-family:'Oswald',sans-serif;letter-spacing:1px}
+body.thA .seg{background:#05080f;border:1px solid var(--line);border-radius:10px}
+body.thA .seg button{color:var(--muted);border-radius:7px}
+body.thA .seg button.on{background:rgba(255,255,255,.07);color:#fff;box-shadow:inset 0 -2px 0 var(--neon);text-shadow:0 0 8px var(--glow)}
+body.thA .accbar{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--neon);color:#fff;border-radius:12px;box-shadow:0 0 18px var(--glow)}
+body.thA .accn span{color:var(--led)}body.thA .accbar .lnk{color:rgba(255,255,255,.75)}
+body.thA .authf input{background:#05080f;border:1px solid var(--line);color:#fff;border-radius:10px}
+body.thA .authf .ask{background:var(--neon);color:#000;border-radius:10px;font-family:'Oswald',sans-serif;letter-spacing:2px;box-shadow:0 0 18px var(--glow)}
+body.thA .pzt{color:#fff;font-family:'Oswald',sans-serif;letter-spacing:1px;text-shadow:0 0 10px var(--glow)}
+body.thA .wbtn{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);color:var(--fg);border-radius:12px}
+body.thA .wbtn.on{border:1.5px solid var(--neon);box-shadow:0 0 16px var(--glow)}
+body.thA .cote{color:var(--led);text-shadow:0 0 6px var(--ledg)}
+body.thA .addb{background:transparent;border:1.5px solid var(--neon);color:var(--neon);border-radius:50%;box-shadow:0 0 8px var(--glow)}
+body.thA .addb.on{background:var(--neon);color:#000}
+body.thA .card.coupon{background:linear-gradient(180deg,#0b0f18,#06080e);border:1.5px dashed var(--led);box-shadow:0 0 20px var(--ledg)}
+body.thA .card.coupon::before{background:linear-gradient(90deg,transparent,var(--led),transparent)}
+body.thA .card.coupon .pbt{color:var(--led);border-bottom:1px solid rgba(255,207,58,.3);text-shadow:0 0 8px var(--ledg)}
+body.thA .card.coupon .cprow{border-bottom-color:rgba(255,255,255,.08)}
+body.thA .stb{border-radius:6px;letter-spacing:1px}
+body.thA .stb.ok{background:transparent;color:var(--vert);border:1px solid var(--vert);box-shadow:0 0 8px rgba(61,255,162,.5)}
+body.thA .stb.ko{background:transparent;color:#ff5a76;border:1px solid #ff5a76}
+body.thA .stb.rb{background:transparent;color:var(--muted);border:1px solid var(--line)}
+body.thA .pzok{background:rgba(61,255,162,.08);border:1px solid var(--vert);color:#a6ffd6}
+body.thA .pzmsg{background:rgba(255,33,71,.1);border:1px solid #ff2147;color:#ffb3c0}
 
-/* --- divers --- */
-body.thJ .dchip.on{background:linear-gradient(180deg,var(--jersey2),var(--jersey));color:#fff;border-color:var(--stripe)}
-body.thJ .dchip.on span{color:var(--stripe2)}
-body.thJ .search .ask{background:var(--stripe);color:#fff;border:0;font-family:'Oswald',sans-serif;letter-spacing:1px}
-body.thJ.liiga .search .ask{color:var(--encre)}
-body.thJ .legbtn{background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--fg);border:1px solid var(--line);border-left:4px solid var(--stripe);font-weight:600}
-body.thJ .legbtn span{color:var(--stripe2)}
-body.thJ .goalies{color:var(--muted)}
-body.thJ .sx-dd{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 40px rgba(0,0,0,.6)}
-body.thJ .sx-dd::before{content:"";display:block;height:4px;margin:-4px 0 4px;border-radius:12px 12px 0 0;background:linear-gradient(180deg,var(--stripe) 0 2px,var(--stripe2) 2px 4px)}
-body.thJ .sx-h{color:var(--stripe2)}
-body.thJ .sx-i:hover,body.thJ .sx-i.hi,body.thJ .sx-c.hi{background:rgba(255,255,255,.07)}
-body.thJ .sx-n b{color:var(--stripe2);text-decoration:underline;text-underline-offset:2px}
-body.thJ .sx-lg{background:#fff;border:2px solid var(--stripe)}
-body.thJ .sx-ph{background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.18)}
-body.thJ .sx-m b{color:#fff}
-body.thJ .sx-c{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#fff}
-body.thJ .sx-clr{color:var(--stripe2)}
-body.thJ .sxk input{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);color:#fff;border-radius:10px}
-body.thJ .tp-c,body.thJ .tp-next{background:linear-gradient(180deg,var(--panel2),var(--panel));border-color:var(--line)}
-body.thJ .tp-c b{color:#fff}
-body.thJ .tp-l{color:var(--stripe2)}
-body.thJ .tp-next{border-left-color:var(--stripe)}
-body.thJ .fi-t{color:var(--stripe2)}
-body.thJ .fi-b{color:#fff}
-body.thJ .fi-v{color:#ff8a93}
-body.thJ .fi-v.ok{color:#67d49a}
-body.thJ .fi-r{border-bottom-color:rgba(255,255,255,.1)}
-body.thJ .scl .v b{color:#fff}
-body.thJ .fat{background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--muted)}
-body.thJ .ticker{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-left:4px solid var(--stripe);color:var(--fg);box-shadow:0 6px 16px rgba(0,0,0,.38)}
-body.thJ .tickt{color:var(--stripe2)}
-body.thJ .ticker .pl{color:var(--fg)}
-body.thJ .search input::placeholder{color:rgba(255,255,255,.35)}
-body.thJ .pbtn{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--stripe2);border-radius:8px}
-body.thJ .prow,body.thJ .plrow,body.thJ .cprow{border-bottom-color:rgba(255,255,255,.08)}
-body.thJ .ot{background:rgba(255,255,255,.1);color:var(--muted);border-color:var(--line)}
-body.thJ .ppb{background:var(--stripe);color:#fff}
-body.thJ .dot.ok{background:#67d49a}body.thJ .dot.bad{background:#ff6b74}body.thJ .dot.warn{background:var(--gold)}
-body.thJ .rkm{background:rgba(255,255,255,.08);color:#fff}
-body.thJ .kflag{border:1px solid rgba(255,255,255,.3)}
+/* --- recherche, puces, legende --- */
+body.thA .search input,body.thA .sxk input{background:#05080f;border:1px solid var(--line);color:#fff;border-radius:12px;transition:border-color .25s,box-shadow .25s}
+body.thA .search input:focus,body.thA .sxk input:focus{outline:0;border-color:var(--neon);box-shadow:0 0 16px var(--glow)}
+body.thA .search input::placeholder{color:rgba(255,255,255,.35)}
+body.thA .search .ask{background:var(--neon);color:#000;border:0;font-family:'Oswald',sans-serif;letter-spacing:1px;box-shadow:0 0 14px var(--glow);border-radius:12px}
+body.thA .legbtn{border-left:3px solid var(--neon);font-weight:600}
+body.thA .legbtn span{color:var(--neon)}
+body.thA .dchip.on{background:rgba(255,255,255,.06);color:#fff;border-color:var(--neon);box-shadow:0 0 12px var(--glow)}
+body.thA .dchip.on span{color:var(--neon)}
+body.thA .pbtn{background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--neon);border-radius:10px}
+body.thA .prow,body.thA .plrow,body.thA .cprow{border-bottom-color:rgba(255,255,255,.07)}
+body.thA .sx-dd{background:rgba(6,10,18,.97);border:1px solid var(--neon);box-shadow:0 18px 40px rgba(0,0,0,.75),0 0 24px var(--glow);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+body.thA .sx-h{color:var(--neon)}
+body.thA .sx-i:hover,body.thA .sx-i.hi,body.thA .sx-c.hi{background:rgba(255,255,255,.06);box-shadow:inset 3px 0 0 var(--neon)}
+body.thA .sx-n b{color:var(--neon);text-shadow:0 0 6px var(--glow)}
+body.thA .sx-lg{background:#fff;border:2px solid var(--neon)}
+body.thA .sx-ph{background:#0b1220;border:2px solid rgba(255,255,255,.15)}
+body.thA .sx-m b{color:var(--led)}
+body.thA .sx-c{background:transparent;border-color:rgba(255,255,255,.18);color:#fff}
+body.thA .sx-clr{color:var(--neon)}
+body.thA .tp-c b{color:var(--led);text-shadow:0 0 8px var(--ledg)}
+body.thA .tp-l{color:var(--neon)}
+body.thA .tp-next{border-left:3px solid var(--neon)}
 
-/* --- animations : le maillot vit --- */
-@keyframes jswing{0%,100%{transform:rotate(-.5deg)}50%{transform:rotate(.5deg)}}
-@keyframes jshine{0%,62%{transform:translateX(-120%)}92%,100%{transform:translateX(120%)}}
-@keyframes jstripe{from{background-position:0 0}to{background-position:84px 0}}
-body.thJ header{animation:jswing 7s ease-in-out infinite;transform-origin:50% 0}
-body.thJ .lsw button.on::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.3) 48%,transparent 60%);animation:jshine 4.5s ease-in-out infinite;pointer-events:none}
-body.thJ .card.flash::before{animation:jstripe 1.1s linear infinite;background-size:84px 100%}
-@media (prefers-reduced-motion:reduce){body.thJ header{animation:none}body.thJ .lsw button.on::after{display:none}}
+/* --- accueil : le tableau de bord --- */
+.acc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acc>.card{margin:0;padding:12px}
+.acc-hero,.acc-wide{grid-column:1/-1}
+.acc-t{cursor:pointer}
+.acc-h{display:flex;justify-content:space-between;align-items:center;gap:6px;font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.acc-h em{font-style:normal;font-size:18px;line-height:1;color:var(--ice)}
+.acc-h .live{margin-right:6px;font-size:9px;padding:2px 6px}
+.acc-vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;margin:4px 0 12px}
+.acc-tm{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;min-width:0}
+.acc-tm img{width:54px;height:54px;object-fit:contain;background:#fff;border-radius:50%;padding:5px}
+.acc-tm b{font-family:'Oswald',sans-serif;font-size:20px;letter-spacing:1px}
+.acc-tm small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.acc-tm i,.acc-r i,.acc-big i:first-child{font-style:normal}
+.acc-mid{text-align:center}
+.acc-sc{font-family:'Oswald',sans-serif;font-size:34px;font-weight:700;display:flex;align-items:center;gap:4px}
+.acc-sc i{font-style:normal;opacity:.5}
+.acc-hr{font-family:'Oswald',sans-serif;font-size:30px;font-weight:700}
+.acc-st{font-size:11px;color:var(--muted);margin-top:2px}
+.acc-pc{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-top:6px;font-family:'Oswald',sans-serif;font-size:18px}
+.acc-lab{font-family:inherit;font-size:11px;color:var(--muted);text-align:center;font-family:-apple-system,Roboto,Arial,sans-serif}
+.acc-r{display:grid;grid-template-columns:1fr auto 1fr 34px;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dotted var(--line);font-size:13px}
+.acc-r:last-child{border-bottom:0}
+.acc-rt{display:flex;align-items:center;gap:6px;font-weight:600;min-width:0}
+.acc-rt.r{justify-content:flex-end}
+.acc-rt img{width:22px;height:22px;object-fit:contain}
+.acc-rs{font-family:'Oswald',sans-serif;font-size:17px;font-weight:700;text-align:center;min-width:52px}
+.acc-re{font-size:10px;color:var(--muted);text-align:right}
+.acc-re .live{font-size:9px;padding:2px 5px}
+.acc-big{display:flex;align-items:baseline;gap:4px;justify-content:center;margin:4px 0}
+.acc-big img{width:34px;height:34px;object-fit:contain;align-self:center;background:#fff;border-radius:50%;padding:3px;margin-right:4px}
+.acc-big b{font-family:'Oswald',sans-serif;font-size:40px;line-height:1}
+.acc-big i{font-style:normal;font-family:'Oswald',sans-serif;font-size:18px;color:var(--muted)}
+.acc-sub{text-align:center;font-size:12.5px;font-weight:600;line-height:1.35}
+.acc-sub span{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.acc-p{display:flex;align-items:center;gap:7px;padding:5px 0;border-bottom:1px dotted var(--line);font-size:12.5px;cursor:pointer}
+.acc-p:last-child{border-bottom:0}
+.acc-p img{width:28px;height:28px;border-radius:50%;object-fit:cover;object-position:top;background:var(--panel2)}
+.acc-lg img{width:22px;height:22px;object-fit:contain;background:#fff;border-radius:50%;padding:2px}
+.acc-rk{font-family:'Oswald',sans-serif;font-weight:700;width:14px;color:var(--muted)}
+.acc-pn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.acc-pn small{display:block;font-weight:400;font-size:10.5px;color:var(--muted)}
+.acc-p b{font-family:'Oswald',sans-serif;font-size:17px}
+.acc-e{font-size:12.5px;color:var(--muted);line-height:1.5;text-align:center;padding:6px 0}
+.acc-fg{display:flex;align-items:center;gap:8px}
+.acc-fg b{font-family:'Oswald',sans-serif;font-size:42px;line-height:1}
+.acc-fg i{font-style:normal;font-family:'Oswald',sans-serif;font-size:20px;color:var(--muted)}
+.acc-fg span{font-size:13px;line-height:1.4;margin-left:6px}
+.acc-fg small{color:var(--muted);font-size:11px}
+body.thA .acc-h{color:var(--neon);text-shadow:0 0 6px var(--glow)}
+body.thA .acc-h em{color:var(--neon)}
+body.thA .acc-hero{background:radial-gradient(ellipse at 50% -10%,var(--glow),transparent 60%),radial-gradient(circle at 1px 1px,rgba(255,255,255,.06) 1px,transparent 1.4px) 0 0/5px 5px,linear-gradient(180deg,#0d1625,#04070d);border-color:var(--neon);box-shadow:0 0 26px var(--glow),inset 0 0 30px rgba(0,0,0,.7)}
+body.thA .acc-hero::after{display:block;content:"";position:absolute;top:-60%;left:-30%;width:60%;height:220%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);transform:rotate(18deg);animation:aSpot 6s ease-in-out infinite;pointer-events:none}
+@keyframes aSpot{0%{left:-40%}50%{left:80%}100%{left:-40%}}
+body.thA .acc-tm img{box-shadow:0 0 16px var(--glow);border:2px solid var(--neon)}
+body.thA .acc-sc,body.thA .acc-hr,body.thA .acc-big b,body.thA .acc-fg b,body.thA .acc-rs{color:var(--led);text-shadow:0 0 8px var(--ledg),0 0 22px var(--ledg)}
+body.thA .acc-sc .flap{font-size:34px}
+body.thA .acc-pc span:first-child{color:var(--neon2);text-shadow:0 0 8px var(--glow2)}
+body.thA .acc-pc span:last-child{color:var(--neon);text-shadow:0 0 8px var(--glow)}
+body.thA .acc-r.on{background:linear-gradient(90deg,rgba(255,33,71,.12),transparent)}
+body.thA .acc-p b{color:var(--led)}
+body.thA .acc-rk{color:var(--neon)}
+body.thA .acc-t:hover{box-shadow:0 0 20px var(--glow),0 10px 24px rgba(0,0,0,.55)}
+
+/* --- les entrees en scene --- */
+body.thA .deal>.card,body.thA .deal .acc>.card,body.thA .deal .grid>.tbtn,body.thA .deal .tiles>.tile,body.thA .deal .tprof>.tp-c,body.thA .deal>table,body.thA .deal>h2{animation:aRise .6s cubic-bezier(.2,.8,.2,1) backwards}
+body.thA .deal .acc>.card:nth-child(2),body.thA .deal>.card:nth-child(2),body.thA .deal .grid>.tbtn:nth-child(2),body.thA .deal .tiles>.tile:nth-child(2),body.thA .deal .tprof>.tp-c:nth-child(2){animation-delay:.07s}
+body.thA .deal .acc>.card:nth-child(3),body.thA .deal>.card:nth-child(3),body.thA .deal .grid>.tbtn:nth-child(3),body.thA .deal .tiles>.tile:nth-child(3),body.thA .deal .tprof>.tp-c:nth-child(3){animation-delay:.14s}
+body.thA .deal .acc>.card:nth-child(4),body.thA .deal>.card:nth-child(4),body.thA .deal .grid>.tbtn:nth-child(4),body.thA .deal .tiles>.tile:nth-child(4){animation-delay:.21s}
+body.thA .deal .acc>.card:nth-child(5),body.thA .deal>.card:nth-child(5),body.thA .deal .grid>.tbtn:nth-child(5),body.thA .deal .tiles>.tile:nth-child(5){animation-delay:.28s}
+body.thA .deal .acc>.card:nth-child(6),body.thA .deal>.card:nth-child(6),body.thA .deal .grid>.tbtn:nth-child(6){animation-delay:.35s}
+body.thA .deal .acc>.card:nth-child(7),body.thA .deal>.card:nth-child(7),body.thA .deal .grid>.tbtn:nth-child(7){animation-delay:.42s}
+body.thA .deal .acc>.card:nth-child(8),body.thA .deal>.card:nth-child(8),body.thA .deal .grid>.tbtn:nth-child(8){animation-delay:.49s}
+body.thA .deal .acc>.card:nth-child(n+9),body.thA .deal>.card:nth-child(n+9),body.thA .deal .grid>.tbtn:nth-child(n+9){animation-delay:.56s}
+@keyframes aRise{0%{opacity:0;transform:translateY(22px) scale(.96);filter:brightness(2.2) blur(2px)}60%{opacity:1;filter:brightness(1.3)}100%{transform:none;filter:none}}
+body.thA .deal .stamp{animation:aStamp .7s cubic-bezier(.2,1.6,.4,1) .5s backwards,aFlick 5s 1.2s infinite}
+@keyframes aStamp{0%{transform:scale(2.4) rotate(-4deg);opacity:0}100%{transform:rotate(-4deg);opacity:1}}
+
+@media (prefers-reduced-motion:reduce){body.thA::before,body.thA header,body.thA header::before,body.thA header::after,body.thA h1,body.thA .lsw button.on::after,body.thA .bar::after,body.thA .live,body.thA .card.islive,body.thA .card.islive::before,body.thA .stamp,body.thA .acc-hero::after,body.thA h2::before,body.thA .flap.chg,body.thA .card.flash,body.thA .card.flash::after,body.thA .butbanner{animation:none!important}
+body.thA .deal>.card,body.thA .deal .acc>.card,body.thA .deal .grid>.tbtn,body.thA .deal .tiles>.tile,body.thA .deal .tprof>.tp-c,body.thA .deal>table,body.thA .deal>h2,body.thA .deal .stamp{animation:none!important}}
 '''
