@@ -407,6 +407,47 @@ table.ptab tr[data-pid]{cursor:pointer}
 .cmp-n{margin-top:8px}
 .tbl{margin-top:2px}
 
+
+/* fiabilite des % joueurs */
+.fj-tabs{display:flex;gap:6px;margin:2px 0 8px}
+.fj-tabs button{flex:1;padding:7px 4px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:1px;text-transform:uppercase;cursor:pointer}
+.fj-tabs button.on{color:#07101c;background:var(--neon);border-color:var(--neon);box-shadow:0 0 12px var(--glow)}
+.fj-cats{display:grid;grid-template-columns:1fr;gap:8px;margin-top:4px}
+.fj-cat{border:1px solid var(--line);border-radius:12px;padding:9px 11px;background:rgba(255,255,255,.03);border-left-width:4px}
+.fj-cat.faible{border-left-color:#7f93ad}.fj-cat.moyen{border-left-color:var(--neon)}.fj-cat.eleve{border-left-color:var(--led)}
+.fj-ch{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.fj-ch b{font-family:'Oswald',sans-serif;font-size:16px;letter-spacing:1px;text-transform:uppercase;color:var(--fg)}
+.fj-ch span{font-size:12px;color:var(--muted)}
+.fj-bars{margin:7px 0 4px;display:grid;gap:4px}
+.fj-bars div{display:grid;grid-template-columns:58px 1fr 52px;align-items:center;gap:8px;font-size:12px}
+.fj-bars i{font-style:normal;color:var(--muted)}
+.fj-bars b{text-align:right;font-family:'Oswald',sans-serif;font-size:15px;color:var(--fg)}
+.fj-b{display:block;height:8px;border-radius:5px;min-width:3px}
+.fj-b.a{background:#5b6f8c}.fj-b.r{background:var(--neon);box-shadow:0 0 8px var(--glow)}
+.fj-cf{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.fj-vd{font-weight:700;font-size:12.5px}
+.fj-vd.ok{color:var(--vert,#3ddc84)}.fj-vd.up{color:#ffcf4a}.fj-vd.dn{color:#ff6b84}.fj-vd.pe{color:var(--muted);font-weight:400}
+.fj-l{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dotted rgba(255,255,255,.08);cursor:pointer}
+.fj-v{flex:0 0 46px;text-align:center;font-family:'Oswald',sans-serif;font-size:15px;font-weight:700;border-radius:8px;padding:3px 0}
+.fj-v.lo{color:#ffcf4a;background:rgba(255,207,74,.12)}.fj-v.hi{color:#ff6b84;background:rgba(255,107,132,.12)}
+.fj-n{flex:1;min-width:0;display:flex;flex-direction:column;font-size:13.5px;line-height:1.25}
+.fj-n b{color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fj-n small{color:var(--muted);font-size:11.5px}
+.fj-r{flex:0 0 auto;font-size:12px;color:var(--muted);text-align:right;max-width:38%}
+.fj-f{padding:7px 0;border-bottom:1px dotted rgba(255,255,255,.08)}
+.fj-fl{font-size:13px;color:var(--fg)}
+.fj-fl em{font-style:normal;font-size:10px;letter-spacing:1px;text-transform:uppercase;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:4px;color:var(--neon)}
+.fj-fb{position:relative;height:7px;border-radius:5px;background:rgba(255,255,255,.07);margin:5px 0 3px}
+.fj-fb span{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:#5b6f8c}
+.fj-fb i{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:rgba(255,255,255,.55)}
+.fj-f.up .fj-fb span{background:#ffcf4a;box-shadow:0 0 8px rgba(255,207,74,.5)}.fj-f.dn .fj-fb span{background:#ff6b84}
+.fj-fv{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--muted)}
+.fj-fv b{font-family:'Oswald',sans-serif;font-size:15px;color:var(--fg)}
+.fj-f.up .fj-fv b{color:#ffcf4a}.fj-f.dn .fj-fv b{color:#ff6b84}
+.fj-more summary{cursor:pointer;color:var(--neon);font-size:12.5px;padding:7px 0;list-style-position:inside}
+.fj-how{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.fj-how summary{cursor:pointer;color:var(--neon);font-size:13px;font-weight:600}
+.fj-how p{margin:7px 0}
 /* ================= JUMBOTRON D'ARENA : le theme du site ================= */
 body.thA{--bg:#03050a;--panel:#0b111b;--panel2:#111a29;--fg:#eef5ff;--muted:#8ea3bf;--line:#1d2b41;--ice:#36c5ff;--red:#ff3355;
 --neon:#36c5ff;--neon2:#ff3355;--glow:rgba(54,197,255,.5);--glow2:rgba(255,51,85,.45);--beam:rgba(54,197,255,.07);--led:#ffcf3a;--ledg:rgba(255,207,58,.55);--vert:#3dffa2;

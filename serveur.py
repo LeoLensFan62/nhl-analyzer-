@@ -1267,7 +1267,9 @@ class Store:
                           "CREATE INDEX IF NOT EXISTS picks_night ON picks(night)",
                           "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY,n INTEGER NOT NULL DEFAULT 0)",
                           "CREATE TABLE IF NOT EXISTS prev(lg TEXT NOT NULL,gid TEXT NOT NULL,night TEXT NOT NULL,dom TEXT,ext TEXT,pd INTEGER NOT NULL,res TEXT,created BIGINT NOT NULL,PRIMARY KEY(lg,gid))",
-                          "CREATE INDEX IF NOT EXISTS prev_night ON prev(night)"):
+                          "CREATE INDEX IF NOT EXISTS prev_night ON prev(night)",
+                          "CREATE TABLE IF NOT EXISTS pj(lg TEXT NOT NULL,gid TEXT NOT NULL,pid TEXT NOT NULL,night TEXT NOT NULL,mid TEXT,nom TEXT,eq TEXT,opp TEXT,dom INTEGER,pos TEXT,ln INTEGER,xg REAL,obcm REAL,osv REAL,rep INTEGER,orep INTEGER,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,g INTEGER,a INTEGER,jou INTEGER,created BIGINT NOT NULL,PRIMARY KEY(lg,gid,pid))",
+                          "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)"):
                     self._run(q)
                 self.ready=True
             self.err=""
@@ -1479,16 +1481,23 @@ def suivi():
         d=get_data_cached() or {}
         nuit=d.get("night") or datetime.now(FUSEAU).strftime("%Y-%m-%d")
         suivi_une("nhl",d.get("an"),get_scores_cached(),nuit)
+        pj_enregistre("nhl",d.get("an"),d.get("eq"),nuit)
     except Exception as e: print("suivi NHL KO",e)
     try:
         kc=k_cached()
-        if kc and kc.get("K"): suivi_une("khl",kc["K"].get("an"),k_live(),kc["K"].get("night"))
+        if kc and kc.get("K"):
+            suivi_une("khl",kc["K"].get("an"),k_live(),kc["K"].get("night"))
+            pj_enregistre("khl",kc["K"].get("an"),kc["K"].get("eq"),kc["K"].get("night"))
     except Exception as e: print("suivi KHL KO",e)
     try:
         if liiga is not None:
             lc=liiga.cached()
-            if lc: suivi_une("liiga",lc.get("an"),liiga.live(),lc.get("night"))
+            if lc:
+                suivi_une("liiga",lc.get("an"),liiga.live(),lc.get("night"))
+                pj_enregistre("liiga",lc.get("an"),lc.get("eq"),lc.get("night"))
     except Exception as e: print("suivi Liiga KO",e)
+    try: pj_regle()
+    except Exception as e: print("suivi joueurs KO",e)
 TRANCHES=((50,60),(60,70),(70,80),(80,101))
 def fiabilite(lg=None,n=300):
     """Taux de reussite reel du favori annonce, en tout et par tranche de confiance."""
@@ -1513,6 +1522,188 @@ def fiabilite(lg=None,n=300):
             tr.append({"a":a,"b":min(b,100),"n":len(sub),"taux":round(100.0*sum(1 for _p,ok_ in sub if ok_)/len(sub)),
                        "attendu":round(sum(p for p,_o in sub)/len(sub))})
     out["tranches"]=tr
+    return out
+# ---- suivi des % JOUEURS (buteur, passeur, point) : le % d'avant match, puis ce qui s'est passe ----
+_pj_vu=set(); _pj_essai={}; _pj_cache={}
+def _ligne(poste):
+    m=re.search(r"(\d)",poste or "")
+    return int(m.group(1)) if m else None
+def _sv01(g):
+    try: v=float((g or {}).get("arret") or 0)
+    except Exception: return None
+    if v>1: v=v/100.0
+    return v if 0.5<v<1 else None
+def pj_enregistre(lg,an,eq,nuit):
+    """Garde le % de chaque joueur la premiere fois qu'on voit le match (donc avant le match)."""
+    eq=eq or {}
+    for a in an or []:
+        mid=a.get("id")
+        if not mid: continue
+        gid=_clef({"night":a.get("night") or nuit,"ext":a.get("ext"),"dom":a.get("dom")})
+        if (lg,gid) in _pj_vu: continue
+        try:
+            dep=datetime.fromisoformat(str(a.get("utc") or "").replace("Z","+00:00"))
+            if dep.tzinfo is None: dep=dep.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc)>dep+timedelta(minutes=5): continue   # deja commence : trop tard pour un vrai pronostic
+        except Exception:
+            continue
+        pd_=a.get("pd") or 50; n=0
+        for cote,L in (("d",a.get("jd")),("e",a.get("je"))):
+            moi,lui=(a.get("dom"),a.get("ext")) if cote=="d" else (a.get("ext"),a.get("dom"))
+            rep,orep=(a.get("rd"),a.get("re")) if cote=="d" else (a.get("re"),a.get("rd"))
+            xg=a.get("xd") if cote=="d" else a.get("xe")
+            gadv=a.get("ge") if cote=="d" else a.get("gd")
+            for p in L or []:
+                if not p.get("id"): continue
+                poste=p.get("poste") or ""
+                try:
+                    DB.q("INSERT INTO pj(lg,gid,pid,night,mid,nom,eq,opp,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,jou,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?) ON CONFLICT DO NOTHING",
+                         (lg,gid,str(p["id"]),a.get("night") or nuit,str(mid),(p.get("nom") or "")[:60],moi,lui,1 if cote=="d" else 0,"D" if poste.startswith("Def") else "F",_ligne(poste),
+                          float(xg or 0),float((eq.get(lui) or {}).get("bcm") or 0),_sv01(gadv),rep if isinstance(rep,int) else None,orep if isinstance(orep,int) else None,
+                          int(round(pd_ if cote=="d" else 100-pd_)),int(p.get("but") or 0),int(p.get("passe") or 0),int(p.get("point") or 0),int(time.time())))
+                    n+=1
+                except Exception as e:
+                    print("suivi joueurs KO",lg,e); return
+        if n: _pj_vu.add((lg,gid))
+        if len(_pj_vu)>3000: _pj_vu.clear()
+def pj_resultat(lg,mid):
+    """{joueur: (buts, passes)} pour un match TERMINE (tous ceux qui ont joue), sinon None."""
+    if lg=="nhl":
+        bx=getj(NHL+"/gamecenter/"+str(mid)+"/boxscore")
+        if (bx.get("gameState") or "") not in ("OFF","FINAL"): return None
+        pb=bx.get("playerByGameStats") or {}; out={}
+        for side in ("awayTeam","homeTeam"):
+            for grp in ("forwards","defense","goalies"):
+                for p in (pb.get(side) or {}).get(grp) or []:
+                    if p.get("playerId"): out[str(p["playerId"])]=(int(p.get("goals") or 0),int(p.get("assists") or 0))
+        return out or None
+    if lg=="khl":
+        kc=k_cached() or {}
+        g=next((x for x in kc.get("games") or [] if str(x.get("id"))==str(mid)),None)
+        if not g or g.get("st")!="finished": return None
+        dg=k_detail(str(mid),kc.get("codes") or {},True)
+        out={k:[0,0] for k in (dg.get("players") or {})}
+        for b in dg.get("goals") or []:
+            if b.get("id") in out: out[b["id"]][0]+=1
+            for x in b.get("aid") or []:
+                if x in out: out[x][1]+=1
+        return {k:tuple(v) for k,v in out.items()} or None
+    if lg=="liiga" and liiga is not None:
+        S=liiga.saison()
+        g=next((x for x in liiga.calendrier(S) or [] if str(x.get("id"))==str(mid)),None)
+        if not g or liiga._etat(g)!="FINAL": return None
+        f=liiga.feuille(S,mid,86400) or {}
+        out={}
+        for k in ("homeTeamPlayers","awayTeamPlayers"):
+            for p in f.get(k) or []:
+                if isinstance(p,dict) and p.get("id") is not None and not (p.get("injured") or p.get("suspended") or p.get("removed")): out[str(p["id"])]=[0,0]
+        for cote in ("homeTeam","awayTeam"):
+            for b in (g.get(cote) or {}).get("goalEvents") or []:
+                if not isinstance(b,dict) or "VL" in [str(x).upper() for x in (b.get("goalTypes") or [])]: continue
+                s=str(b.get("scorerPlayerId"))
+                if s in out: out[s][0]+=1
+                for x in b.get("assistantPlayerIds") or []:
+                    if str(x) in out: out[str(x)][1]+=1
+        return {k:tuple(v) for k,v in out.items()} or None
+    return None
+def pj_regle(maxi=8):
+    """Note, pour les matchs termines, qui a marque / fait une passe. Ceux qui n'ont pas joue sont mis de cote."""
+    debut=(datetime.now(FUSEAU)-timedelta(days=5)).strftime("%Y-%m-%d")
+    try: rows=DB.q("SELECT DISTINCT lg,mid FROM pj WHERE jou IS NULL AND night>=? AND created<?",(debut,int(time.time())-2*3600),"all") or []
+    except Exception as e:
+        print("suivi joueurs lecture KO",e); return 0
+    fait=0
+    for lg,mid in rows:
+        if fait>=maxi: break
+        if time.time()-_pj_essai.get((lg,mid),0)<600: continue
+        _pj_essai[(lg,mid)]=time.time(); fait+=1
+        try: res=pj_resultat(lg,mid)
+        except Exception as e:
+            print("resultat joueurs KO",lg,mid,type(e).__name__,e); continue
+        if not res: continue
+        for (pid,) in DB.q("SELECT pid FROM pj WHERE lg=? AND mid=? AND jou IS NULL",(lg,mid),"all") or []:
+            r=res.get(str(pid))
+            if r is None: DB.q("UPDATE pj SET jou=0 WHERE lg=? AND mid=? AND pid=?",(lg,mid,pid))
+            else: DB.q("UPDATE pj SET g=?,a=?,jou=1 WHERE lg=? AND mid=? AND pid=?",(int(r[0]),int(r[1]),lg,mid,pid))
+        _pj_cache.clear()
+    return fait
+CATS=(("faible","Faible",0,20),("moyen","Moyen",20,40),("eleve","Élevé",40,101))
+TYPES=(("b","Buteur",0),("a","Passeur",1),("p","Point",2))
+def _bilan(L):
+    """L : [(p en %, passe True/False)] -> annonce moyen, reel, et verdict honnete (marge d'erreur comprise)."""
+    n=len(L)
+    if not n: return {"n":0}
+    att=sum(p for p,_o in L)/n; reel=100.0*sum(1 for _p,o in L if o)/n
+    var=sum((p/100.0)*(1-p/100.0) for p,_o in L); se=100.0*math.sqrt(var)/n if var>0 else 0
+    z=(reel-att)/se if se else 0
+    v="peu" if n<30 else ("plus" if z>=2 else ("moins" if z<=-2 else "ok"))
+    return {"n":n,"att":round(att,1),"reel":round(reel,1),"marge":round(2*se,1),"v":v,"ratio":round(reel/att,2) if att else None}
+def _qt(vals,q):
+    v=sorted(x for x in vals if x is not None)
+    return v[min(len(v)-1,int(q*len(v)))] if v else None
+def fiab_joueurs(lg):
+    c=_pj_cache.get(lg)
+    if c and time.time()-c[0]<600: return c[1]
+    try:
+        rows=DB.q("SELECT nom,eq,opp,night,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 30000",(lg,),"all") or []
+        att=DB.q("SELECT COUNT(*) FROM pj WHERE lg=? AND jou IS NULL",(lg,),"one")
+    except Exception as e:
+        print("fiabilite joueurs KO",e); return None
+    R=[{"nom":r[0],"eq":r[1],"opp":r[2],"night":r[3],"dom":r[4],"pos":r[5],"ln":r[6],"xg":r[7],"obcm":r[8],"osv":r[9],"rep":r[10],"orep":r[11],"pw":r[12],
+        "p":(int(r[13] or 0),int(r[14] or 0),int(r[15] or 0)),"ok":((r[16] or 0)>0,(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>0),"pid":r[18]} for r in rows]
+    out={"n":len(R),"attente":int((att or [0])[0] or 0),"matchs":len(set((x["night"],x["eq"]) for x in R))//2,"types":{}}
+    if not R:
+        _pj_cache[lg]=(time.time(),out); return out
+    q={k:(_qt([x[k] for x in R],1/3.0),_qt([x[k] for x in R],2/3.0)) for k in ("obcm","osv","xg")}
+    f1=lambda v:("%.1f"%v).replace(".",",") if v is not None else "?"
+    FACT=[("À domicile",lambda x:x["dom"]==1),("À l'extérieur",lambda x:x["dom"]==0),
+          ("Attaquant",lambda x:x["pos"]=="F"),("Défenseur",lambda x:x["pos"]=="D"),
+          ("1er trio / 1re paire",lambda x:x["ln"]==1),("2e trio / 2e paire",lambda x:x["ln"]==2),("3e-4e trio, 3e paire",lambda x:(x["ln"] or 0)>=3),
+          ("Défense adverse perméable (%s buts encaissés/match ou plus)"%f1(q["obcm"][1]),lambda x:x["obcm"] is not None and q["obcm"][1] is not None and x["obcm"]>=q["obcm"][1]),
+          ("Défense adverse solide (%s ou moins)"%f1(q["obcm"][0]),lambda x:x["obcm"] is not None and q["obcm"][0] is not None and x["obcm"]<=q["obcm"][0]),
+          ("Gardien adverse en difficulté",lambda x:x["osv"] is not None and q["osv"][0] is not None and x["osv"]<=q["osv"][0]),
+          ("Gardien adverse solide",lambda x:x["osv"] is not None and q["osv"][1] is not None and x["osv"]>=q["osv"][1]),
+          ("Match ouvert (%s buts attendus pour son équipe ou plus)"%f1(q["xg"][1]),lambda x:x["xg"] is not None and q["xg"][1] is not None and x["xg"]>=q["xg"][1]),
+          ("Match fermé (%s ou moins)"%f1(q["xg"][0]),lambda x:x["xg"] is not None and q["xg"][0] is not None and x["xg"]<=q["xg"][0]),
+          ("Adversaire fatigué (2e match en 2 soirs)",lambda x:x["orep"]==1),("Son équipe fatiguée (2e match en 2 soirs)",lambda x:x["rep"]==1),
+          ("Son équipe favorite (60 % ou plus)",lambda x:(x["pw"] or 0)>=60),("Son équipe outsider (40 % ou moins)",lambda x:(x["pw"] or 0)<=40)]
+    for t,nom_t,i in TYPES:
+        T={"nom":nom_t,"tout":_bilan([(x["p"][i],x["ok"][i]) for x in R]),"cats":[],"tranches":[],"surprises":[],"rates":[],"facteurs":[],"habitues":[]}
+        for k,lab,a_,b_ in CATS:
+            d=_bilan([(x["p"][i],x["ok"][i]) for x in R if a_<=x["p"][i]<b_]); d.update({"k":k,"lab":lab,"a":a_,"b":min(b_,100)}); T["cats"].append(d)
+        for a_ in range(0,60,10):
+            b_=a_+10 if a_<50 else 101
+            d=_bilan([(x["p"][i],x["ok"][i]) for x in R if a_<=x["p"][i]<b_])
+            if d["n"]>=10: d.update({"a":a_,"b":min(b_,100)}); T["tranches"].append(d)
+        bas=[x for x in R if x["p"][i]<20]
+        T["surprises"]=[{"n":x["nom"],"eq":x["eq"],"opp":x["opp"],"dom":x["dom"],"v":x["p"][i],"d":x["night"],"pid":x["pid"]} for x in sorted([x for x in bas if x["ok"][i]],key=lambda x:(x["night"],-x["p"][i]),reverse=True)[:15]]
+        T["rates"]=[{"n":x["nom"],"eq":x["eq"],"opp":x["opp"],"dom":x["dom"],"v":x["p"][i],"d":x["night"],"pid":x["pid"]} for x in sorted([x for x in R if x["p"][i]>=40 and not x["ok"][i]],key=lambda x:(x["night"],x["p"][i]),reverse=True)[:10]]
+        if bas:
+            # chaque situation est comparee aux AUTRES petits % (pas au % annonce) :
+            # si tous les petits % passent un peu plus que prevu, ce n'est pas la situation qui l'explique
+            gb=_bilan([(x["p"][i],x["ok"][i]) for x in bas]); k_=(gb["reel"]/gb["att"]) if gb.get("att") and gb.get("reel") else 1.0
+            for lab,f in FACT:
+                sub=[(x["p"][i],x["ok"][i]) for x in bas if f(x)]
+                if len(sub)<20: continue
+                d=_bilan(sub); d["lab"]=lab
+                pa_=[min(.95,p/100.0*k_) for p,_o in sub]; att2=100.0*sum(pa_)/len(sub)
+                se=100.0*math.sqrt(sum(q*(1-q) for q in pa_))/len(sub)
+                z=(d["reel"]-att2)/se if se else 0
+                d["lift"]=round(d["reel"]/att2,2) if att2 else None
+                d["sig"]="" if len(sub)<30 else ("plus" if z>=2 else ("moins" if z<=-2 else ""))
+                T["facteurs"].append(d)
+            T["facteurs"].sort(key=lambda d:-(d.get("lift") or 0))
+            par={}
+            for x in bas: par.setdefault(x["pid"],[]).append(x)
+            hab=[]
+            for pid,L in par.items():
+                ok_=sum(1 for x in L if x["ok"][i])
+                if len(L)>=3 and ok_>=2:
+                    attendu=sum(x["p"][i] for x in L)/100.0
+                    hab.append({"n":L[0]["nom"],"eq":L[0]["eq"],"pid":pid,"fois":ok_,"sur":len(L),"att":round(100*attendu/len(L)),"reel":round(100.0*ok_/len(L)),"ratio":round(ok_/attendu,2) if attendu else None})
+            T["habitues"]=sorted(hab,key=lambda h:(-(h["ratio"] or 0),-h["fois"]))[:6]
+        out["types"][t]=T
+    _pj_cache[lg]=(time.time(),out)
     return out
 def settle_loop():
     time.sleep(30)
@@ -1942,6 +2133,13 @@ class H(http.server.BaseHTTPRequestHandler):
                 except Exception as e: print("blesses KO",e); L=None
                 obj={"ok":L is not None,"b":L or [],"publie":lg!="khl"}
             dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+        if self.path.startswith("/fiabj.json"):
+            lg=""
+            if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
+            if lg not in ("nhl","khl","liiga"): lg="nhl"
+            fb=fiab_joueurs(lg)
+            dd=json.dumps({"ok":fb is not None,"f":fb}, ensure_ascii=True).encode("utf-8")
             self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
         if self.path.startswith("/fiabilite.json"):
             lg=""
