@@ -5,15 +5,16 @@ from design import CSS
 
 PAGE = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NHL/KHL Analyzer by xLeo62</title>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;1,600&display=swap" rel="stylesheet">
-<style>''' + CSS + r'''</style></head><body class="thA"><button class="menub" id="menub" aria-label="Ouvrir le menu"><span></span><span></span><span></span><b>Menu</b></button><div class="drwo" id="drwo"></div><aside class="drw" id="drw" aria-hidden="true"></aside><div class="wrap">
+<style>''' + CSS + r'''</style></head><body class="thA notabs"><div class="drwo" id="drwo"></div><aside class="drw" id="drw" aria-hidden="true"></aside><div class="wrap">
+<div class="topbar" id="topbar"><button class="menub" id="menub" aria-label="Ouvrir le menu"><span class="hb"><i></i><i></i><i></i></span><b>Menu</b></button><div class="tb-loc" id="tbloc"></div><button class="tb-s" id="tbsearch" aria-label="Rechercher">&#128269;</button></div>
 <header><span class="bl a"></span><span class="bl b"></span><span class="hsnow"></span><span class="hpuck"></span><h1><span class="lgn">NHL</span><span class="sl">/</span><span class="lgk">KHL</span><span class="sl">/</span><span class="lgl">Liiga</span> <span class="p">ANALYZER</span><small>by xLeo62</small></h1><div class="hbtns"><button class="accb" id="accb" aria-label="Mon compte" title="Connexion">&#128100;</button><button class="refresh" id="refresh">&#8635; Live</button></div></header>
 <div class="lsw"><button data-lg="nhl" class="on">NHL<small>Amérique du Nord</small></button><button data-lg="khl">KHL<small>Europe de l&#39;Est</small></button><button data-lg="liiga">Liiga<small>Finlande</small></button></div>
 <div class="sub nhlonly" id="sub"></div>
 <div class="search nhlonly"><input id="q" placeholder="Joueur, équipe ou question (ex : Suzuki)" autocomplete="off" enterkeyhint="search"><button class="ask" id="ask">OK</button><div class="sx-dd" id="sxdd"></div></div>
 <div class="chips nhlonly" id="chips"></div>
 <div id="rep" class="nhlonly"></div>
-<button class="legbtn nhlonly" id="legbtn"><span>&#9432; Legende : que veulent dire les %</span><span class="ar" id="legar">+</span></button>
-<div class="leg hide nhlonly" id="leg"><dl>
+<button class="legbtn" id="legbtn"><span>&#9432; Legende : que veulent dire les %</span><span class="ar" id="legar">+</span></button>
+<div class="leg hide" id="leg"><dl>
 <dt>Les pourcentages</dt>
 <dd><span class="k">72%<sup class="m">**</sup></span> = <b>probabilite de victoire</b> de l equipe (la barre bleue / rouge). Elle bouge en direct avec le score et le temps restant.</dd>
 <dd><span class="k">But 14%<sup class="m">*</sup></span> = chance que ce <b>joueur marque</b> au moins un but <b>dans le match</b>, selon ses stats de la saison, l adversaire et son gardien (onglets Matchs et A venir, case &laquo; Chances des joueurs &raquo;).</dd>
@@ -27,7 +28,7 @@ PAGE = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name
 <dd><span class="k">Forme 10 der</span> = bilan sur les <b>10 derniers matchs</b>. <span class="k">Serie</span> = serie en cours (V = victoires, D = defaites).</dd>
 <dd><span class="k">Tirs 32-28</span> = <b>tirs cadres</b> (les tirs vers le but). <span class="k">Avantage num.</span> = buts marques en <b>superiorite</b> numerique (power play).</dd>
 <dt>A retenir</dt>
-<dd>Tout est une <b>estimation</b> calculee a partir des stats NHL, pas une certitude. Le gardien affiche est le gardien <b>probable</b>, pas confirme.</dd>
+<dd>Tout est une <b>estimation</b> calculee a partir des stats de la ligue (NHL, KHL ou Liiga), pas une certitude. Le gardien affiche est le gardien <b>probable</b>, pas confirme.</dd>
 </dl></div>
 <div class="tabs nhlonly"><button data-v="accueil" class="on" aria-label="Accueil">&#8962;</button><button data-v="matchs">Matchs</button><button data-v="avenir">À venir</button><button data-v="paris">Pronos</button><button data-v="live">Live</button><button data-v="equipes">Equipes</button><button data-v="fiches">Joueurs</button><button data-v="classement">Classt</button><button data-v="fiab">Fiabilité</button></div>
 <div id="content" class="nhlonly"></div>
@@ -143,21 +144,21 @@ var t2=top.slice().sort(function(p,q){return (q.p2||0)-(p.p2||0);});if(t2.length
 if(v==='fiab'){return [['m','Pronostic des matchs'],['b','% Buteur'],['a','% Passeur'],['p','% Point'],['2','% 2 points ou +']].map(function(x){return '<button class="drw-i" data-nav="'+lg+'|fiab|f|'+x[0]+'"><span>'+x[1]+'</span></button>';}).join('');}
 return '';}
 function drwBuild(){var el=document.getElementById('drw');if(!el)return;var lg=LG,D=drwData(lg),cur=drwCur();
-var h='<div class="drw-top"><b>Menu</b><button class="drw-x" id="drwx" aria-label="Fermer">&#10005;</button></div>';
+var h='<div class="drw-top"><b>Menu</b><button class="drw-x" id="drwx" aria-label="Fermer le menu">&#10005;</button></div>';
 h+='<div class="drw-lg">'+[['nhl','NHL'],['khl','KHL'],['liiga','Liiga']].map(function(x){return '<button data-drwlg="'+x[0]+'" class="'+(lg===x[0]?'on':'')+'">'+x[1]+'</button>';}).join('')+'</div>';
 h+='<button class="drw-sr" data-nav="'+lg+'|search"><span>&#128269;</span> Rechercher un joueur ou une équipe</button>';
 drwVues(lg).forEach(function(v){var sub=(v[0]==='matchs'||v[0]==='equipes'||v[0]==='fiches'||v[0]==='joueurs'||v[0]==='fiab'),op=!!drwSec[lg+v[0]];
 var nb='';if(D&&v[0]==='matchs')nb=(D.an||[]).length;if(D&&v[0]==='equipes')nb=Object.keys(D.eq||{}).length;
 var lv=D&&v[0]==='live'&&(D.live||[]).some(function(m){return m.etat==='LIVE'||m.etat==='CRIT';});
 h+='<div class="drw-s'+(cur===v[0]?' cur':'')+(op?' op':'')+'"><div class="drw-r"><button class="drw-go" data-nav="'+lg+'|'+v[0]+'"><span class="drw-ic">'+v[1]+'</span>'+v[2]+(nb!==''?' <i class="drw-nb">'+nb+'</i>':'')+(lv?' <i class="drw-live"></i>':'')+'</button>'+(sub?'<button class="drw-ex" data-drwex="'+lg+v[0]+'" aria-label="Plus de choix">'+(op?'&#9662;':'&#9656;')+'</button>':'')+'</div>'+(sub&&op?'<div class="drw-sub">'+drwSub(lg,v[0],D)+'</div>':'')+'</div>';});
-if(lg==='nhl')h+='<div class="drw-s"><div class="drw-r"><button class="drw-go" data-nav="nhl|leg"><span class="drw-ic">&#9432;</span>Que veulent dire les % ?</button></div></div>';
+h+='<div class="drw-s"><div class="drw-r"><button class="drw-go" data-nav="'+lg+'|leg"><span class="drw-ic">&#9432;</span>Que veulent dire les % ?</button></div></div>';
 h+='<div class="drw-f">NHL/KHL/LIIGA ANALYZER &middot; by xLeo62</div>';
 el.innerHTML=h;}
 function drwShow(op){drwOpen=op;document.body.classList.toggle('drwon',op);var el=document.getElementById('drw');if(el)el.setAttribute('aria-hidden',op?'false':'true');if(op)drwBuild();}
 function whenEl(sel,fn,n){n=n||0;var el=document.querySelector(sel);if(el){fn(el);return;}if(n<120)setTimeout(function(){whenEl(sel,fn,n+1);},250);}
 function navGo(lg,v,k,x){drwShow(false);
 if(v==='search'){var go=function(){var q=document.getElementById(lg==='nhl'?'q':'kq');if(q){try{window.scrollTo(0,0);}catch(e){}q.focus();}};if(lg!==LG)setLeague(lg);if(lg==='nhl')go();else whenEl('#kq',function(){go();});return;}
-if(v==='leg'){if(lg!==LG)setLeague('nhl');var lb=document.getElementById('leg');if(lb&&lb.classList.contains('hide')){var b=document.getElementById('legbtn');if(b)b.click();}whenEl('#legbtn',function(b){try{b.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}});return;}
+if(v==='leg'){if(lg!==LG)setLeague(lg);var lb=document.getElementById('leg');if(lb&&lb.classList.contains('hide')){var b=document.getElementById('legbtn');if(b)b.click();}whenEl('#legbtn',function(b){try{b.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}});return;}
 if(v==='fiab'&&k==='f'&&x!=='m')FJT=x;
 if(lg!==LG)setLeague(lg);
 if(lg==='nhl'){if(v==='fiches'){if(k==='p'){selPlayer=String(x);plBack=null;plFromLink=false;}else{selPlayer=null;plBack=null;plFromLink=false;}}if(v==='equipes')selTeam=k==='t'?x:null;
@@ -719,4 +720,18 @@ initChips();render(true);pullScores();pullStandings();sxWire('n');if(LG!=='nhl')
 document.addEventListener("visibilitychange",function(){if(!document.hidden){pullScores();pullStandings();}});
 window.addEventListener("focus",function(){pullScores();});
 window.addEventListener("online",function(){pullScores();pullStandings();});
+
+/* ---------- barre du haut + version PC ---------- */
+var VNOMS={accueil:'Accueil',matchs:'Matchs du jour',avenir:'À venir',live:'Live',paris:'Pronos entre amis',equipes:'Équipes',fiches:'Joueurs',joueurs:'Joueurs',classement:'Classement',class:'Classement',fiab:'Fiabilité',diag:'Diagnostic'};
+function isDesk(){try{return window.matchMedia('(min-width: 1100px)').matches;}catch(e){return false;}}
+function vClass(el,v){if(!el)return;var cs=(el.className||'').split(' ').filter(function(c){return c&&c.indexOf('v-')!==0;});cs.push('v-'+v);el.className=cs.join(' ');}
+function navSync(){var v=drwCur(),lg=LG,el=document.getElementById('tbloc');
+if(el)el.innerHTML='<b>'+(lg==='nhl'?'NHL':ligNom())+'</b><i>&#8250;</i><span>'+esc(VNOMS[v]||v)+'</span>';
+vClass(document.getElementById('content'),lg==='nhl'?vue:'off');vClass(document.getElementById('kc'),lg==='nhl'?'off':kvue);
+if(isDesk()){var d=document.getElementById('drw');if(d){var y=d.scrollTop;drwBuild();d.scrollTop=y;}}}
+(function(){var r0=render,d0=drawKhl,k0=kView;
+render=function(a){r0(a);navSync();};drawKhl=function(a){d0(a);navSync();};kView=function(a){k0(a);navSync();};})();
+document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;if(t.closest('#tbsearch'))navGo(LG,'search');});
+(function(){var w0=isDesk();window.addEventListener('resize',function(){var w=isDesk();if(w!==w0){w0=w;if(w)drwShow(false);navSync();}});})();
+setTimeout(navSync,0);
 </script></body></html>'''

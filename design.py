@@ -768,16 +768,20 @@ body.thA .cmp.on-anim .cmp-p{animation:aRise .4s backwards}
 .tabs,body.thA .tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button,body.thA .tabs button{flex:1 0 auto;padding:10px 11px;white-space:nowrap;scroll-snap-align:center}
-.menub{position:fixed;left:14px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;align-items:center;gap:8px;padding:11px 16px 11px 13px;border-radius:999px;border:1px solid var(--neon);background:rgba(6,11,20,.92);color:#fff;font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:1.5px;text-transform:uppercase;box-shadow:0 0 0 1px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.6),0 0 18px var(--glow);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);cursor:pointer;transition:transform .2s,opacity .2s}
-.menub span{display:block;width:16px;height:2px;border-radius:2px;background:var(--neon);box-shadow:0 0 6px var(--glow)}
-.menub span+span{margin-top:0}
-.menub>span{position:relative}
-.menub{flex-wrap:nowrap}
-.menub span:nth-child(1),.menub span:nth-child(2),.menub span:nth-child(3){position:absolute;left:14px}
-.menub span:nth-child(1){top:14px}.menub span:nth-child(2){top:20px}.menub span:nth-child(3){top:26px}
-.menub b{margin-left:24px;font-weight:600}
+/* barre du haut */
+body.notabs .tabs{display:none!important}
+.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:10px;margin:-14px -14px 12px;padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:linear-gradient(180deg,rgba(4,7,13,.97),rgba(4,7,13,.88));border-bottom:1px solid rgba(255,255,255,.07);box-shadow:0 8px 20px -10px rgba(0,0,0,.9);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.menub{flex:0 0 auto;display:flex;align-items:center;gap:9px;padding:9px 15px 9px 12px;border-radius:999px;border:1px solid var(--neon);background:rgba(255,255,255,.03);color:#fff;font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:1.5px;text-transform:uppercase;box-shadow:0 0 14px var(--glow);cursor:pointer;transition:transform .15s}
 .menub:active{transform:scale(.95)}
-body.drwon .menub{opacity:0;pointer-events:none}
+.menub .hb{display:flex;flex-direction:column;gap:4px}
+.menub .hb i{display:block;width:17px;height:2px;border-radius:2px;background:var(--neon);box-shadow:0 0 6px var(--glow);transition:transform .25s,opacity .25s}
+body.drwon .menub .hb i:nth-child(1){transform:translateY(6px) rotate(45deg)}body.drwon .menub .hb i:nth-child(2){opacity:0}body.drwon .menub .hb i:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
+.menub b{font-weight:600}
+.tb-loc{flex:1;min-width:0;display:flex;align-items:baseline;gap:7px;font-family:'Oswald',sans-serif;font-size:15px;letter-spacing:.8px;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.tb-loc b{color:var(--neon);text-shadow:0 0 8px var(--glow)}
+.tb-loc i{font-style:normal;color:var(--muted)}
+.tb-loc span{color:#fff;overflow:hidden;text-overflow:ellipsis}
+.tb-s{flex:0 0 40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#fff;font-size:16px;cursor:pointer}
 .drwo{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .25s;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
 body.drwon .drwo{opacity:1;pointer-events:auto}
 .drw{position:fixed;top:0;bottom:0;left:0;z-index:80;width:min(86vw,350px);overflow-y:auto;overscroll-behavior:contain;background:linear-gradient(180deg,#0b1320,#05080e);border-right:1px solid var(--neon);box-shadow:8px 0 40px rgba(0,0,0,.7),0 0 24px var(--glow);transform:translateX(-105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);padding:0 12px calc(20px + env(safe-area-inset-bottom,0px));color:var(--fg)}
@@ -817,7 +821,6 @@ body.drwon{overflow:hidden}
 .drw-f{margin-top:16px;text-align:center;font-size:11px;color:var(--muted);letter-spacing:1px}
 .drw-flash{animation:drwFlash 1.8s ease}
 @keyframes drwFlash{0%,100%{box-shadow:none}20%,60%{box-shadow:0 0 0 2px var(--neon),0 0 24px var(--glow)}}
-.wrap{padding-bottom:84px}
 /* chances d'un joueur dans sa fiche */
 .chs{margin-bottom:12px}
 .chs-m{font-family:'Oswald',sans-serif;font-size:14px;letter-spacing:.5px;color:var(--muted);margin:-4px 0 8px}
@@ -829,6 +832,30 @@ body.drwon{overflow:hidden}
 .chs-t.hi{border-color:var(--led);box-shadow:0 0 14px var(--ledg)}
 .chs-t.hi b{color:var(--led);text-shadow:0 0 10px var(--ledg)}
 .fiablink{margin-top:14px}
+
+/* ================= VERSION PC (grand ecran) ================= */
+@media (min-width:1100px){
+body.thA{padding-left:310px}
+.drw{transform:none!important;width:310px;padding-top:0}
+.drwo{display:none!important}
+body.drwon{overflow:auto}
+.drw-x,.menub{display:none!important}
+.wrap{max-width:1120px;padding:14px 28px 40px}
+.topbar{margin:-14px -28px 14px;padding:12px 28px}
+.tb-loc{font-size:17px}
+#content.v-matchs,#kc.v-matchs,#content.v-live,#kc.v-live,#content.v-fiab,#kc.v-fiab{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+#content.v-matchs>*,#kc.v-matchs>*,#content.v-live>*,#kc.v-live>*,#content.v-fiab>*,#kc.v-fiab>*{margin-top:0;margin-bottom:0}
+#content.v-matchs>:not(.card),#kc.v-matchs>:not(.card),#content.v-live>:not(.card),#kc.v-live>:not(.card),#content.v-fiab>:not(.card),#kc.v-fiab>:not(.card){grid-column:1/-1}
+#kc.v-matchs>.fiablink,#content.v-matchs>.fiablink{grid-column:1/-1}
+.acc{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.acc-wide{grid-column:span 2}
+.acc-hero{grid-column:1/-1}
+.chs-t b{font-size:32px}
+}
+@media (min-width:1500px){
+.wrap{max-width:1280px}
+#content.v-matchs,#kc.v-matchs,#content.v-live,#kc.v-live{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 @media (prefers-reduced-motion:reduce){body.thA::before,body.thA header,body.thA header::before,body.thA header::after,body.thA h1,body.thA .lsw button.on::after,body.thA .bar::after,body.thA .live,body.thA .card.islive,body.thA .card.islive::before,body.thA .stamp,body.thA .acc-hero::after,body.thA h2::before,body.thA .flap.chg,body.thA .card.flash,body.thA .card.flash::after,body.thA .butbanner{animation:none!important}
 body.thA .deal>.card,body.thA .deal .acc>.card,body.thA .deal .grid>.tbtn,body.thA .deal .tiles>.tile,body.thA .deal .tprof>.tp-c,body.thA .deal>table,body.thA .deal>h2,body.thA .deal .stamp{animation:none!important}}
 '''
