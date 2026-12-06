@@ -471,6 +471,8 @@ def adj_players(sk,xg,bpm):
             q["but"]=round((1-math.exp(-p["rg"]*f))*100)
             q["passe"]=round((1-math.exp(-p["ra"]*f))*100)
             q["point"]=round((1-math.exp(-p["rp"]*f))*100)
+            lam=p["rp"]*f
+            q["p2"]=round((1-math.exp(-lam)*(1+lam))*100)   # 2 points ou plus dans le match (loi de Poisson)
         for k in ("rg","ra","rp","pos","pts"): q.pop(k,None)
         out.append(q)
     return out
@@ -1628,7 +1630,12 @@ def pj_regle(maxi=8):
         _pj_cache.clear()
     return fait
 CATS=(("faible","Faible",0,20),("moyen","Moyen",20,40),("eleve","Élevé",40,101))
-TYPES=(("b","Buteur",0),("a","Passeur",1),("p","Point",2))
+TYPES=(("b","Buteur",0),("a","Passeur",1),("p","Point",2),("2","2 points ou +",3))
+def _p2(pp):
+    """% de 2 points ou + retrouve a partir du % de point (meme calcul que sur le site)."""
+    pp=max(0,min(99,int(pp or 0)))
+    lam=-math.log(1-pp/100.0) if pp else 0.0
+    return int(round((1-math.exp(-lam)*(1+lam))*100))
 def _bilan(L):
     """L : [(p en %, passe True/False)] -> annonce moyen, reel, et verdict honnete (marge d'erreur comprise)."""
     n=len(L)
@@ -1650,7 +1657,7 @@ def fiab_joueurs(lg):
     except Exception as e:
         print("fiabilite joueurs KO",e); return None
     R=[{"nom":r[0],"eq":r[1],"opp":r[2],"night":r[3],"dom":r[4],"pos":r[5],"ln":r[6],"xg":r[7],"obcm":r[8],"osv":r[9],"rep":r[10],"orep":r[11],"pw":r[12],
-        "p":(int(r[13] or 0),int(r[14] or 0),int(r[15] or 0)),"ok":((r[16] or 0)>0,(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>0),"pid":r[18]} for r in rows]
+        "p":(int(r[13] or 0),int(r[14] or 0),int(r[15] or 0),_p2(r[15])),"ok":((r[16] or 0)>0,(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>=2),"pid":r[18]} for r in rows]
     out={"n":len(R),"attente":int((att or [0])[0] or 0),"matchs":len(set((x["night"],x["eq"]) for x in R))//2,"types":{}}
     if not R:
         _pj_cache[lg]=(time.time(),out); return out
