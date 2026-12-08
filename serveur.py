@@ -476,7 +476,7 @@ def adj_players(sk,xg,bpm):
         for k in ("rg","ra","rp","pos","pts"): q.pop(k,None)
         out.append(q)
     return out
-def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None):
+def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None,lg="nhl"):
     d=eq[dom]; x=eq[ext]
     gd=cl.get(dom,{}).get("g"); ge=cl.get(ext,{}).get("g")
     ctx=ctx or {}
@@ -489,6 +489,11 @@ def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None):
     r={"dom":dom,"ext":ext,"heure":heure,"pd":proba(xd,xe),"xd":xd,"xe":xe,"jd":adj_players(cl.get(dom,{}).get("sk",[]),xd,d["bpm"]),"je":adj_players(cl.get(ext,{}).get("sk",[]),xe,x["bpm"]),"gd":gd,"ge":ge,
        "sc":scores_probables(xd,xe),"rd":ctx.get("rd"),"re":ctx.get("re"),"ha":bool(d.get("hgp") and x.get("agp"))}
     if extra: r.update(extra)
+    try:
+        pp_=pepites(r,lg,eq)
+        if pp_: r["pep"]=pp_
+    except Exception as e:
+        print("pepites KO",lg,type(e).__name__,e)
     return r
 # ---- les 2 prochaines soirees de matchs (apres celle de l'onglet Matchs) ----
 JOURS=["lun.","mar.","mer.","jeu.","ven.","sam.","dim."]
@@ -1102,7 +1107,7 @@ def k_build(core):
         ex={"id":g["id"],"utc":datetime.fromtimestamp(g["t"],timezone.utc).isoformat(),"night":kday(g["t"])}
         if jour: ex["jour"]=JOURS[dt.weekday()]+" "+dt.strftime("%d/%m")
         j_=kday(g["t"])
-        return analyse_match(g["dom"],g["ext"],dt.strftime("%H:%M"),eq,cl,ex,{"rd":rmk.get((g["dom"],j_)),"re":rmk.get((g["ext"],j_))})
+        return analyse_match(g["dom"],g["ext"],dt.strftime("%H:%M"),eq,cl,ex,{"rd":rmk.get((g["dom"],j_)),"re":rmk.get((g["ext"],j_))},lg="khl")
     an=[ana(g,False) for g in days.get(today,[]) if g["dom"] in eq and g["ext"] in eq]
     av=[{"date":d_,"games":[ana(g,True) for g in days[d_] if g["dom"] in eq and g["ext"] in eq]} for d_ in sorted(x for x in days if x>today)[:2]]
     live=[{"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":{"in_progress":"LIVE","finished":"FINAL"}.get(g["st"],"FUT"),"per":g["per"] if (g["per"] or 0)>0 else 0,"clock":"","goals":[]} for g in days.get(today,[])]
@@ -1273,6 +1278,8 @@ class Store:
                           "CREATE TABLE IF NOT EXISTS pj(lg TEXT NOT NULL,gid TEXT NOT NULL,pid TEXT NOT NULL,night TEXT NOT NULL,mid TEXT,nom TEXT,eq TEXT,opp TEXT,dom INTEGER,pos TEXT,ln INTEGER,xg REAL,obcm REAL,osv REAL,rep INTEGER,orep INTEGER,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,g INTEGER,a INTEGER,jou INTEGER,created BIGINT NOT NULL,PRIMARY KEY(lg,gid,pid))",
                           "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)"):
                     self._run(q)
+                try: self._run("ALTER TABLE pj ADD COLUMN IF NOT EXISTS pep INTEGER" if self.kind=="postgres" else "ALTER TABLE pj ADD COLUMN pep INTEGER")
+                except Exception: pass   # deja la
                 self.ready=True
             self.err=""
         except Exception as e:
@@ -1549,7 +1556,7 @@ def pj_enregistre(lg,an,eq,nuit):
             if datetime.now(timezone.utc)>dep+timedelta(minutes=5): continue   # deja commence : trop tard pour un vrai pronostic
         except Exception:
             continue
-        pd_=a.get("pd") or 50; n=0
+        pd_=a.get("pd") or 50; n=0; PEP=a.get("pep") or {}
         for cote,L in (("d",a.get("jd")),("e",a.get("je"))):
             moi,lui=(a.get("dom"),a.get("ext")) if cote=="d" else (a.get("ext"),a.get("dom"))
             rep,orep=(a.get("rd"),a.get("re")) if cote=="d" else (a.get("re"),a.get("rd"))
@@ -1558,11 +1565,12 @@ def pj_enregistre(lg,an,eq,nuit):
             for p in L or []:
                 if not p.get("id"): continue
                 poste=p.get("poste") or ""
+                pep_=sum(bit for c_,bit in (("b",1),("a",2),("p",4)) if str(((PEP.get(cote) or {}).get(c_) or {}).get("id"))==str(p["id"]))
                 try:
-                    DB.q("INSERT INTO pj(lg,gid,pid,night,mid,nom,eq,opp,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,jou,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?) ON CONFLICT DO NOTHING",
+                    DB.q("INSERT INTO pj(lg,gid,pid,night,mid,nom,eq,opp,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,jou,created,pep) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?) ON CONFLICT DO NOTHING",
                          (lg,gid,str(p["id"]),a.get("night") or nuit,str(mid),(p.get("nom") or "")[:60],moi,lui,1 if cote=="d" else 0,"D" if poste.startswith("Def") else "F",_ligne(poste),
                           float(xg or 0),float((eq.get(lui) or {}).get("bcm") or 0),_sv01(gadv),rep if isinstance(rep,int) else None,orep if isinstance(orep,int) else None,
-                          int(round(pd_ if cote=="d" else 100-pd_)),int(p.get("but") or 0),int(p.get("passe") or 0),int(p.get("point") or 0),int(time.time())))
+                          int(round(pd_ if cote=="d" else 100-pd_)),int(p.get("but") or 0),int(p.get("passe") or 0),int(p.get("point") or 0),int(time.time()),pep_ or None))
                     n+=1
                 except Exception as e:
                     print("suivi joueurs KO",lg,e); return
@@ -1652,12 +1660,12 @@ def fiab_joueurs(lg):
     c=_pj_cache.get(lg)
     if c and time.time()-c[0]<600: return c[1]
     try:
-        rows=DB.q("SELECT nom,eq,opp,night,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 30000",(lg,),"all") or []
+        rows=DB.q("SELECT nom,eq,opp,night,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid,pep FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 30000",(lg,),"all") or []
         att=DB.q("SELECT COUNT(*) FROM pj WHERE lg=? AND jou IS NULL",(lg,),"one")
     except Exception as e:
         print("fiabilite joueurs KO",e); return None
     R=[{"nom":r[0],"eq":r[1],"opp":r[2],"night":r[3],"dom":r[4],"pos":r[5],"ln":r[6],"xg":r[7],"obcm":r[8],"osv":r[9],"rep":r[10],"orep":r[11],"pw":r[12],
-        "p":(int(r[13] or 0),int(r[14] or 0),int(r[15] or 0),_p2(r[15])),"ok":((r[16] or 0)>0,(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>=2),"pid":r[18]} for r in rows]
+        "p":(int(r[13] or 0),int(r[14] or 0),int(r[15] or 0),_p2(r[15])),"ok":((r[16] or 0)>0,(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>=2),"pid":r[18],"pep":int(r[19] or 0)} for r in rows]
     out={"n":len(R),"attente":int((att or [0])[0] or 0),"matchs":len(set((x["night"],x["eq"]) for x in R))//2,"types":{}}
     if not R:
         _pj_cache[lg]=(time.time(),out); return out
@@ -1676,6 +1684,10 @@ def fiab_joueurs(lg):
           ("Son équipe favorite (60 % ou plus)",lambda x:(x["pw"] or 0)>=60),("Son équipe outsider (40 % ou moins)",lambda x:(x["pw"] or 0)<=40)]
     for t,nom_t,i in TYPES:
         T={"nom":nom_t,"tout":_bilan([(x["p"][i],x["ok"][i]) for x in R]),"cats":[],"tranches":[],"surprises":[],"rates":[],"facteurs":[],"habitues":[]}
+        if i<3:
+            bit=(1,2,4)[i]; pl=[x for x in R if x["pep"]&bit]
+            T["pep"]=_bilan([(x["p"][i],x["ok"][i]) for x in pl])
+            T["pep"]["der"]=[{"n":x["nom"],"eq":x["eq"],"opp":x["opp"],"v":x["p"][i],"ok":x["ok"][i],"d":x["night"],"pid":x["pid"]} for x in sorted(pl,key=lambda x:x["night"],reverse=True)[:8]]
         for k,lab,a_,b_ in CATS:
             d=_bilan([(x["p"][i],x["ok"][i]) for x in R if a_<=x["p"][i]<b_]); d.update({"k":k,"lab":lab,"a":a_,"b":min(b_,100)}); T["cats"].append(d)
         for a_ in range(0,60,10):
@@ -1712,6 +1724,111 @@ def fiab_joueurs(lg):
         out["types"][t]=T
     _pj_cache[lg]=(time.time(),out)
     return out
+# ---- PEPITES : un petit % qui a une vraie occasion ce soir ----
+# Le % de base tient deja compte de l'adversaire (buts attendus, gardien). La pepite ajoute ce que le SUIVI
+# a appris : les situations ou les petits % passent plus souvent que prevu. Au debut (peu de matchs suivis),
+# on part d'a priori prudents ; plus le suivi grossit, plus ce sont les vrais resultats qui decident.
+PEP_T=(("but",0,"b"),("passe",1,"a"),("point",2,"p"))
+PEP_BANDE={0:(6,20),1:(6,20),2:(10,30)}
+PEP_PRIOR={"gfaible":1.10,"perm":1.08,"ouvert":1.08,"advfat":1.05,"l1":1.06,"l2":1.02,"l34":0.94,"gsolide":0.92,"solide":0.93,"ferme":0.93,"fat":0.97,"dom":1.02,"fav":1.03,"outs":0.97}
+PEP_LAB={"gfaible":"gardien adverse en difficulté","perm":"défense adverse perméable","ouvert":"match ouvert","advfat":"adversaire fatigué","l1":"1re ligne","l2":"2e ligne","l34":"bas de l'alignement","gsolide":"gardien adverse solide","solide":"défense adverse solide","ferme":"match fermé","fat":"son équipe est fatiguée","dom":"à domicile","fav":"son équipe est favorite","outs":"son équipe est outsider"}
+PEP_SV={"nhl":(0.895,0.912),"khl":(0.910,0.925),"liiga":(0.905,0.920)}
+_pep_cache={}
+def _pep_facteurs(x,Q):
+    """Les situations qui s'appliquent a une ligne x (meme format que la table pj)."""
+    k=[]
+    if x.get("dom")==1: k.append("dom")
+    ln=x.get("ln")
+    if ln==1: k.append("l1")
+    elif ln==2: k.append("l2")
+    elif (ln or 0)>=3: k.append("l34")
+    o,s_,g=x.get("obcm"),x.get("osv"),x.get("xg")
+    if o:
+        if o>=Q["obcm"][1]: k.append("perm")
+        elif o<=Q["obcm"][0]: k.append("solide")
+    if s_:
+        if s_<=Q["osv"][0]: k.append("gfaible")
+        elif s_>=Q["osv"][1]: k.append("gsolide")
+    if g:
+        if g>=Q["xg"][1]: k.append("ouvert")
+        elif g<=Q["xg"][0]: k.append("ferme")
+    if x.get("orep")==1: k.append("advfat")
+    if x.get("rep")==1: k.append("fat")
+    pw=x.get("pw") or 50
+    if pw>=60: k.append("fav")
+    elif pw<=40: k.append("outs")
+    return k
+def _pep_Q_ligue(lg,eq):
+    """Seuils (bas, haut) quand le suivi est encore trop petit : on se cale sur la ligue de ce soir."""
+    bc=[t.get("bcm") for t in (eq or {}).values() if t.get("bcm")]; bp=[t.get("bpm") for t in (eq or {}).values() if t.get("bpm")]
+    q=lambda v,d:(_qt(v,1/3.0),_qt(v,2/3.0)) if len(v)>=6 else d
+    return {"obcm":q(bc,(2.8,3.2)),"xg":q(bp,(2.8,3.2)),"osv":PEP_SV.get(lg,PEP_SV["nhl"])}
+def pep_modele(lg):
+    c=_pep_cache.get(lg)
+    if c and time.time()-c[0]<600: return c[1]
+    M={"n":0,"Q":None,"t":{}}
+    try:
+        rows=DB.q("SELECT dom,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 20000",(lg,),"all") or []
+    except Exception as e:
+        print("pepites lecture KO",e); rows=[]
+    R=[{"dom":r[0],"ln":r[1],"xg":r[2],"obcm":r[3],"osv":r[4],"rep":r[5],"orep":r[6],"pw":r[7],"p":(int(r[8] or 0),int(r[9] or 0),int(r[10] or 0)),
+        "ok":((r[11] or 0)>0,(r[12] or 0)>0,(r[11] or 0)+(r[12] or 0)>0),"pid":str(r[13])} for r in rows]
+    M["n"]=len(R)
+    if len(R)>=300:
+        M["Q"]={k:(_qt([x[k] for x in R],1/3.0),_qt([x[k] for x in R],2/3.0)) for k in ("obcm","osv","xg")}
+        for x in R: x["f"]=_pep_facteurs(x,M["Q"])
+    for _nom,i,_c in PEP_T:
+        a_,b_=PEP_BANDE[i]; bas=[x for x in R if a_<=x["p"][i]<b_]
+        att=sum(x["p"][i] for x in bas)/100.0; ok=sum(1 for x in bas if x["ok"][i])
+        k_=(ok+20.0)/(att+20.0) if bas else 1.0     # tous les petits % passent-ils plus (ou moins) que prevu ? (prudent)
+        k_=max(0.75,min(1.3,k_)); F={}
+        for key,prior in PEP_PRIOR.items():
+            sub=[x for x in bas if key in (x.get("f") or ())]
+            if not sub: F[key]=prior; continue
+            e_=sum(x["p"][i] for x in sub)/100.0*k_; o_=sum(1 for x in sub if x["ok"][i])
+            lift=o_/e_ if e_ else 1.0; w=len(sub)/(len(sub)+150.0)
+            F[key]=round(max(0.7,min(1.5,prior+(lift-prior)*w)),3)
+        hab={}
+        for x in bas: h=hab.setdefault(x["pid"],[0,0.0,0]); h[0]+=1 if x["ok"][i] else 0; h[1]+=x["p"][i]/100.0; h[2]+=1
+        M["t"][i]={"k":round(k_,3),"F":F,"hab":{p_:h for p_,h in hab.items() if h[2]>=3},"n":len(bas)}
+    _pep_cache[lg]=(time.time(),M)
+    return M
+def pepites(r,lg,eq):
+    """Pour chaque equipe et chaque type (but, passe, point) : le petit % qui a la meilleure occasion ce soir."""
+    M=pep_modele(lg); Q=M["Q"] or _pep_Q_ligue(lg,eq); out={}
+    for cote in ("d","e"):
+        dom_=cote=="d"; L=r.get("jd" if dom_ else "je") or []; lui=r["ext"] if dom_ else r["dom"]
+        pd_=r.get("pd") or 50
+        ctx={"dom":1 if dom_ else 0,"xg":r.get("xd" if dom_ else "xe"),"obcm":(eq.get(lui) or {}).get("bcm"),"osv":_sv01(r.get("ge" if dom_ else "gd")),
+             "rep":r.get("rd" if dom_ else "re"),"orep":r.get("re" if dom_ else "rd"),"pw":round(pd_ if dom_ else 100-pd_)}
+        ctx["rep"]=ctx["rep"] if isinstance(ctx["rep"],int) else None; ctx["orep"]=ctx["orep"] if isinstance(ctx["orep"],int) else None
+        res={}
+        for nom,i,c in PEP_T:
+            T=M["t"].get(i) or {"k":1.0,"F":PEP_PRIOR,"hab":{}}; a_,b_=PEP_BANDE[i]
+            ok_=[p for p in L if p.get("id") and p.get(nom) is not None]
+            top={str(p["id"]) for p in sorted(ok_,key=lambda p:-p[nom])[:3]}
+            best=None
+            for p in ok_:
+                v=p[nom]
+                if str(p["id"]) in top or not (a_<=v<b_): continue
+                x=dict(ctx); x["ln"]=_ligne(p.get("poste") or "")
+                keys=_pep_facteurs(x,Q); mc=1.0; mj=1.0
+                for k in keys:
+                    if k in ("l1","l2","l34"): mj*=T["F"].get(k,1.0)    # ce qui tient au joueur
+                    else: mc*=T["F"].get(k,1.0)                       # ce qui tient au match
+                h=T["hab"].get(str(p["id"])); why=[k for k in sorted(keys,key=lambda k:-T["F"].get(k,1.0)) if T["F"].get(k,1.0)>=1.03][:3]
+                if h and h[1]>0:
+                    mh=max(0.85,min(1.35,1+(h[0]/h[1]-1)*h[2]/(h[2]+12.0))); mj*=mh
+                    if mh>=1.04: why.append("hab")
+                m=max(0.6,min(1.8,mc))*max(0.7,min(1.5,mj)); sc=v*m*T["k"]
+                if best is None or sc>best[0]: best=(sc,m,p,why,h)
+            if best and best[1]>=1.08:
+                sc,m,p,why,h=best; q=min(60.0,2.0*p[nom],sc)   # estimation prudente : jamais plus du double
+                lab=[PEP_LAB[k] for k in why if k in PEP_LAB]
+                if "hab" in why and h: lab.append("passe souvent quand on ne l'attend pas (%d sur %d)"%(h[0],h[2]))
+                res[c]={"id":p["id"],"nom":p.get("nom"),"v":p[nom],"q":int(round(q)),"why":lab}
+        if res: out[cote]=res
+    return out or None
 def settle_loop():
     time.sleep(30)
     while True:
@@ -1842,7 +1959,7 @@ API={("POST","/api/signup"):(api_signup,0),("POST","/api/login"):(api_login,0),(
      ("GET","/api/admin"):(api_admin,2),("POST","/api/admin/reset"):(api_admin_reset,2),("POST","/api/admin/delete"):(api_admin_delete,2)}
 
 if liiga is not None:
-    liiga.init(req=requests, FUSEAU=FUSEAU, JOURS=JOURS, analyse=analyse_match)
+    liiga.init(req=requests, FUSEAU=FUSEAU, JOURS=JOURS, analyse=lambda *a_,**k_: analyse_match(*a_,lg="liiga",**k_))
 
 # ===================== DIAGNOSTIC BLESSES ET COMPOSITIONS =====================
 # Sert a preparer l'etape suivante : on regarde ce que chaque source publie vraiment.
