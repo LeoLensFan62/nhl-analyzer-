@@ -62,10 +62,13 @@ var h='<div class="fi-t">Fiabilité du pronostic</div><div class="fi-g"><div cla
 if(f.tranches&&f.tranches.length){h+='<div class="fi-l">Détail par niveau de confiance</div>';
 f.tranches.forEach(function(t){var ec=t.taux-t.attendu;h+='<div class="fi-r"><span>quand j&#39;annonce <b>'+t.a+' a '+(t.b-1)+'%</b></span><span class="fi-v'+(Math.abs(ec)<=7?' ok':'')+'">'+t.taux+'%</span><span class="tm">'+esc(t.n)+' matchs</span></div>';});
 h+='<div class="small">Si les deux colonnes sont proches, mes pourcentages sont honnêtes. Un écart marqué veut dire que je suis trop (ou pas assez) sûr de moi.</div>';}
+if(f.b5&&f.b5.length)h+='<details class="fj-more"><summary>Détail par tranche de 5 %</summary>'+f.b5.map(function(t){return '<div class="fi-r"><span>annoncé <b>'+t.a+' à '+(t.b>=100?100:t.b-1)+'%</b> <span class="tm">(moy. '+fjN(t.att)+'%)</span></span><span class="fi-v'+(Math.abs(t.reel-t.att)<=5?' ok':'')+'">'+fjN(t.reel)+'%</span><span class="tm">'+t.n+' matchs</span></div>';}).join('')+'</details>';
+if(f.fac&&f.fac.length){h+='<div class="fi-l">Ce qui fait gagner (ou perdre) le favori</div><div class="small">Situation par situation : combien de fois le favori a vraiment gagné, et l&#39;<b>effet propre</b> de la situation, mesuré une fois toutes les autres prises en compte (deux situations qui vont souvent ensemble ne comptent pas deux fois).'+(f.nc!=null?' <b>'+f.nc+'</b> matchs suivis avec tout le contexte (classement, séries, forme, attaque, défense).':'')+'</div>'+rqSplit(f.fac,rqFac,'situations');
+h+='<div class="small">+2 pts = dans cette situation, le favori gagne 2 points de % plus souvent que prévu : moins risqué. &minus;2 pts = plus risqué. &laquo; sûr &raquo; = l&#39;écart est trop grand pour être dû au hasard.</div>';}
 return h;}
 function fiabIns(lg){var el=document.getElementById('fiab_'+lg);if(el)el.innerHTML=fiabTxt(FIAB[lg]);}
 function loadFiab(lg){if(fiabEnCours[lg])return;fiabEnCours[lg]=1;
-jget('fiabilite.json?lg='+lg+'&t='+Date.now(),25000).then(function(d){fiabEnCours[lg]=0;if(d&&d.ok){FIAB[lg]=d.f||{n:0};fiabIns(lg);accRefresh(lg);}}).catch(function(){fiabEnCours[lg]=0;});}
+jget('fiabilite.json?lg='+lg+'&t='+Date.now(),25000).then(function(d){fiabEnCours[lg]=0;if(d&&d.ok){FIAB[lg]=d.f||{n:0};fiabIns(lg);accRefresh(lg);rqRepaint();}}).catch(function(){fiabEnCours[lg]=0;});}
 function fiabHtml(){var lg=fiabLg();if(FIAB[lg]===undefined)loadFiab(lg);
 return '<div class="card fiab" id="fiab_'+lg+'">'+(FIAB[lg]!==undefined?fiabTxt(FIAB[lg]):'<div class="fi-t">Fiabilité du pronostic</div><div class="small">calcul en cours&hellip;</div>')+'</div>';}
 /* ---------- fiabilite des % joueurs (buteur, passeur, point) ---------- */
@@ -105,6 +108,7 @@ var net=fa.filter(function(d){return d.sig||Math.abs((d.lift||1)-1)>=0.12;}),aut
 h+=net.length?net.map(fjFac).join(''):'<div class="small"><b>Aucune situation ne se détache pour l&#39;instant</b> : les petits % passent à peu près pareil partout.</div>';
 if(aut.length)h+='<details class="fj-more"><summary>'+aut.length+' autres situations sans effet net</summary>'+aut.map(fjFac).join('')+'</details>';
 h+='<div class="small">&times;1 = comme les autres petits %. &times;1,5 = dans cette situation, les petits % passent 1,5 fois plus souvent que d&#39;habitude. &laquo; sûr &raquo; = l&#39;écart est trop grand pour être dû au hasard ; sans cette mention, c&#39;est peut-être de la chance.</div>';}
+if(T.rq&&T.rq.length){h+='<div class="fi-l">Tous les % : ce qui les fait passer plus ou moins souvent</div><div class="small">Pour chaque situation : ce qui est vraiment arrivé, et son <b>effet propre</b> (une fois les autres situations prises en compte) : classement, course aux séries, attaque, défense et gardien adverses, forme, fatigue, place dans l&#39;alignement.'+(T.rqn!=null?' <b>'+T.rqn+'</b> cas avec tout le contexte.':'')+'</div>'+rqSplit(T.rq,rqFacJ,'situations')+'<div class="small">&times;1,20 = dans cette situation, les % passent 1,2 fois plus souvent que prévu. &times;0,80 = moins souvent : plus risqué.</div>';}
 if((T.habitues||[]).length){h+='<div class="fi-l">Les habitués des petits %</div><div class="small">Ils passent souvent alors que leur % est bas.</div>';
 T.habitues.forEach(function(x){h+='<div class="fj-l"'+(x.pid?' data-pid="'+esc(String(x.pid))+'"':'')+'><span class="fj-v lo">'+x.att+'%</span><span class="fj-n"><b>'+esc(x.n)+'</b><small>'+esc(x.eq)+' &middot; '+x.fois+' fois sur '+x.sur+' ('+x.reel+'%)</small></span><span class="fj-r">&times;'+fjN(x.ratio)+'</span></div>';});}
 h+='<details class="fj-how"><summary>Comment le % d&#39;un joueur est calculé</summary><div class="small"><p><b>1. Son rythme de la saison.</b> Buts (ou passes, ou points) par match depuis le début de la saison. Ex. 0,20 but par match.</p><p><b>2. Le match du soir.</b> On multiplie par (buts attendus de son équipe ce soir / sa moyenne de buts). Contre une défense qui encaisse beaucoup ou un gardien en difficulté, ça monte ; contre un gros gardien, ça baisse. Ce facteur est limité entre &times;0,6 et &times;1,6.</p><p><b>3. La formule.</b> Chance d&#39;au moins un but = 1 &minus; e<sup>&minus;rythme</sup>. Ex. 0,20 &times; 1,1 = 0,22 &rarr; 20 %.</p><p><b>Pourquoi un petit % ne grimpe pas d&#39;un coup :</b> le rythme se calcule sur toute la saison. Un but de plus sur 25 matchs ne change presque rien. C&#39;est voulu : un doublé isolé ne fait pas d&#39;un joueur un buteur. C&#39;est pour ça que ce tableau cherche plutôt <i>les situations</i> où les petits % passent.</p><p><b>Faible / Moyen / Élevé :</b> moins de 20 %, de 20 à 39 %, 40 % et plus (en surbrillance dans les fiches). &laquo; Fiable &raquo; veut dire que ce qui arrive vraiment reste dans la marge d&#39;erreur normale du hasard.</p></div></details>';
@@ -127,8 +131,105 @@ var T=[['But',p.but,40],['Passe',p.passe,40],['Point',p.point,50],['2 pts ou +',
 return '<div class="card chs"><div class="fi-t">'+(r.jour?'Ses chances au prochain match':'Ses chances ce soir')+'</div><div class="chs-m">'+esc(r.eq)+(r.dom?' vs ':' @ ')+esc(r.opp)+' &middot; '+(r.jour?esc(dlabel(r.jour))+' ':'')+esc(a.heure||'')+'</div><div class="chs-g">'+
 T.map(function(t){return '<div class="chs-t'+(t[1]!=null&&t[1]>=t[2]?' hi':'')+'"><b class="cnt" data-v="'+(t[1]==null?0:t[1])+'">'+(t[1]==null?'–':t[1])+'</b><i>%</i><span>'+t[0]+'</span></div>';}).join('')+
 '</div><div class="small">Sa moyenne de la saison, ajustée au match : force de l&#39;adversaire, son gardien et le lieu. &laquo; 2 pts ou + &raquo; = au moins 2 points (buts + passes) dans le match.</div></div>';}
+/* ---------- risques : % realiste, niveau de risque et raisons (match + joueurs) ---------- */
+var RQL={fdom:'Favori à domicile',fext:'Favori à l&#39;extérieur',ecart:'Gros écart au classement en faveur du favori',inv:'Favori moins bien classé que son adversaire',proche:'Équipes proches au classement',ffat:'Favori fatigué (2e match en 2 soirs)',ofat:'Adversaire fatigué (2e match en 2 soirs)',ffo:'Favori en forme (10 derniers matchs)',fmal:'Favori en difficulté (10 derniers matchs)',ofo:'Adversaire en forme (10 derniers matchs)',omal:'Adversaire en difficulté (10 derniers matchs)',ocourse:'L&#39;adversaire joue sa place en séries',fcourse:'Le favori joue sa place en séries',fconf:'Favori déjà bien placé pour les séries',oloin:'Adversaire presque hors course pour les séries',floin:'Favori presque hors course pour les séries',debut:'Début de saison : classement encore peu parlant',series:'Fin de saison / séries',riv:'Match de division (rivaux directs)',fatt:'Le favori a une des meilleures attaques',odef:'L&#39;adversaire a une des meilleures défenses',operm:'L&#39;adversaire a une des défenses les plus perméables',ouvert:'Match ouvert : beaucoup de buts attendus',ferme:'Match fermé : peu de buts attendus'};
+var RJL={dom:'à domicile',ext:'à l&#39;extérieur',l1:'1re ligne',l2:'2e ligne',l34:'bas de l&#39;alignement',D:'défenseur',perm:'défense adverse perméable',solide:'défense adverse solide',gfaible:'gardien adverse en difficulté',gsolide:'gardien adverse solide',ouvert:'beaucoup de buts attendus pour son équipe',ferme:'peu de buts attendus pour son équipe',advfat:'adversaire fatigué',fat:'son équipe est fatiguée',fav:'son équipe est favorite',outs:'son équipe est outsider',attfort:'une des meilleures attaques',attfaible:'une des attaques les plus faibles',advmieux:'adversaire bien mieux classé',advmoins:'adversaire bien moins bien classé',course:'son équipe joue sa place en séries',confort:'son équipe est déjà bien placée',advcourse:'l&#39;adversaire joue sa place en séries',advloin:'l&#39;adversaire n&#39;a presque plus rien à jouer',forme:'son équipe est en forme',mal:'son équipe est en difficulté',advmal:'adversaire en difficulté'};
+var RQN=['faible','modéré','élevé'],RQX={},rqOpen={};
+function rqCap(s){s=String(s||'');return s.charAt(0).toUpperCase()+s.slice(1);}
+function rqOrd(n){n=+n;return n===1?'1er':n+'e';}
+function rqPt(v){var a=Math.abs(v||0),s=fjN(a.toFixed(1).replace(/\.0$/,''));return (v>0?'+':(v<0?'&minus;':''))+s+' pt'+(a>=2?'s':'');}
+function rqPts(n){n=Math.abs(n);return n+' pt'+(n>1?'s':'');}
+function rqEnj(c){if(!c)return '';var ec=c.ec||0,cf=c.grp?' de sa conférence':'',p=rqOrd(c.pos)+cf+' : ';
+if(c.enj==='debut')return p+'début de saison, tout reste ouvert';
+if(c.enj==='series')return p+'saison régulière terminée';
+if(c.pos<=c.N){if(c.enj==='confort')return p+'place en séries quasi assurée ('+rqPts(ec)+' d&#39;avance)';return p+(ec<=0?'à égalité de points avec le 1er non qualifié':rqPts(ec)+' d&#39;avance sur le '+rqOrd(c.N+1));}
+return p+(c.enj==='loin'?'presque hors course, ':'')+(ec>=0?'à égalité de points avec la '+rqOrd(c.N)+' place':'à '+rqPts(ec)+' de la '+rqOrd(c.N)+' place');}
+function rqEnjC(c){if(!c)return '–';var ec=c.ec||0,t;
+if(c.enj==='debut')t='début de saison';else if(c.enj==='series')t='saison finie';else if(c.enj==='confort')t='quasi qualifié';else if(c.enj==='loin')t='presque hors course';
+else if(c.pos<=c.N)t=(c.enj==='course'?'qualifié de justesse':'qualifié')+' (+'+Math.max(0,ec)+')';else t=(c.enj==='course'?'juste derrière la ligne':'non qualifié')+' ('+ec+')';
+return rqOrd(c.pos)+(c.grp?' conf.':'')+'<small>'+t+'</small>';}
+function rqL10(ab){var t=S.eq[ab];if(!t||t.l10v==null)return '';return esc(ab)+' : '+t.l10v+'-'+t.l10d+'-'+(t.l10dp||0)+' sur les 10 derniers matchs';}
+function rqDet(k,a){var R=a.rq,fav=R.fav==='d'?a.dom:a.ext,adv=R.fav==='d'?a.ext:a.dom,cf=(S.eq[fav]||{}).cx,ca=(S.eq[adv]||{}).cx;
+switch(k){case 'ecart':case 'inv':case 'proche':return cf&&ca?esc(fav)+' '+rqOrd(cf.rk)+', '+esc(adv)+' '+rqOrd(ca.rk)+' (sur '+cf.n+')':'';
+case 'ocourse':case 'oloin':return ca?esc(adv)+' '+rqEnj(ca):'';
+case 'fcourse':case 'fconf':case 'floin':return cf?esc(fav)+' '+rqEnj(cf):'';
+case 'ffo':case 'fmal':return rqL10(fav);
+case 'ofo':case 'omal':return rqL10(adv);
+case 'ffat':case 'ofat':return 'joue déjà la veille';
+case 'fatt':return cf?esc(fav)+' : '+fjN((+cf.bpm).toFixed(1))+' buts marqués par match ('+rqOrd(cf.ar)+')':'';
+case 'odef':case 'operm':return ca?esc(adv)+' : '+fjN((+ca.bcm).toFixed(1))+' buts encaissés par match ('+rqOrd(ca.dr)+')':'';
+case 'ouvert':case 'ferme':return a.xd!=null&&a.xe!=null?fjN((+a.xd + +a.xe).toFixed(1))+' buts attendus au total':'';}
+return '';}
+function rqCtx(a){var T=[a.ext,a.dom].map(function(ab){var t=S.eq[ab]||{};return {ab:ab,t:t,c:t.cx};});
+if(!T[0].c||!T[1].c)return '<div class="small">Classement indisponible pour le moment.</div>';
+var R=[['Classement',function(o){return rqOrd(o.c.rk)+' / '+o.c.n;}],['Séries',function(o){return rqEnjC(o.c);}],
+['Attaque',function(o){return fjN((+o.c.bpm).toFixed(1))+'<small>buts/match &middot; '+rqOrd(o.c.ar)+'</small>';}],
+['Défense',function(o){return fjN((+o.c.bcm).toFixed(1))+'<small>encaissés/match &middot; '+rqOrd(o.c.dr)+'</small>';}],
+['Forme',function(o){return o.t.l10v!=null?o.t.l10v+'-'+o.t.l10d+'-'+(o.t.l10dp||0)+'<small>10 derniers'+(o.c.fo!=null?' &middot; '+Math.round(o.c.fo*100)+' % des pts':'')+'</small>':'–';}],
+['Repos',function(o){var j=o.ab===a.dom?a.rd:a.re;return j===1?'<b class="dn">2e soir de suite</b>':(j==null?'–':j+' jours');}]];
+return '<table class="rq-ctx"><tr><th></th><th>'+esc(a.ext)+'</th><th>'+esc(a.dom)+'</th></tr>'+R.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1](T[0])+'</td><td>'+r[1](T[1])+'</td></tr>';}).join('')+'</table>';}
+function rqJp(J,X,i,v,poste){var b=0;[10,20,30,40,50].forEach(function(s,j){if(v>=s)b=j+1;});var c=((J.cal||[])[i]||[])[b]||1,m=/(\d)/.exec(poste||''),n=m?+m[1]:0,
+ln=n===1?'l1':(n===2?'l2':(n>=3?'l34':'')),ml=ln?(((J.ln||{})[ln]||[1,1,1])[i]||1):1;if(/^Def/.test(poste||''))ml*=(((J.ln||{}).D||[1,1,1])[i]||1);
+var r=Math.round(v*c*X.m[i]*ml);return Math.max(Math.max(1,Math.round(v/2)),Math.min(Math.min(95,v*2),r));}
+function rqJ(a){var J=a.rq.j,h='';[['e',a.ext,a.je],['d',a.dom,a.jd]].forEach(function(s){var X=J[s[0]];if(!X)return;
+h+='<div class="rq-jt"><b>'+esc(s[1])+'</b>'+[['Buteurs',0],['Passeurs',1],['Points',2]].map(function(t){var m=X.m[t[1]];return '<span class="rq-m '+(m>=1.04?'up':(m<=0.96?'dn':''))+'">'+t[0]+' &times;'+fjN(m.toFixed(2))+'</span>';}).join('')+'</div>';
+var why=(X.k||[]).filter(function(z){return Math.abs(z[1]-1)>=0.02;}).slice(0,4).map(function(z){return '<span class="'+(z[1]>1?'up':'dn')+'">'+(z[1]>1?'&#9650; ':'&#9660; ')+(RJL[z[0]]||esc(z[0]))+(z[2]>=30?'':' <i>a priori</i>')+'</span>';}).join('');
+if(why)h+='<div class="rq-jw">'+why+'</div>';
+[['but',0,'Buteur'],['point',2,'Point']].forEach(function(t){var L=(s[2]||[]).filter(function(p){return p[t[0]]!=null&&p.id!=null;}).sort(function(p,q){return q[t[0]]-p[t[0]];}).slice(0,3);if(!L.length)return;
+h+='<div class="rq-jl"><i>'+t[2]+'</i>'+L.map(function(p){var v=p[t[0]],r=rqJp(J,X,t[1],v,p.poste);return '<span><span class="pl" data-pid="'+esc(String(p.id))+'">'+esc(shortN(p.nom))+'</span> '+v+'%'+(r!==v?' &rarr; <b class="'+(r>v?'up':'dn')+'">&asymp;'+r+'%</b>':'')+'</span>';}).join('')+'</div>';});});
+return h+'<div class="small">&times;1 = comme d&#39;habitude. &times;1,10 = dans ce match, les % de l&#39;équipe ont tendance à passer 10 % plus souvent. &laquo; a priori &raquo; = pas encore vérifié sur assez de matchs.</div>';}
+function rqHtml(a){var R=a&&a.rq;if(!R)return '<div class="small">Analyse indisponible pour ce match.</div>';var lg=fiabLg(),F=FIAB[lg];if(F===undefined)loadFiab(lg);
+var fav=R.fav==='d'?a.dom:a.ext,ft=S.eq[fav]||{},dif=R.pr-R.p;
+var h='<div class="rq-top"><div class="rq-big nv'+R.nv+'"><b>'+R.pr+'%</b><span>réaliste</span></div><div class="rq-sum">Favori annoncé : <b>'+esc(ft.nom||fav)+' '+R.p+' %</b>.<br>'+
+(Math.abs(dif)<2?'Dans ce genre de situation, ce % tient la route.':(dif<0?'Dans ce genre de situation, ce % est <b>trop optimiste</b> de '+rqPts(dif)+'.':'Dans ce genre de situation, le favori gagne <b>plus souvent</b> que ce % (+'+rqPts(dif)+').'))+
+'<br><span class="rq-nv nv'+R.nv+'">Risque '+RQN[R.nv]+'</span> &asymp; '+(100-R.pr)+' % de chances que '+esc(fav)+' ne gagne pas.</div></div>';
+var tb=null;if(F&&F.b5)F.b5.forEach(function(b){if(R.p>=b.a&&R.p<b.b)tb=b;});
+h+='<div class="fi-l">Ce que disent les matchs déjà suivis</div>';
+if(F===undefined)h+='<div class="small">chargement&hellip;</div>';
+else if(!tb||tb.n<10)h+='<div class="small">Pas encore assez de matchs suivis autour de '+R.p+' % ('+(tb?tb.n:0)+') pour juger cette tranche : ce sont surtout les situations ci-dessous qui comptent.</div>';
+else h+='<div class="small">Quand le favori est annoncé entre <b>'+tb.a+' et '+(tb.b>=100?100:tb.b-1)+' %</b>, il a gagné <b>'+fjN(tb.reel)+' %</b> du temps ('+tb.n+' matchs, annoncé en moyenne '+fjN(tb.att)+' %)'+(Math.abs(tb.reel-tb.att)<=4?' : tranche fiable.':(tb.reel<tb.att?' : tranche un peu trop optimiste.':' : tranche plutôt prudente.'))+'</div>';
+h+='<div class="fi-l">Ce qui joue pour ou contre le favori</div>';
+var L=R.f||[];if(!L.length)h+='<div class="small">Rien de particulier.</div>';
+L.forEach(function(x){var k=x[0],v=x[1],n=x[2]||0,c=v>=0.3?'up':(v<=-0.3?'dn':'nt'),d=rqDet(k,a);
+h+='<div class="rq-f '+c+'"><span class="rq-ar">'+(c==='up'?'&#9650;':(c==='dn'?'&#9660;':'&bull;'))+'</span><span class="rq-fl">'+(RQL[k]||esc(k))+(d?'<small>'+d+'</small>':'')+'</span><span class="rq-fv">'+(c==='nt'?'sans effet':rqPt(v))+'<small>'+(n>=30?'vérifié sur '+n+' matchs':'a priori'+(n?' ('+n+' matchs)':''))+'</small></span></div>';});
+h+='<div class="fi-l">Le contexte</div>'+rqCtx(a);
+if(R.j)h+='<div class="fi-l">Les % joueurs de ce match</div>'+rqJ(a);
+return h+'<details class="fj-how"><summary>Comment c&#39;est calculé</summary><div class="small"><p><b>1.</b> Le % de base vient des buts attendus des deux équipes : attaque, défense, gardiens, domicile, fatigue.</p><p><b>2.</b> Avant chaque match, le site garde ce % avec le contexte : classement, course aux séries, forme sur 10 matchs, attaque et défense. Après le match, il note qui a gagné et qui a marqué.</p><p><b>3.</b> Pour chaque situation, il compare ce qui est arrivé à ce qui était annoncé. Si les favoris fatigués gagnent moins souvent que prévu, cette situation compte en négatif.</p><p><b>4.</b> Tant qu&#39;une situation a moins de 30 matchs suivis, son effet est une estimation de départ prudente (&laquo; a priori &raquo;), corrigée petit à petit par les vrais résultats.</p><p><b>Risque :</b> faible si le % réaliste est d&#39;au moins 68 %, modéré de 58 à 67 %, élevé en dessous. Même un risque faible n&#39;est jamais une certitude.</p></div></details>';}
+function rqLabel(a,op){var R=a.rq,fav=R.fav==='d'?a.dom:a.ext;return '<b>'+(op?'&#9662;':'&#9656;')+' Risque <i class="rq-nv nv'+R.nv+'">'+RQN[R.nv]+'</i></b><span>'+esc(fav)+' '+R.p+'% &rarr; &asymp;'+R.pr+'% réaliste</span>';}
+function rqBox(a,key){if(!a||!a.rq)return '';var k='rq'+key,op=!!rqOpen[k];RQX[k]={a:a,kp:S.kp||''};
+return '<button class="pbtn rqb" data-rq="'+esc(k)+'">'+rqLabel(a,op)+'</button><div class="rq" data-rqp="'+esc(k)+'" style="display:'+(op?'block':'none')+'">'+(op?rqHtml(a):'')+'</div>';}
+function rqPaint(k){var e=RQX[k],el=document.querySelector('[data-rqp="'+k+'"]');if(!e||!el||el.style.display==='none')return;el.innerHTML=e.kp?withK(function(){return rqHtml(e.a);}):rqHtml(e.a);}
+function rqRepaint(){Object.keys(rqOpen).forEach(rqPaint);}
+document.addEventListener('click',function(ev){var t=ev.target;if(!t||!t.closest)return;var b=t.closest('[data-rq]');if(!b)return;var k=b.getAttribute('data-rq'),e=RQX[k],el=document.querySelector('[data-rqp="'+k+'"]');if(!e||!el)return;
+var op=el.style.display==='none';el.style.display=op?'block':'none';if(op){rqOpen[k]=1;rqPaint(k);}else delete rqOpen[k];
+if(b.classList.contains('rq-row'))b.classList.toggle('on',op);else b.innerHTML=e.kp?withK(function(){return rqLabel(e.a,op);}):rqLabel(e.a,op);});
+/* la liste des prochains matchs, dans l'onglet Fiabilite */
+function rqJours(){var J=[],lv,soir=[];(S.an||[]).forEach(function(a){lv=liveOf(a);var et=lv?lv.etat:'';if(et==='LIVE'||et==='CRIT'||et==='FINAL'||et==='OFF')return;if(a.rq)soir.push(a);});
+if(soir.length)J.push({t:'Ce soir',g:soir,d:'s'});
+var av=S.kp?(S.av||[]):(AV||[]);av.forEach(function(D){var g=(D.games||[]).filter(function(a){return a.rq;});if(g.length)J.push({t:rqCap(dlong(D.date)),g:g,d:D.date});});
+return J;}
+function rqRow(a,key){var R=a.rq,fav=R.fav==='d'?a.dom:a.ext,k='rq'+key,op=!!rqOpen[k];RQX[k]={a:a,kp:S.kp||''};
+var why=(R.f||[]).filter(function(x){return Math.abs(x[1])>=0.3;}).slice(0,2).map(function(x){return '<span class="'+(x[1]>0?'up':'dn')+'">'+(x[1]>0?'&#9650; ':'&#9660; ')+(RQL[x[0]]||esc(x[0]))+'</span>';}).join('');
+return '<button class="rq-row'+(op?' on':'')+'" data-rq="'+esc(k)+'"><span class="rq-mt"><b>'+esc(a.ext)+' @ '+esc(a.dom)+'</b><small>'+esc(a.heure||'')+'</small></span><span class="rq-nv nv'+R.nv+'">'+RQN[R.nv]+'</span><span class="rq-pp">'+esc(fav)+' '+R.p+'% &rarr; <b>&asymp;'+R.pr+'%</b></span>'+(why?'<span class="rq-why">'+why+'</span>':'')+'</button><div class="rq rq-in" data-rqp="'+esc(k)+'" style="display:'+(op?'block':'none')+'">'+(op?rqHtml(a):'')+'</div>';}
+function rqListIn(){var lg=fiabLg(),J=rqJours(),h='<div class="fi-t">&#9888;&#65039; Risques des prochains matchs</div>';
+if(!S.kp&&!AV&&!avLoading)loadAvenir();
+if(!J.length)return h+'<div class="small">'+(!S.kp&&!AV?'Chargement des prochains matchs&hellip;':'Aucun match à venir pour le moment.')+'</div>';
+var c=[0,0,0];J.forEach(function(j){j.g.forEach(function(a){c[a.rq.nv]++;});});
+h+='<div class="rq-cnt"><span class="rq-nv nv2">'+c[2]+' élevé'+(c[2]>1?'s':'')+'</span><span class="rq-nv nv1">'+c[1]+' modéré'+(c[1]>1?'s':'')+'</span><span class="rq-nv nv0">'+c[0]+' faible'+(c[0]>1?'s':'')+'</span></div>';
+h+='<div class="small">Pour chaque match : le % annoncé du favori, le % <b>réaliste</b> d&#39;après les matchs déjà suivis dans les mêmes situations (classement, enjeux, attaque, défense, forme, fatigue), et le risque qu&#39;il ne passe pas. Touche un match pour tout voir.</div>';
+J.forEach(function(j){h+='<div class="fi-l">'+esc(j.t)+'</div>'+j.g.map(function(a){return rqRow(a,'L'+lg+(a.id||'')+a.ext+a.dom+j.d);}).join('');});
+return h;}
+function rqListHtml(){return '<div class="card rqlist" id="rql_'+fiabLg()+'">'+rqListIn()+'</div>';}
+function rqListPaint(){var el=document.getElementById('rql_nhl');if(el&&LG==='nhl')el.innerHTML=rqListIn();}
+function rqFac(d){var e=d.eff||0,c=e>=0.3?'up':(e<=-0.3?'dn':''),w=Math.min(50,Math.abs(e)*6);
+return '<div class="fj-f rq-fa '+c+'"><div class="fj-fl">'+(RQL[d.k]||esc(d.k))+(d.sig?' <em>sûr</em>':'')+'</div><div class="rq-fb"><span style="'+(e>=0?'left:50%':'right:50%')+';width:'+w+'%"></span><i></i></div><div class="fj-fv"><b>'+(c?rqPt(e):'sans effet')+'</b><small>'+(d.n?'favori gagnant '+fjN(d.reel)+' % (annoncé '+fjN(d.att)+' %) &middot; '+d.n+' matchs':'pas encore observé')+(d.n<30?' &middot; a priori '+rqPt(d.pri):'')+'</small></div></div>';}
+function rqFacJ(d){var r=d.lift||1,c=r>=1.04?'up':(r<=0.96?'dn':''),w=Math.min(100,r*50);
+return '<div class="fj-f '+c+'"><div class="fj-fl">'+rqCap(RJL[d.k]||esc(d.k))+(d.sig?' <em>sûr</em>':'')+'</div><div class="fj-fb"><span style="width:'+w+'%"></span><i></i></div><div class="fj-fv"><b>&times;'+fjN(r)+'</b><small>'+(d.n?'passe '+fjN(d.reel)+' % (annoncé '+fjN(d.att)+' %) &middot; '+d.n+' cas':'pas encore observé')+(d.n<30?' &middot; a priori':'')+'</small></div></div>';}
+function rqSplit(L,fn,lab){var v=L.filter(function(d){return d.n>=30;}),p=L.filter(function(d){return d.n<30;}),h='';
+h+=v.length?v.map(fn).join(''):'<div class="small">Aucune situation n&#39;a encore 30 cas suivis : ci-dessous, les estimations de départ.</div>';
+if(p.length)h+='<details class="fj-more"'+(v.length?'':' open')+'><summary>'+p.length+' '+lab+' encore en observation (a priori)</summary>'+p.map(fn).join('')+'</details>';return h;}
 /* ---------- onglet Fiabilite ---------- */
-function rFiab(){return '<h2>Fiabilité des pronostics</h2><div class="small" style="margin:-4px 0 10px">Le site garde chaque pronostic avant le match, puis vérifie ce qui s&#39;est vraiment passé. Tout est recalculé automatiquement.</div>'+fiabHtml()+fjHtml();}
+function rFiab(){return '<h2>Fiabilité des pronostics</h2><div class="small" style="margin:-4px 0 10px">Le site garde chaque pronostic avant le match, puis vérifie ce qui s&#39;est vraiment passé. Tout est recalculé automatiquement.</div>'+rqListHtml()+fiabHtml()+fjHtml();}
 function fiabLink(){return '<button class="pbtn fiablink" data-go-fiab="1"><b>&#9673; Fiabilité des pronostics</b><span>matchs et joueurs : est-ce que mes % tiennent ?</span></button>';}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;var b=t.closest('[data-go-fiab]');if(!b)return;navGo(LG,'fiab');});
 /* ---------- MENU LATERAL ---------- */
@@ -148,7 +249,7 @@ h+='<button class="drw-i" data-nav="'+lg+'|'+v+'|q|"><span>&#128269; Rechercher 
 if(top.length){h+='<div class="drw-h">À surveiller ce soir (chance de but)</div>';top.slice(0,5).forEach(function(p){h+='<button class="drw-i" data-nav="'+lg+'|'+v+'|p|'+esc(String(p.id))+'"><span>'+esc(p.nom)+'</span><b>'+p.but+'%</b></button>';});}
 var t2=top.slice().sort(function(p,q){return (q.p2||0)-(p.p2||0);});if(t2.length&&t2[0].p2!=null){h+='<div class="drw-h">Le plus de chances de faire 2 points ou +</div>';t2.slice(0,5).forEach(function(p){h+='<button class="drw-i" data-nav="'+lg+'|'+v+'|p|'+esc(String(p.id))+'"><span>'+esc(p.nom)+'</span><b>'+p.p2+'%</b></button>';});}
 [['but','Meilleurs buteurs de la saison'],['pas','Meilleurs passeurs de la saison']].forEach(function(k){var L=D[k[0]]||[];if(!L.length)return;h+='<div class="drw-h">'+k[1]+'</div>';L.slice(0,5).forEach(function(p){if(!p.id)return;h+='<button class="drw-i" data-nav="'+lg+'|'+v+'|p|'+esc(String(p.id))+'"><span>'+esc(((p.prenom||'').charAt(0)?(p.prenom||'').charAt(0)+'. ':'')+(p.nom||''))+' <small>'+esc(p.eq||'')+'</small></span><b>'+p.val+'</b></button>';});});return h;}
-if(v==='fiab'){return [['m','Pronostic des matchs'],['b','% Buteur'],['a','% Passeur'],['p','% Point'],['2','% 2 points ou +']].map(function(x){return '<button class="drw-i" data-nav="'+lg+'|fiab|f|'+x[0]+'"><span>'+x[1]+'</span></button>';}).join('');}
+if(v==='fiab'){return [['r','Risques des prochains matchs'],['m','Pronostic des matchs'],['b','% Buteur'],['a','% Passeur'],['p','% Point'],['2','% 2 points ou +']].map(function(x){return '<button class="drw-i" data-nav="'+lg+'|fiab|f|'+x[0]+'"><span>'+x[1]+'</span></button>';}).join('');}
 return '';}
 function drwBuild(){var el=document.getElementById('drw');if(!el)return;var lg=LG,D=drwData(lg),cur=drwCur();
 var h='<div class="drw-top"><b>Menu</b><button class="drw-x" id="drwx" aria-label="Fermer le menu">&#10005;</button></div>';
@@ -167,7 +268,7 @@ function whenEl(sel,fn,n){n=n||0;var el=document.querySelector(sel);if(el){fn(el
 function navGo(lg,v,k,x){drwShow(false);
 if(v==='search'){if(lg!==LG)setLeague(lg);var q=document.getElementById('q');if(q)q.focus();return;}
 if(v==='leg'){if(lg!==LG)setLeague(lg);var lb=document.getElementById('leg');if(lb&&lb.classList.contains('hide')){var b=document.getElementById('legbtn');if(b)b.click();}whenEl('#legbtn',function(b){try{b.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}});return;}
-if(v==='fiab'&&k==='f'&&x!=='m')FJT=x;
+if(v==='fiab'&&k==='f'&&x!=='m'&&x!=='r')FJT=x;
 if(lg!==LG)setLeague(lg);
 if(lg==='nhl'){if(v==='fiches'){if(k==='p'){selPlayer=String(x);plBack=null;plFromLink=false;}else{selPlayer=null;plBack=null;plFromLink=false;}}if(v==='equipes')selTeam=k==='t'?x:null;
 vue=v;setTab(v);render(true);}
@@ -175,7 +276,7 @@ else{if(v==='joueurs'){kBack=null;kSelPl=k==='p'?String(x):null;if(k!=='p'){kPlT
 try{window.scrollTo(0,0);}catch(e){}
 var root=lg==='nhl'?'#content':'#kc';
 if(v==='matchs'&&k==='m'){var p=x.split('@'),key=(lg==='nhl'?'':(LIGUES[lg]||{}).kp||'k')+'m'+p[0]+p[1];whenEl(root+' [data-tog="'+key+'"]',function(el){var c=el.closest('.card')||el;try{c.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}c.classList.add('drw-flash');setTimeout(function(){c.classList.remove('drw-flash');},1800);});}
-if(v==='fiab'&&k==='f')whenEl(root+(x==='m'?' .fiab:not(.fj)':' .fj'),function(el){try{el.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}});
+if(v==='fiab'&&k==='f')whenEl(root+(x==='r'?' .rqlist':(x==='m'?' .fiab:not(.fj)':' .fj')),function(el){try{el.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}});
 if((v==='fiches'||v==='joueurs')&&k==='q')whenEl(lg==='nhl'?'#pq':'#kpq',function(q){q.focus();});}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
 if(t.closest('#menub')){drwShow(!drwOpen);return;}
@@ -244,7 +345,7 @@ h+='<div class="teams"><div class="team"><div class="logo"><img src="'+esc(x.log
 h+='<div class="time">'+(a.jour?a.jour+' &middot; ':'')+a.heure+' (ton heure)</div>';
 h+='<div class="xg"><span class="n cnt" data-v="'+a.xe+'">'+a.xe+'</span><span class="l">BUTS PREVUS</span><span class="n cnt" data-v="'+a.xd+'">'+a.xd+'</span></div><div class="bar"><span class="e" style="width:'+pe+'%"></span><span class="d" style="width:'+pd+'%"></span></div><div class="probs"><span>'+esc(a.ext)+' '+pe+'%<sup class="m">**</sup>'+(o.md==='live'?arr(pe,100-o.pre,(S.kp||'')+'G'+a.ext+a.dom+'e'):'')+'</span><span>'+esc(a.dom)+' '+pd+'%<sup class="m">**</sup>'+(o.md==='live'?arr(pd,o.pre,(S.kp||'')+'G'+a.ext+a.dom+'d'):'')+'</span></div>'+(o.md==='live'?'<div class="ppre">avant le match : '+esc(a.ext)+' '+(100-o.pre)+'% &middot; '+esc(a.dom)+' '+o.pre+'%</div>':'')+(o.md==='final'?'<div class="ppre">pronostic d&#39;avant match</div>'+verdict(o.pre,o.win):'')+scLine(a,o.md);
 if(a.ge||a.gd)h+='<div class="goalies">Gardiens probables : '+(a.ge?esc(a.ge.nom):'?')+(a.ge&&a.ge.arret?' ('+Math.round(a.ge.arret*100)+'%)':'')+' &middot; '+(a.gd?esc(a.gd.nom):'?')+(a.gd&&a.gd.arret?' ('+Math.round(a.gd.arret*100)+'%)':'')+'</div>';
-return h+pbox(a,key)+cmpBox(a,key)+bcard(o.lv||{ext:a.ext,dom:a.dom,etat:'FUT',goals:[]},a,'B'+key)+'</div>';}
+return h+(o.md!=='final'?rqBox(a,key):'')+pbox(a,key)+cmpBox(a,key)+bcard(o.lv||{ext:a.ext,dom:a.dom,etat:'FUT',goals:[]},a,'B'+key)+'</div>';}
 function rMatchs(){if(!S.an.length)return '<div class="status">Aucun match aujourd&#39;hui. Regarde l&#39;onglet À venir.</div>';var h='<div class="plcount">Matchs du jour &middot; heures de Paris</div>';S.an.forEach(function(a){var lv=liveOf(a);var pre=Math.round(a.pd||0),et=lv?lv.etat:'',md=(et==='LIVE'||et==='CRIT')?'live':((et==='FINAL'||et==='OFF')?'final':'pre');var pd=md==='live'?liveProba(a,lv):pre;if(isNaN(pd))pd=50;var fl=(lv&&flashSet[lv.ext+"@"+lv.dom])?' flash':'';var ban='';if(lv&&(lv.etat==='LIVE'||lv.etat==='CRIT')){ban='<div class="mtop"><span class="score">'+esc(lv.ext)+' '+flap(lv.se,(S.kp||'')+'m'+lv.ext+lv.dom+'e')+' - '+flap(lv.sd,(S.kp||'')+'m'+lv.ext+lv.dom+'d')+' '+esc(lv.dom)+'</span> <span class="live">LIVE P'+lv.per+(lv.clock?' '+lv.clock:'')+'</span></div>';}else if(lv&&(lv.etat==='FINAL'||lv.etat==='OFF')){ban='<div class="mtop fin"><span class="score">'+esc(lv.ext)+' '+flap(lv.se,(S.kp||'')+'m'+lv.ext+lv.dom+'e')+' - '+flap(lv.sd,(S.kp||'')+'m'+lv.ext+lv.dom+'d')+' '+esc(lv.dom)+'</span><span class="live">FINAL</span></div>';}h+=gameCard(a,(S.kp||'')+'m'+a.ext+a.dom,{lv:lv,pd:pd,ban:ban,fl:fl,md:md,pre:pre,win:md==='final'?(lv.sd>lv.se?'d':(lv.se>lv.sd?'e':'')):''});});return h+fiabLink();}
 function pct(v){return v==null||v===''?'–':v+'%';}
 function teamBlock(ab,list){var te=S.eq[ab];var h='<div class="pbt">'+(te&&te.logo?'<img src="'+esc(te.logo)+'" alt="">':'')+esc(te?te.nom:ab)+'</div>';if(!list||!list.length)return h+'<div class="small">Données joueurs indisponibles pour le moment.</div>';var L=list.slice().sort(function(p,q){return (q.point||0)-(p.point||0);});h+='<table class="gl10 ptab"><tr><th class="l">Joueur</th><th>But<sup class="m">*</sup></th><th>Passe<sup class="m">***</sup></th><th>Point</th><th title="Au moins 2 points dans le match">2+ pts</th></tr>';L.forEach(function(p){h+='<tr'+(p.id?' data-pid="'+esc(p.id)+'"':'')+'><td class="l w">'+esc(p.nom)+' <span class="tm">'+esc(p.poste||'')+'</span></td><td'+(p.but>=40?' class="hl"':'')+'>'+pct(p.but)+'</td><td'+(p.passe>=40?' class="hl"':'')+'>'+pct(p.passe)+'</td><td'+(p.point>=50?' class="hl"':'')+'>'+pct(p.point)+'</td><td'+(p.p2>=25?' class="hl"':'')+'>'+pct(p.p2)+'</td></tr>';});return h+'</table>';}
@@ -260,7 +361,7 @@ function dlabel(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+
 function dlong(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+'T12:00:00');return ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][x.getDay()]+' '+x.getDate()+' '+['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'][x.getMonth()];}
 function rAvenir(){return '<div id="avc"></div>';}
 function wireAvenir(){drawAvenir();if(!AV||Date.now()-avT>1800000)loadAvenir();}
-function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();var inc=AV.some(function(x){return (x.games||[]).some(function(a){return !(a.jd&&a.jd.length&&a.je&&a.je.length);});});if(inc){avT=Date.now()-1680000;setTimeout(function(){if(vue==='avenir'&&LG==='nhl')loadAvenir();},125000);}}if(!AV)throw new Error('ko');drawAvenir();}).catch(function(){avLoading=false;if(AV)return;var c=document.getElementById('avc');if(!c)return;c.innerHTML='<div class="status">Matchs à venir indisponibles pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=c.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){c.innerHTML='<div class="status ld">Chargement...</div>';loadAvenir();};});}
+function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();var inc=AV.some(function(x){return (x.games||[]).some(function(a){return !(a.jd&&a.jd.length&&a.je&&a.je.length);});});if(inc){avT=Date.now()-1680000;setTimeout(function(){if(vue==='avenir'&&LG==='nhl')loadAvenir();},125000);}}if(!AV)throw new Error('ko');drawAvenir();rqListPaint();}).catch(function(){avLoading=false;if(AV)return;var c=document.getElementById('avc');if(!c)return;c.innerHTML='<div class="status">Matchs à venir indisponibles pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=c.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){c.innerHTML='<div class="status ld">Chargement...</div>';loadAvenir();};});}
 function drawAvenir(){var c=document.getElementById('avc');if(!c)return;if(!AV){c.innerHTML='<div class="status ld">Calcul des pronostics des prochains matchs...<br><span style="font-size:11px">(quelques secondes la première fois)</span></div>';return;}if(!AV.length){c.innerHTML='<div class="status">Aucun match prévu dans les prochains jours.</div>';return;}if(avDay>=AV.length)avDay=0;
 var h='<div class="daychips">'+AV.map(function(d,i){var n=d.games.length;return '<button class="dchip'+(i===avDay?' on':'')+'" data-day="'+i+'">'+dlabel(d.date)+'<span>'+n+' match'+(n>1?'s':'')+'</span></button>';}).join('')+'</div>';
 var D=AV[avDay];h+='<div class="plcount">Soirée NHL du '+dlong(D.date)+' &middot; heures de Paris (souvent dans la nuit qui suit)</div>';

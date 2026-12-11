@@ -569,6 +569,65 @@ table.gl10,table.ptab,table.stand{width:100%;border-collapse:collapse;font-size:
 .fj-f.dn .fj-fb span{background:var(--bad)}
 .fj-fv{display:flex;align-items:baseline;gap:8px;font-size:12px}
 .fj-fv small{color:var(--muted)}
+/* risques : % realiste, niveau de risque, raisons */
+.rqb{border-left:3px solid var(--line2)}
+.rq-nv{display:inline-block;padding:1px 8px;border-radius:999px;font-style:normal;font-size:11px;font-weight:800;line-height:1.5;white-space:nowrap}
+.rq-nv.nv0{background:rgba(47,207,124,.15);color:var(--ok)}
+.rq-nv.nv1{background:rgba(255,179,57,.15);color:var(--warn)}
+.rq-nv.nv2{background:rgba(255,90,110,.16);color:var(--bad)}
+.rq{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--bg2)}
+.rq-top{display:flex;align-items:center;gap:12px}
+.rq-big{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;width:72px;height:72px;border-radius:50%;border:3px solid var(--line2);background:var(--panel)}
+.rq-big b{font-size:21px;font-weight:800;line-height:1}
+.rq-big span{margin-top:2px;font-size:10px;color:var(--muted)}
+.rq-big.nv0{border-color:var(--ok)}.rq-big.nv0 b{color:var(--ok)}
+.rq-big.nv1{border-color:var(--warn)}.rq-big.nv1 b{color:var(--warn)}
+.rq-big.nv2{border-color:var(--bad)}.rq-big.nv2 b{color:var(--bad)}
+.rq-sum{min-width:0;font-size:13px;line-height:1.55;color:var(--fg2)}
+.rq-sum .rq-nv{margin-right:4px}
+.rq-f{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.rq-ar{font-size:11px;line-height:19px}
+.rq-f.up .rq-ar,.rq-f.up .rq-fv{color:var(--ok)}
+.rq-f.dn .rq-ar,.rq-f.dn .rq-fv{color:var(--bad)}
+.rq-f.nt .rq-ar,.rq-f.nt .rq-fv{color:var(--muted)}
+.rq-fl{min-width:0;font-weight:600}
+.rq-fl small,.rq-fv small{display:block;margin-top:2px;font-size:11px;font-weight:400;color:var(--muted)}
+.rq-fv{text-align:right;font-weight:800;white-space:nowrap}
+.rq-ctx{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+.rq-ctx th{padding:4px 6px;text-align:center;font-weight:800}
+.rq-ctx th:first-child,.rq-ctx td:first-child{width:78px}
+.rq-ctx td{padding:7px 4px;border-top:1px solid var(--line);text-align:center;vertical-align:top;overflow-wrap:anywhere}
+.rq-ctx td:first-child{text-align:left;color:var(--muted)}
+.rq-ctx small{display:block;font-size:10px;color:var(--muted)}
+.rq-ctx .dn{color:var(--bad)}
+.rq-jt{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+.rq-jt b{margin-right:4px;font-size:13px}
+.rq-m{padding:2px 8px;border-radius:999px;background:var(--panel3);font-size:11px;font-weight:700;color:var(--fg2)}
+.rq-m.up{background:rgba(47,207,124,.14);color:var(--ok)}
+.rq-m.dn{background:rgba(255,90,110,.14);color:var(--bad)}
+.rq-jw,.rq-why{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11px}
+.rq-jw{margin:6px 0 2px}
+.rq-jw .up,.rq-why .up,.rq-jl b.up{color:var(--ok)}
+.rq-jw .dn,.rq-why .dn,.rq-jl b.dn{color:var(--bad)}
+.rq-jw i{font-style:normal;color:var(--dim)}
+.rq-jl{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px}
+.rq-jl>i{flex:0 0 100%;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.rq-jl .pl{cursor:pointer;font-weight:600}
+.rq-cnt{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.rq-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;width:100%;margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--panel2);color:var(--fg);font-size:13px;text-align:left}
+.rq-row.on{border-color:var(--acc)}
+.rq-row:active{transform:scale(.99)}
+.rq-mt{min-width:0;display:flex;align-items:baseline;gap:8px}
+.rq-mt small{font-size:11px;color:var(--muted)}
+.rq-pp{grid-column:1/-1;font-size:12px;color:var(--fg2)}
+.rq-why{grid-column:1/-1}
+.rq-in{margin-top:6px}
+.rq-fb{position:relative;height:7px;margin:6px 0 4px;border-radius:999px;background:var(--panel3);overflow:hidden}
+.rq-fb span{position:absolute;top:0;bottom:0;background:var(--acc)}
+.rq-fb i{position:absolute;top:-2px;bottom:-2px;left:50%;width:2px;background:var(--fg2)}
+.rq-fa.up .rq-fb span{background:var(--ok)}
+.rq-fa.dn .rq-fb span{background:var(--bad)}
+.rqlist{grid-column:1/-1}
 
 /* ---------- pronos entre amis ---------- */
 .pzt{margin-bottom:4px;font-size:18px;font-weight:800}

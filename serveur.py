@@ -523,6 +523,11 @@ def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None,lg="nhl"):
         if pp_: r["pep"]=pp_
     except Exception as e:
         print("pepites KO",lg,type(e).__name__,e)
+    try:
+        rq_=risque_match(lg,r,eq)
+        if rq_: r["rq"]=rq_
+    except Exception as e:
+        print("risques KO",lg,type(e).__name__,e)
     return r
 # ---- les 2 prochaines soirees de matchs (apres celle de l'onglet Matchs) ----
 JOURS=["lun.","mar.","mer.","jeu.","ven.","sam.","dim."]
@@ -595,6 +600,13 @@ def get_scores():
             buts.append({"eq":txt(go.get("teamAbbrev"),""),"j":nm,"a":pa,"per":go.get("period",""),"t":go.get("timeInPeriod",""),"id":go.get("playerId"),"aid":pid})
         out.append({"ext":txt(at.get("abbrev"),"?"),"dom":txt(ht.get("abbrev"),"?"),"se":at.get("score",0),"sd":ht.get("score",0),"etat":m.get("gameState",""),"per":m.get("period",0),"clock":((m.get("clock") or {}).get("timeRemaining","")),"goals":buts})
     return out
+def _nhl_eq_ligne(e):
+    """Une equipe du classement NHL -> le format du site (avec conference et division)."""
+    ab=txt(e.get("teamAbbrev"),"?"); gp=e.get("gamesPlayed",0)
+    logo=e.get("teamLogo","") or ("https://assets.nhle.com/logos/nhl/svg/"+ab+"_light.svg")
+    t={"nom":txt(e.get("teamName"),ab),"logo":logo,"gp":gp,"v":e.get("wins",0),"d":e.get("losses",0),"dp":e.get("otLosses",0),"pts":e.get("points",0),"bpm":(e.get("goalFor",0)/gp) if gp>0 else 0,"bcm":(e.get("goalAgainst",0)/gp) if gp>0 else 0,"l10v":e.get("l10Wins",0),"l10d":e.get("l10Losses",0),"l10dp":e.get("l10OtLosses",0),"serie":(e.get("streakCode","") or "")+str(e.get("streakCount","")),"last5":[],"hgp":_sv(e,"homeGamesPlayed","homeGP"),"hgf":_sv(e,"homeGoalsFor","homeGoalFor"),"hga":_sv(e,"homeGoalsAgainst","homeGoalAgainst"),"agp":_sv(e,"roadGamesPlayed","awayGamesPlayed","roadGP"),"agf":_sv(e,"roadGoalsFor","roadGoalFor","awayGoalsFor"),"aga":_sv(e,"roadGoalsAgainst","roadGoalAgainst","awayGoalsAgainst")}
+    t["conf"]=str(txt(e.get("conferenceAbbrev"),"") or ""); t["div"]=str(txt(e.get("divisionAbbrev"),"") or "")
+    return t
 def get_data():
     st=requests.get("https://api-web.nhle.com/v1/standings/now",timeout=30).json().get("standings",[])
     sc=requests.get("https://api-web.nhle.com/v1/schedule/now",timeout=30).json().get("gameWeek",[])
@@ -602,9 +614,10 @@ def get_data():
     except Exception: ld={}
     eq={}
     for e in st:
-        ab=txt(e.get("teamAbbrev"),"?"); gp=e.get("gamesPlayed",0)
-        logo=e.get("teamLogo","") or ("https://assets.nhle.com/logos/nhl/svg/"+ab+"_light.svg")
-        eq[ab]={"nom":txt(e.get("teamName"),ab),"logo":logo,"gp":gp,"v":e.get("wins",0),"d":e.get("losses",0),"dp":e.get("otLosses",0),"pts":e.get("points",0),"bpm":(e.get("goalFor",0)/gp) if gp>0 else 0,"bcm":(e.get("goalAgainst",0)/gp) if gp>0 else 0,"l10v":e.get("l10Wins",0),"l10d":e.get("l10Losses",0),"l10dp":e.get("l10OtLosses",0),"serie":(e.get("streakCode","") or "")+str(e.get("streakCount","")),"last5":[],"hgp":_sv(e,"homeGamesPlayed","homeGP"),"hgf":_sv(e,"homeGoalsFor","homeGoalFor"),"hga":_sv(e,"homeGoalsAgainst","homeGoalAgainst"),"agp":_sv(e,"roadGamesPlayed","awayGamesPlayed","roadGP"),"agf":_sv(e,"roadGoalsFor","roadGoalFor","awayGoalsFor"),"aga":_sv(e,"roadGoalsAgainst","roadGoalAgainst","awayGoalsAgainst")}
+        ab=txt(e.get("teamAbbrev"),"?")
+        eq[ab]=_nhl_eq_ligne(e)
+    try: ctx_ligue("nhl",eq)
+    except Exception as e: print("contexte equipes KO",e)
     games=[]; night=""
     for j in sc:
         if j.get("games"): games=j["games"]; night=(j.get("date") or "")[:10]; break
@@ -1335,6 +1348,9 @@ class Store:
                     self._run(q)
                 try: self._run("ALTER TABLE pj ADD COLUMN IF NOT EXISTS pep INTEGER" if self.kind=="postgres" else "ALTER TABLE pj ADD COLUMN pep INTEGER")
                 except Exception: pass   # deja la
+                for t_ in ("prev","pj"):
+                    try: self._run("ALTER TABLE "+t_+" ADD COLUMN IF NOT EXISTS cx TEXT" if self.kind=="postgres" else "ALTER TABLE "+t_+" ADD COLUMN cx TEXT")
+                    except Exception: pass   # deja la
                 self.ready=True
             self.err=""
         except Exception as e:
@@ -1522,14 +1538,19 @@ def settle(force=False):
         _lk_settle.release()
 # ---- suivi des pronostics : on garde le % d'avant match, puis le resultat ----
 def _clef(m): return (m.get("night") or "")+"|"+(m.get("ext") or "")+"@"+(m.get("dom") or "")
-def suivi_une(lg,an,live,nuit):
-    """Enregistre les pronostics du jour, puis note qui a gagne."""
+def suivi_une(lg,an,live,nuit,eq=None):
+    """Enregistre les pronostics du jour (avec le contexte : classement, enjeux, forme...), puis note qui a gagne."""
     n_ins=n_maj=0
+    try: C=ctx_ligue(lg,eq) if eq else {}
+    except Exception as e:
+        print("suivi contexte KO",lg,e); C={}
     for a in an or []:
         gid=_clef({"night":a.get("night") or nuit,"ext":a.get("ext"),"dom":a.get("dom")})
+        cx=_jz(_cx_match(C,a.get("dom"),a.get("ext"),a.get("rd"),a.get("re"),a.get("xd"),a.get("xe")))
         try:
-            DB.q("INSERT INTO prev(lg,gid,night,dom,ext,pd,res,created) VALUES(?,?,?,?,?,?,NULL,?) ON CONFLICT DO NOTHING",
-                 (lg,gid,a.get("night") or nuit,a.get("dom"),a.get("ext"),int(round(a.get("pd") or 50)),int(time.time())))
+            DB.q("INSERT INTO prev(lg,gid,night,dom,ext,pd,res,created,cx) VALUES(?,?,?,?,?,?,NULL,?,?) ON CONFLICT DO NOTHING",
+                 (lg,gid,a.get("night") or nuit,a.get("dom"),a.get("ext"),int(round(a.get("pd") or 50)),int(time.time()),cx))
+            if cx: DB.q("UPDATE prev SET cx=? WHERE lg=? AND gid=? AND cx IS NULL AND res IS NULL",(cx,lg,gid))
             n_ins+=1
         except Exception as e:
             print("suivi insert KO",lg,e); return 0,0
@@ -1548,24 +1569,26 @@ def suivi():
     try:
         d=get_data_cached() or {}
         nuit=d.get("night") or datetime.now(FUSEAU).strftime("%Y-%m-%d")
-        suivi_une("nhl",d.get("an"),get_scores_cached(),nuit)
+        suivi_une("nhl",d.get("an"),get_scores_cached(),nuit,d.get("eq"))
         pj_enregistre("nhl",d.get("an"),d.get("eq"),nuit)
     except Exception as e: print("suivi NHL KO",e)
     try:
         kc=k_cached()
         if kc and kc.get("K"):
-            suivi_une("khl",kc["K"].get("an"),k_live(),kc["K"].get("night"))
+            suivi_une("khl",kc["K"].get("an"),k_live(),kc["K"].get("night"),kc["K"].get("eq"))
             pj_enregistre("khl",kc["K"].get("an"),kc["K"].get("eq"),kc["K"].get("night"))
     except Exception as e: print("suivi KHL KO",e)
     try:
         if liiga is not None:
             lc=liiga.cached()
             if lc:
-                suivi_une("liiga",lc.get("an"),liiga.live(),lc.get("night"))
+                suivi_une("liiga",lc.get("an"),liiga.live(),lc.get("night"),lc.get("eq"))
                 pj_enregistre("liiga",lc.get("an"),lc.get("eq"),lc.get("night"))
     except Exception as e: print("suivi Liiga KO",e)
     try: pj_regle()
     except Exception as e: print("suivi joueurs KO",e)
+    try: cx_rattrapage()
+    except Exception as e: print("rattrapage KO",e)
 TRANCHES=((50,60),(60,70),(70,80),(80,101))
 def fiabilite(lg=None,n=300):
     """Taux de reussite reel du favori annonce, en tout et par tranche de confiance."""
@@ -1590,6 +1613,10 @@ def fiabilite(lg=None,n=300):
             tr.append({"a":a,"b":min(b,100),"n":len(sub),"taux":round(100.0*sum(1 for _p,ok_ in sub if ok_)/len(sub)),
                        "attendu":round(sum(p for p,_o in sub)/len(sub))})
     out["tranches"]=tr
+    if lg:
+        try:
+            mm=risque_modele(lg)["m"]; out["fac"]=mm["S"]; out["b5"]=mm["bandes"]; out["nc"]=mm["nc"]
+        except Exception as e: print("fiabilite facteurs KO",e)
     return out
 # ---- suivi des % JOUEURS (buteur, passeur, point) : le % d'avant match, puis ce qui s'est passe ----
 _pj_vu=set(); _pj_essai={}; _pj_cache={}
@@ -1616,6 +1643,8 @@ def pj_enregistre(lg,an,eq,nuit):
         except Exception:
             continue
         pd_=a.get("pd") or 50; n=0; PEP=a.get("pep") or {}
+        try: C=ctx_ligue(lg,eq)
+        except Exception: C={}
         for cote,L in (("d",a.get("jd")),("e",a.get("je"))):
             moi,lui=(a.get("dom"),a.get("ext")) if cote=="d" else (a.get("ext"),a.get("dom"))
             rep,orep=(a.get("rd"),a.get("re")) if cote=="d" else (a.get("re"),a.get("rd"))
@@ -1633,6 +1662,10 @@ def pj_enregistre(lg,an,eq,nuit):
                     n+=1
                 except Exception as e:
                     print("suivi joueurs KO",lg,e); return
+            cxj=_jz(_cx_joueur(C,moi,lui))
+            if cxj and L:
+                try: DB.q("UPDATE pj SET cx=? WHERE lg=? AND gid=? AND eq=? AND cx IS NULL",(cxj,lg,gid,moi))
+                except Exception as e: print("suivi joueurs contexte KO",lg,e)
         if n: _pj_vu.add((lg,gid))
         if len(_pj_vu)>3000: _pj_vu.clear()
 def pj_resultat(lg,mid):
@@ -1719,12 +1752,12 @@ def fiab_joueurs(lg):
     c=_pj_cache.get(lg)
     if c and time.time()-c[0]<600: return c[1]
     try:
-        rows=DB.q("SELECT nom,eq,opp,night,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid,pep FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 30000",(lg,),"all") or []
+        rows=DB.q("SELECT nom,eq,opp,night,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid,pep,cx FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 30000",(lg,),"all") or []
         att=DB.q("SELECT COUNT(*) FROM pj WHERE lg=? AND jou IS NULL",(lg,),"one")
     except Exception as e:
         print("fiabilite joueurs KO",e); return None
     R=[{"nom":r[0],"eq":r[1],"opp":r[2],"night":r[3],"dom":r[4],"pos":r[5],"ln":r[6],"xg":r[7],"obcm":r[8],"osv":r[9],"rep":r[10],"orep":r[11],"pw":r[12],
-        "p":(int(r[13] or 0),int(r[14] or 0),int(r[15] or 0),_p2(r[15])),"ok":((r[16] or 0)>0,(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>=2),"pid":r[18],"pep":int(r[19] or 0)} for r in rows]
+        "p":(int(r[13] or 0),int(r[14] or 0),int(r[15] or 0),_p2(r[15])),"ok":((r[16] or 0)>0,(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>=2),"pid":r[18],"pep":int(r[19] or 0),"ck":_rq_cles_cx_j(_jl(r[20]))} for r in rows]
     out={"n":len(R),"attente":int((att or [0])[0] or 0),"matchs":len(set((x["night"],x["eq"]) for x in R))//2,"types":{}}
     if not R:
         _pj_cache[lg]=(time.time(),out); return out
@@ -1740,7 +1773,11 @@ def fiab_joueurs(lg):
           ("Match ouvert (%s buts attendus pour son équipe ou plus)"%f1(q["xg"][1]),lambda x:x["xg"] is not None and q["xg"][1] is not None and x["xg"]>=q["xg"][1]),
           ("Match fermé (%s ou moins)"%f1(q["xg"][0]),lambda x:x["xg"] is not None and q["xg"][0] is not None and x["xg"]<=q["xg"][0]),
           ("Adversaire fatigué (2e match en 2 soirs)",lambda x:x["orep"]==1),("Son équipe fatiguée (2e match en 2 soirs)",lambda x:x["rep"]==1),
-          ("Son équipe favorite (60 % ou plus)",lambda x:(x["pw"] or 0)>=60),("Son équipe outsider (40 % ou moins)",lambda x:(x["pw"] or 0)<=40)]
+          ("Son équipe favorite (60 % ou plus)",lambda x:(x["pw"] or 0)>=60),("Son équipe outsider (40 % ou moins)",lambda x:(x["pw"] or 0)<=40),
+          ("Son équipe a une des meilleures attaques",lambda x:"attfort" in x["ck"]),("Son équipe a une des attaques les plus faibles",lambda x:"attfaible" in x["ck"]),
+          ("Adversaire bien mieux classé",lambda x:"advmieux" in x["ck"]),("Adversaire bien moins bien classé",lambda x:"advmoins" in x["ck"]),
+          ("Son équipe joue sa place en séries",lambda x:"course" in x["ck"]),("L'adversaire n'a presque plus rien à jouer",lambda x:"advloin" in x["ck"]),
+          ("Son équipe en forme (10 derniers matchs)",lambda x:"forme" in x["ck"]),("Son équipe en difficulté (10 derniers matchs)",lambda x:"mal" in x["ck"])]
     for t,nom_t,i in TYPES:
         T={"nom":nom_t,"tout":_bilan([(x["p"][i],x["ok"][i]) for x in R]),"cats":[],"tranches":[],"surprises":[],"rates":[],"facteurs":[],"habitues":[]}
         if i<3:
@@ -1780,6 +1817,10 @@ def fiab_joueurs(lg):
                     attendu=sum(x["p"][i] for x in L)/100.0
                     hab.append({"n":L[0]["nom"],"eq":L[0]["eq"],"pid":pid,"fois":ok_,"sur":len(L),"att":round(100*attendu/len(L)),"reel":round(100.0*ok_/len(L)),"ratio":round(ok_/attendu,2) if attendu else None})
             T["habitues"]=sorted(hab,key=lambda h:(-(h["ratio"] or 0),-h["fois"]))[:6]
+        if i<3:
+            try:
+                MJ=risque_modele(lg)["j"]; T["rq"]=MJ["t"][i]["S"]; T["rqn"]=MJ.get("nc",0)
+            except Exception as e: print("fiabilite joueurs facteurs KO",e)
         out["types"][t]=T
     _pj_cache[lg]=(time.time(),out)
     return out
@@ -1888,6 +1929,364 @@ def pepites(r,lg,eq):
                 res[c]={"id":p["id"],"nom":p.get("nom"),"v":p[nom],"q":int(round(q)),"why":lab}
         if res: out[cote]=res
     return out or None
+# ===================== RISQUES : ce qui fait passer (ou rater) les % =====================
+# 1) Le contexte de chaque equipe d'apres le classement : rang, course aux series, attaque, defense, forme.
+# 2) Il est enregistre avec chaque pronostic (match et joueurs), avant le match.
+# 3) Apres les matchs, on mesure situation par situation si les % passent plus ou moins souvent que prevu.
+# 4) Pour les prochains matchs : un % realiste, un niveau de risque et les raisons.
+# Tant que le suivi est petit, on part d'estimations prudentes (a priori) ; plus il grossit, plus les vrais resultats decident.
+SAISON_MJ={"nhl":82,"khl":68,"liiga":60}
+SERIES_N={"nhl":8,"khl":8,"liiga":10}      # places qualificatives par conference (Liiga : ligue entiere)
+SERIES_R={"nhl":4,"khl":4,"liiga":5}       # ecart (en points) sous lequel une equipe est "dans la course"
+RQ_XG={"nhl":(5.6,6.6),"khl":(4.6,5.6),"liiga":(4.9,5.9)}
+_ctxq={}
+def _num(v,d=0.0):
+    try: return float(v)
+    except Exception: return d
+def ctx_calc(lg,eq):
+    """{equipe: contexte} : ce que le classement dit de chaque equipe (sans cache)."""
+    T=[(ab,t) for ab,t in (eq or {}).items() if isinstance(t,dict) and _num(t.get("gp"))>0]
+    out={}
+    if len(T)<4: return out
+    n=len(T); M=SAISON_MJ.get(lg,82); R_=SERIES_R.get(lg,4)
+    ordre=lambda L:sorted(L,key=lambda x:(-_num(x[1].get("pts")),_num(x[1].get("gp")),-_num(x[1].get("v"))))
+    rk={ab:i+1 for i,(ab,_t) in enumerate(ordre(T))}
+    ar={ab:i+1 for i,(ab,_t) in enumerate(sorted(T,key=lambda x:-_num(x[1].get("bpm"))))}
+    dr={ab:i+1 for i,(ab,_t) in enumerate(sorted(T,key=lambda x:_num(x[1].get("bcm"))))}
+    N=SERIES_N.get(lg,8); grp={}
+    if lg!="liiga":
+        for ab,t in T: grp.setdefault(str(t.get("conf") or "").strip(),[]).append((ab,t))
+    if len(grp)<2 or "" in grp or any(len(L)<=N for L in grp.values()):
+        grp={"":T}; N=N if lg=="liiga" else 2*N
+    for g_,L in grp.items():
+        o=ordre(L); Ng=max(1,min(N,len(o)-1))
+        for i,(ab,t) in enumerate(o):
+            pos=i+1; pts=_num(t.get("pts")); prog=_num(t.get("gp"))/float(M)
+            ec=pts-_num(o[Ng][1].get("pts")) if pos<=Ng else pts-_num(o[Ng-1][1].get("pts"))
+            if prog>=1.0: enj="series"
+            elif prog<0.2: enj="debut"
+            elif abs(ec)<=R_: enj="course"
+            elif pos<=Ng and ec>=3*R_ and prog>=0.5: enj="confort"
+            elif pos>Ng and ec<=-3*R_ and prog>=0.5: enj="loin"
+            else: enj="normal"
+            n10=_num(t.get("l10v"))+_num(t.get("l10d"))+_num(t.get("l10dp"))
+            fo=round((2*_num(t.get("l10v"))+_num(t.get("l10dp")))/(2.0*n10),2) if n10>=5 else None
+            c={"rk":rk[ab],"n":n,"pos":pos,"N":Ng,"ng":len(o),"ec":int(round(ec)),"enj":enj,"ar":ar[ab],"dr":dr[ab],"fo":fo,
+               "bpm":round(_num(t.get("bpm")),2),"bcm":round(_num(t.get("bcm")),2)}
+            if g_: c["grp"]=g_
+            if t.get("div"): c["div"]=str(t.get("div"))
+            out[ab]=c
+    return out
+def ctx_ligue(lg,eq):
+    """Comme ctx_calc, avec un petit cache ; ajoute aussi eq[equipe]["cx"] (affiche sur le site)."""
+    eq=eq if isinstance(eq,dict) else {}
+    sig=(id(eq),len(eq),sum(_num((t or {}).get("pts")) for t in eq.values() if isinstance(t,dict)),sum(_num((t or {}).get("gp")) for t in eq.values() if isinstance(t,dict)))
+    c=_ctxq.get(lg)
+    if c and c[0]==sig and time.time()-c[1]<300: out=c[2]
+    else:
+        out=ctx_calc(lg,eq); _ctxq[lg]=(sig,time.time(),out)
+    for ab,cx in out.items():
+        if isinstance(eq.get(ab),dict): eq[ab]["cx"]=cx
+    return out
+def _cx_court(c): return {k:c.get(k) for k in ("rk","pos","N","ec","enj","ar","dr","fo") if c.get(k) is not None}
+def _cx_match(C,dom,ext,rd=None,re_=None,xd=None,xe=None):
+    """Contexte d'un match, garde avec le pronostic (petit JSON)."""
+    d=(C or {}).get(dom); e=(C or {}).get(ext)
+    if not d or not e: return None
+    out={"n":d.get("n"),"d":_cx_court(d),"e":_cx_court(e)}
+    if d.get("div") and d.get("div")==e.get("div"): out["riv"]=1
+    rep={}
+    if isinstance(rd,int) and not isinstance(rd,bool): rep["d"]=rd
+    if isinstance(re_,int) and not isinstance(re_,bool): rep["e"]=re_
+    if rep: out["rep"]=rep
+    try:
+        if xd is not None and xe is not None: out["x"]=[round(float(xd),2),round(float(xe),2)]
+    except Exception: pass
+    return out
+def _cx_joueur(C,moi,lui):
+    a=(C or {}).get(moi); b=(C or {}).get(lui)
+    if not a or not b: return None
+    return {"n":a.get("n"),"rk":a.get("rk"),"ork":b.get("rk"),"enj":a.get("enj"),"oenj":b.get("enj"),"ar":a.get("ar"),"odr":b.get("dr"),"fo":a.get("fo"),"ofo":b.get("fo")}
+def _jz(o): return json.dumps(o,separators=(",",":"),ensure_ascii=True) if o else None
+def _jl(s):
+    try: return json.loads(s) if s else None
+    except Exception: return None
+# ---- les situations d'un MATCH, vues du cote du favori annonce ----
+RQ_PRIOR={"fdom":1.0,"ecart":1.5,"inv":-2.5,"proche":-1.0,"ffat":-1.5,"ofat":1.0,"ffo":0.5,"fmal":-1.5,"ofo":-1.0,"omal":0.5,
+          "ocourse":-1.5,"fcourse":0.5,"fconf":-1.0,"oloin":1.0,"floin":-1.5,"debut":-1.5,"series":-1.0,"riv":-1.0,
+          "fatt":0.5,"odef":-1.0,"operm":1.0,"ouvert":0.0,"ferme":-1.0}
+RQ_BANDES=((50,55),(55,60),(60,65),(65,70),(70,101))
+RQ_K=60.0     # nombre de matchs a partir duquel le suivi pese autant que l'a priori
+def _rq_cles_match(fav,cx,lg="nhl"):
+    k=["fdom"] if fav=="d" else []      # reference : favori a l'exterieur
+    if not cx: return k
+    adv="e" if fav=="d" else "d"
+    f=cx.get(fav) or {}; o=cx.get(adv) or {}; n=cx.get("n") or 0; t3=max(3.0,n/3.0)
+    rf,ro=f.get("rk"),o.get("rk")
+    if rf and ro:
+        if ro-rf>=t3: k.append("ecart")
+        elif rf-ro>=3: k.append("inv")
+        elif abs(rf-ro)<=3: k.append("proche")
+    rep=cx.get("rep") or {}
+    if rep.get(fav)==1: k.append("ffat")
+    if rep.get(adv)==1: k.append("ofat")
+    ff,of=f.get("fo"),o.get("fo")
+    if ff is not None:
+        if ff>=0.65: k.append("ffo")
+        elif ff<=0.35: k.append("fmal")
+    if of is not None:
+        if of>=0.65: k.append("ofo")
+        elif of<=0.35: k.append("omal")
+    ef,eo=f.get("enj"),o.get("enj")
+    if eo=="course": k.append("ocourse")
+    if ef=="course": k.append("fcourse")
+    if ef=="confort": k.append("fconf")
+    if eo=="loin": k.append("oloin")
+    if ef=="loin": k.append("floin")
+    if ef=="debut" or eo=="debut": k.append("debut")
+    if ef=="series" and eo=="series": k.append("series")
+    if cx.get("riv"): k.append("riv")
+    if f.get("ar") and f["ar"]<=t3: k.append("fatt")
+    if o.get("dr"):
+        if o["dr"]<=t3: k.append("odef")
+        elif o["dr"]>n-t3: k.append("operm")
+    x=cx.get("x")
+    if isinstance(x,list) and len(x)==2:
+        s=_num(x[0])+_num(x[1]); lo,hi=RQ_XG.get(lg,RQ_XG["nhl"])
+        if s>=hi: k.append("ouvert")
+        elif s<=lo: k.append("ferme")
+    return k
+# ---- les situations d'un JOUEUR (en plus de celles des pepites) ----
+RJ_PRIOR=dict(PEP_PRIOR); RJ_PRIOR.pop("l2",None); RJ_PRIOR["dom"]=1.03; RJ_PRIOR["l1"]=1.05; RJ_PRIOR["l34"]=0.93   # references : 2e ligne, a l'exterieur
+RJ_PRIOR.update({"D":1.0,"attfort":1.04,"attfaible":0.96,"advmieux":0.96,"advmoins":1.04,"course":1.0,"confort":0.99,
+                                         "advcourse":0.98,"advloin":1.03,"forme":1.03,"mal":0.97,"advmal":1.02})
+RJ_BANDES=((0,10),(10,20),(20,30),(30,40),(40,50),(50,101))
+RJ_K=150.0
+def _rq_cles_cx_j(c):
+    k=[]
+    if not c: return k
+    n=c.get("n") or 0; t3=max(3.0,n/3.0)
+    ar=c.get("ar")
+    if ar:
+        if ar<=t3: k.append("attfort")
+        elif ar>n-t3: k.append("attfaible")
+    rk,ork=c.get("rk"),c.get("ork")
+    if rk and ork:
+        if rk-ork>=t3: k.append("advmieux")
+        elif ork-rk>=t3: k.append("advmoins")
+    if c.get("enj")=="course": k.append("course")
+    if c.get("enj")=="confort": k.append("confort")
+    if c.get("oenj")=="course": k.append("advcourse")
+    if c.get("oenj")=="loin": k.append("advloin")
+    fo,ofo=c.get("fo"),c.get("ofo")
+    if fo is not None:
+        if fo>=0.65: k.append("forme")
+        elif fo<=0.35: k.append("mal")
+    if ofo is not None and ofo<=0.35: k.append("advmal")
+    return k
+def _rq_Q(R,lg):
+    D=_pep_Q_ligue(lg,None)
+    if len(R)<300: return D,False
+    Q={}
+    for k in ("obcm","osv","xg"):
+        a,b=_qt([x[k] for x in R],1/3.0),_qt([x[k] for x in R],2/3.0)
+        Q[k]=(a,b) if a is not None and b is not None else D[k]
+    return Q,True
+def _rq_modele_matchs(lg):
+    try: rows=DB.q("SELECT pd,res,cx FROM prev WHERE lg=? AND res IS NOT NULL ORDER BY night DESC,created DESC LIMIT 2000",(lg,),"all") or []
+    except Exception as e:
+        print("risques matchs lecture KO",e); rows=[]
+    L=[]
+    for pd_,res,cx in rows:
+        pd_=int(pd_ or 50); fav="d" if pd_>=50 else "e"; p=max(pd_,100-pd_); c=_jl(cx)
+        L.append((p,(res=="d")==(fav=="d"),_rq_cles_match(fav,c,lg),bool(c)))
+    def bande(p):
+        for j,(a,b) in enumerate(RQ_BANDES):
+            if a<=p<b: return j
+        return len(RQ_BANDES)-1
+    bd=[bande(x[0]) for x in L]; obs=[100.0 if x[1] else 0.0 for x in L]
+    idx={}; ib={}
+    for i_,x in enumerate(L):
+        ib.setdefault(bd[i_],[]).append(i_)
+        for k in x[2]:
+            if k in RQ_PRIOR: idx.setdefault(k,[]).append(i_)
+    # tout est estime ENSEMBLE : la tranche de % (le niveau de base) et chaque situation,
+    # mesuree une fois les autres prises en compte (deux situations qui vont souvent ensemble ne comptent pas deux fois)
+    cal=[0.0]*len(RQ_BANDES); eff={k:float(p_) for k,p_ in RQ_PRIOR.items()}
+    pred=[x[0]+sum(eff.get(k,0.0) for k in x[2]) for x in L]
+    def maj(sub,old,new):
+        if new!=old:
+            for i_ in sub: pred[i_]+=new-old
+    for _it in range(6):
+        for j,sub in ib.items():
+            old=cal[j]; new=max(-15.0,min(15.0,sum(obs[i_]-(pred[i_]-old) for i_ in sub)/(len(sub)+40.0)))
+            maj(sub,old,new); cal[j]=new
+        for k,prior in RQ_PRIOR.items():
+            sub=idx.get(k)
+            if not sub: continue
+            old=eff[k]; new=max(-8.0,min(8.0,(sum(obs[i_]-(pred[i_]-old) for i_ in sub)+RQ_K*prior)/(len(sub)+RQ_K)))
+            maj(sub,old,new); eff[k]=new
+    bandes=[]
+    for j,(a,b) in enumerate(RQ_BANDES):
+        sub=ib.get(j) or []; n=len(sub)
+        if n: bandes.append({"a":a,"b":min(b,100),"n":n,"att":round(sum(L[i_][0] for i_ in sub)/float(n),1),"reel":round(sum(obs[i_] for i_ in sub)/n,1),"d":round(cal[j],1)})
+    F={}; S=[]; N={}
+    for k,prior in RQ_PRIOR.items():
+        sub=idx.get(k) or []; n=len(sub); N[k]=n; F[k]=round(eff[k],2)
+        if n:
+            ex=[min(97.0,max(3.0,L[i_][0]+cal[bd[i_]])) for i_ in sub]; exp=sum(ex)/n; reel=sum(obs[i_] for i_ in sub)/n
+            var=sum((q/100.0)*(1-q/100.0) for q in ex); se=100.0*math.sqrt(var)/n if var>0 else 0; z=eff[k]/se if se else 0   # l'effet PROPRE est-il plus grand que le hasard ?
+            S.append({"k":k,"n":n,"att":round(sum(L[i_][0] for i_ in sub)/float(n),1),"exp":round(exp,1),"reel":round(reel,1),"brut":round(reel-exp,1),
+                      "eff":round(eff[k],1),"pri":prior,"sig":"" if n<30 else ("plus" if z>=2.5 else ("moins" if z<=-2.5 else ""))})
+        else:
+            S.append({"k":k,"n":0,"eff":prior,"pri":prior,"sig":""})
+    S.sort(key=lambda d:-(d.get("eff") or 0))
+    return {"n":len(L),"nc":sum(1 for x in L if x[3]),"cal":{a:round(cal[j],2) for j,(a,_b) in enumerate(RQ_BANDES)},"bandes":bandes,"F":F,"S":S,"N":N}
+def _rq_modele_joueurs(lg):
+    try: rows=DB.q("SELECT dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,cx FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 15000",(lg,),"all") or []
+    except Exception as e:
+        print("risques joueurs lecture KO",e); rows=[]
+    R=[]
+    for r in rows:
+        g,a=int(r[12] or 0),int(r[13] or 0)
+        R.append({"dom":r[0],"pos":r[1],"ln":r[2],"xg":r[3],"obcm":r[4],"osv":r[5],"rep":r[6],"orep":r[7],"pw":r[8],
+                  "p":(int(r[9] or 0),int(r[10] or 0),int(r[11] or 0)),"ok":(g>0,a>0,g+a>0),"c":_jl(r[14])})
+    Q,vrai=_rq_Q(R,lg)
+    idx={}
+    for i_,x in enumerate(R):
+        x["f"]=[k for k in _pep_facteurs(x,Q)+(["D"] if x["pos"]=="D" else [])+_rq_cles_cx_j(x["c"]) if k in RJ_PRIOR]
+        for k in x["f"]: idx.setdefault(k,[]).append(i_)
+    M={"n":len(R),"nc":sum(1 for x in R if x["c"]),"Q":Q if vrai else None,"t":{}}
+    def bande(v):
+        for j,(a_,b_) in enumerate(RJ_BANDES):
+            if a_<=v<b_: return j
+        return len(RJ_BANDES)-1
+    for i in range(3):
+        base=[min(0.95,x["p"][i]/100.0) for x in R]; ok_=[1 if x["ok"][i] else 0 for x in R]; bd=[bande(x["p"][i]) for x in R]
+        ib={}
+        for i_ in range(len(R)): ib.setdefault(bd[i_],[]).append(i_)
+        cal=[1.0]*len(RJ_BANDES); lf={k:float(p_) for k,p_ in RJ_PRIOR.items()}; P_=[1.0]*len(R)
+        for i_,x in enumerate(R):
+            for k in x["f"]: P_[i_]*=lf[k]
+        def maj(sub,old,new):
+            if new!=old:
+                r_=new/old
+                for i_ in sub: P_[i_]*=r_
+        for _it in range(3):      # niveau de base par tranche de %, puis chaque situation une fois les autres prises en compte
+            for j,sub in ib.items():
+                old=cal[j]; e_=sum(base[i_]*P_[i_] for i_ in sub)/old; o_=sum(ok_[i_] for i_ in sub)
+                new=max(0.7,min(1.4,(o_+15.0)/(e_+15.0))); maj(sub,old,new); cal[j]=new
+            for k,prior in RJ_PRIOR.items():
+                sub=idx.get(k)
+                if not sub: continue
+                old=lf[k]; e_=sum(base[i_]*P_[i_] for i_ in sub)/old; o_=sum(ok_[i_] for i_ in sub)
+                raw=o_/e_ if e_ else 1.0; new=max(0.7,min(1.5,prior+(raw-prior)*len(sub)/(len(sub)+RJ_K)))
+                maj(sub,old,new); lf[k]=new
+        F={}; S=[]; N={}
+        for k,prior in RJ_PRIOR.items():
+            sub=idx.get(k) or []; n=len(sub); N[k]=n; L_=lf[k]; F[k]=round(L_,3)
+            if n:
+                ex=[min(0.95,base[i_]*cal[bd[i_]]) for i_ in sub]; e_=sum(ex); o_=sum(ok_[i_] for i_ in sub)
+                qq=[min(0.95,base[i_]*P_[i_]) for i_ in sub]; var=sum(q*(1-q) for q in qq); se=math.sqrt(var)/sum(qq) if var>0 and sum(qq)>0 else 0
+                z=(L_-1.0)/se if se else 0      # l'effet PROPRE est-il plus grand que le hasard ?
+                S.append({"k":k,"n":n,"att":round(sum(R[i_]["p"][i] for i_ in sub)/float(n),1),"exp":round(100.0*e_/n,1),"reel":round(100.0*o_/n,1),
+                          "lift":round(L_,2),"brut":round(o_/e_,2) if e_ else None,"pri":prior,"sig":"" if n<30 else ("plus" if z>=2.5 else ("moins" if z<=-2.5 else ""))})
+            else:
+                S.append({"k":k,"n":0,"lift":prior,"pri":prior,"sig":""})
+        S.sort(key=lambda d:-(d.get("lift") or 0))
+        M["t"][i]={"cal":[round(c_,3) for c_ in cal],"F":F,"S":S,"N":N}
+    return M
+_rq_cache={}; _rq_lk=threading.Lock()
+def _rq_calc(lg): return {"m":_rq_modele_matchs(lg),"j":_rq_modele_joueurs(lg)}
+def risque_modele(lg):
+    c=_rq_cache.get(lg)
+    if c and time.time()-c[0]<600: return c[1]
+    if c:
+        # perime : on ressert l'ancien tout de suite et on recalcule en arriere-plan
+        if _rq_lk.acquire(blocking=False):
+            def job():
+                try: _rq_cache[lg]=(time.time(),_rq_calc(lg))
+                except Exception as e: print("risques recalcul KO",lg,e)
+                finally: _rq_lk.release()
+            try: threading.Thread(target=job,daemon=True).start()
+            except Exception: _rq_lk.release()
+        return c[1]
+    M=_rq_calc(lg); _rq_cache[lg]=(time.time(),M)
+    return M
+def _rq_cal(mm,p):
+    for a,b in RQ_BANDES:
+        if a<=p<b: return _num((mm.get("cal") or {}).get(a))
+    return 0.0
+def risque_joueurs(lg,r,eq,C,M):
+    """Pour chaque equipe : par combien multiplier les % buteur / passeur / point ce soir, et pourquoi."""
+    MJ=M["j"]; T=MJ["t"]; Q=MJ.get("Q") or _pep_Q_ligue(lg,eq)
+    out={"cal":[T[i]["cal"] for i in range(3)],"ln":{k:[round(T[i]["F"].get(k,RJ_PRIOR.get(k,1.0)),3) for i in range(3)] for k in ("l1","l34","D")},"n":MJ.get("n",0)}
+    pd_=r.get("pd") or 50
+    for cote in ("d","e"):
+        dom_=cote=="d"; moi,lui=(r.get("dom"),r.get("ext")) if dom_ else (r.get("ext"),r.get("dom"))
+        rep=r.get("rd" if dom_ else "re"); orep=r.get("re" if dom_ else "rd")
+        x={"dom":1 if dom_ else 0,"xg":r.get("xd" if dom_ else "xe"),"obcm":(eq.get(lui) or {}).get("bcm"),"osv":_sv01(r.get("ge" if dom_ else "gd")),
+           "rep":rep if isinstance(rep,int) else None,"orep":orep if isinstance(orep,int) else None,"pw":round(pd_ if dom_ else 100-pd_)}
+        keys=[k for k in _pep_facteurs(x,Q)+_rq_cles_cx_j(_cx_joueur(C,moi,lui)) if k in RJ_PRIOR]
+        m=[]
+        for i in range(3):
+            v=1.0
+            for k in keys: v*=T[i]["F"].get(k,RJ_PRIOR.get(k,1.0))
+            m.append(round(max(0.75,min(1.35,v)),3))
+        F2=T[2]["F"]
+        kk=sorted(keys,key=lambda k:-abs(math.log(max(0.01,F2.get(k,RJ_PRIOR.get(k,1.0))))))
+        out[cote]={"m":m,"k":[[k,round(F2.get(k,RJ_PRIOR.get(k,1.0)),2),T[2]["N"].get(k,0)] for k in kk]}
+    return out
+def risque_match(lg,r,eq):
+    """% realiste du favori, niveau de risque et raisons (+ les % joueurs)."""
+    C=ctx_ligue(lg,eq); M=risque_modele(lg); mm=M["m"]
+    pd_=int(round(r.get("pd") or 50)); fav="d" if pd_>=50 else "e"; p=max(pd_,100-pd_)
+    cx=_cx_match(C,r.get("dom"),r.get("ext"),r.get("rd"),r.get("re"),r.get("xd"),r.get("xe"))
+    keys=_rq_cles_match(fav,cx,lg); F=mm.get("F") or {}; N=mm.get("N") or {}
+    f=[(k,F.get(k,RQ_PRIOR.get(k,0.0))) for k in keys]
+    dc=_rq_cal(mm,p); tot=max(-10.0,min(10.0,sum(v for _k,v in f)))
+    pr=int(round(max(45.0,min(92.0,p+dc+tot))))
+    out={"p":p,"fav":fav,"pr":pr,"nv":0 if pr>=68 else (1 if pr>=58 else 2),"cal":round(dc,1),"n":mm.get("n",0),
+         "f":[[k,round(v,1),N.get(k,0)] for k,v in sorted(f,key=lambda z:-abs(z[1]))]}
+    try: out["j"]=risque_joueurs(lg,r,eq,C,M)
+    except Exception as e: print("risques joueurs KO",lg,type(e).__name__,e)
+    return out
+# ---- rattrapage : les anciennes soirees NHL n'avaient pas de contexte -> classement de la veille ----
+_rattr={"t":0.0,"vu":set()}
+def cx_rattrapage(maxi=2):
+    if time.time()-_rattr["t"]<60: return 0
+    _rattr["t"]=time.time()
+    try:
+        n1=DB.q("SELECT DISTINCT night FROM prev WHERE lg='nhl' AND cx IS NULL AND res IS NOT NULL",(),"all") or []
+        n2=DB.q("SELECT DISTINCT night FROM pj WHERE lg='nhl' AND cx IS NULL AND jou=1",(),"all") or []
+    except Exception as e:
+        print("rattrapage lecture KO",e); return 0
+    nuits=sorted({str(r[0]) for r in list(n1)+list(n2) if NIGHT_RE.match(str(r[0] or ""))}-_rattr["vu"],reverse=True)[:maxi]
+    fait=0
+    for nuit in nuits:
+        _rattr["vu"].add(nuit)
+        try:
+            veille=(datetime.fromisoformat(nuit)-timedelta(days=1)).strftime("%Y-%m-%d")
+            st=getj(NHL+"/standings/"+veille).get("standings") or []
+        except Exception as e:
+            print("rattrapage classement KO",nuit,e); _rattr["vu"].discard(nuit); continue
+        eq2={}
+        for e in st:
+            try: eq2[txt(e.get("teamAbbrev"),"?")]=_nhl_eq_ligne(e)
+            except Exception: pass
+        C=ctx_calc("nhl",eq2)
+        try:
+            for dom,ext,gid in DB.q("SELECT dom,ext,gid FROM prev WHERE lg='nhl' AND night=? AND cx IS NULL",(nuit,),"all") or []:
+                DB.q("UPDATE prev SET cx=? WHERE lg='nhl' AND gid=? AND cx IS NULL",(_jz(_cx_match(C,dom,ext)) or "{}",gid))
+            for eqa,opp in DB.q("SELECT DISTINCT eq,opp FROM pj WHERE lg='nhl' AND night=? AND cx IS NULL",(nuit,),"all") or []:
+                DB.q("UPDATE pj SET cx=? WHERE lg='nhl' AND night=? AND eq=? AND opp=? AND cx IS NULL",(_jz(_cx_joueur(C,eqa,opp)) or "{}",nuit,eqa,opp))
+            fait+=1
+        except Exception as e:
+            print("rattrapage ecriture KO",nuit,e)
+    if fait:
+        _rq_cache.pop("nhl",None); _pj_cache.pop("nhl",None)
+    if len(_rattr["vu"])>2000: _rattr["vu"].clear()
+    return fait
 def settle_loop():
     time.sleep(30)
     while True:
