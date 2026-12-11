@@ -35,32 +35,39 @@ def gfactor(g):
     a=g.get("arret",0)
     if not a or a<=0: return 1.0
     return max(0.7,min(1.3,(1-a)/0.100))
+def _n(v):
+    try: return float(v or 0)
+    except Exception: return 0.0
 def club_data(team):
-    res={"sk":[],"g":None,"last5":[]}
+    """Stats des joueurs + gardien + 5 derniers matchs d'une equipe NHL. res["ok"] dit si les joueurs ont bien ete lus."""
+    res={"sk":[],"g":None,"last5":[],"ok":False}
     try:
-        d=requests.get("https://api-web.nhle.com/v1/club-stats/"+team+"/now",timeout=25).json()
+        d=getj("https://api-web.nhle.com/v1/club-stats/"+team+"/now",tries=3,timeout=15)
         out=[]
-        for s in d.get("skaters",[]):
-            gp=s.get("gamesPlayed",0)
-            if gp<=0: continue
-            g=s.get("goals",0); a=s.get("assists",0); pts=s.get("points",0)
-            out.append({"nom":(txt(s.get("firstName"),"")+" "+txt(s.get("lastName"),"")).strip(),"pts":pts,"pos":s.get("positionCode",""),"but":round((1-math.exp(-(g/gp)))*100),"passe":round((1-math.exp(-(a/gp)))*100),"point":round((1-math.exp(-(pts/gp)))*100),"rg":g/gp,"ra":a/gp,"rp":pts/gp,"id":s.get("playerId") or s.get("id")})
+        for s in d.get("skaters") or []:
+            try:   # un joueur mal rempli ne doit pas faire disparaitre toute l'equipe
+                gp=_n(s.get("gamesPlayed"))
+                if gp<=0: continue
+                g=_n(s.get("goals")); a=_n(s.get("assists")); pts=_n(s.get("points")) or g+a
+                out.append({"nom":(txt(s.get("firstName"),"")+" "+txt(s.get("lastName"),"")).strip(),"pts":pts,"pos":s.get("positionCode","") or "","but":round((1-math.exp(-(g/gp)))*100),"passe":round((1-math.exp(-(a/gp)))*100),"point":round((1-math.exp(-(pts/gp)))*100),"rg":g/gp,"ra":a/gp,"rp":pts/gp,"id":s.get("playerId") or s.get("id")})
+            except Exception:
+                continue
         fwd=[p for p in out if p["pos"]!="D"]; dfn=[p for p in out if p["pos"]=="D"]
         fwd.sort(key=lambda z:z["pts"],reverse=True); dfn.sort(key=lambda z:z["pts"],reverse=True)
         tr=["1er trio","2e trio","3e trio","4e trio","-"]; pa=["1re paire","2e paire","3e paire","-"]
         sk=[]
         for i,p in enumerate(fwd[:12]): p["poste"]="Att, "+tr[min(i//3,4)]; sk.append(p)
         for i,p in enumerate(dfn[:6]): p["poste"]="Def, "+pa[min(i//2,3)]; sk.append(p)
-        res["sk"]=sk
+        res["sk"]=sk; res["ok"]=bool(sk)
         gl=None
-        for go in d.get("goalies",[]):
-            if gl is None or go.get("gamesPlayed",0)>gl.get("gamesPlayed",0): gl=go
+        for go in d.get("goalies") or []:
+            if gl is None or _n(go.get("gamesPlayed"))>_n(gl.get("gamesPlayed")): gl=go
         if gl is not None:
             res["g"]={"nom":(txt(gl.get("firstName"),"")+" "+txt(gl.get("lastName"),"")).strip(),"arret":gl.get("savePercentage") or gl.get("savePctg") or 0,"gaa":gl.get("goalsAgainstAverage") or gl.get("goalsAgainstAvg") or 0}
-    except Exception:
-        pass
+    except Exception as e:
+        print("stats equipe KO",team,type(e).__name__,str(e)[:120])
     try:
-        sch=requests.get("https://api-web.nhle.com/v1/club-schedule-season/"+team+"/now",timeout=25).json().get("games",[])
+        sch=getj("https://api-web.nhle.com/v1/club-schedule-season/"+team+"/now",tries=2,timeout=15).get("games",[])
         fin=[g for g in sch if g.get("gameState") in ("OFF","FINAL")]
         fin.sort(key=lambda g:g.get("gameDate",""))
         for g in fin[-5:]:
@@ -381,18 +388,40 @@ def player_cached(pid):
         return d
 # ---- donnees d'equipe gardees 10 min (partagees par "Matchs" et "A venir") ----
 _clc={}; _clcl={}; _clcg=threading.Lock()
+def _kv_get(k):
+    try:
+        r=DB.q("SELECT v,t FROM kv WHERE k=?",(k,),"one")
+        return (json.loads(r[0]),int(r[1])) if r else None
+    except Exception: return None
+def _kv_set(k,v):
+    try: DB.q("INSERT INTO kv(k,v,t) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,t=excluded.t",(k,json.dumps(v,ensure_ascii=False),int(time.time())))
+    except Exception as e: print("sauvegarde KO",k,e)
+_clsave={}
 def club_cached(team):
+    """Bon resultat : garde 10 min (et une copie en base, utile au reveil du serveur).
+    Echec : on reprend les derniers joueurs connus et on reessaie dans 1 min (au lieu de rester vide 10 min)."""
     c=_clc.get(team)
-    if c and time.time()-c[0]<600: return c[1]
+    if c and time.time()<c[0]: return c[1]
     with _clcg:
         lk=_clcl.setdefault(team,threading.Lock())
     with lk:
         c=_clc.get(team)
-        if c and time.time()-c[0]<600: return c[1]
+        if c and time.time()<c[0]: return c[1]
         r=club_data(team)
-        if r.get("sk") or r.get("g") or r.get("last5"):
-            _clc[team]=(time.time(),r); return r
-        return c[1] if c else r
+        if r.get("ok"):
+            _clc[team]=(time.time()+600,r)
+            if time.time()-_clsave.get(team,0)>1800:
+                _clsave[team]=time.time(); _kv_set("club:"+team,{"sk":r["sk"],"g":r["g"],"last5":r["last5"]})
+            return r
+        old=c[1] if c and c[1].get("sk") else None
+        if old is None:
+            kv=_kv_get("club:"+team)
+            if kv and time.time()-kv[1]<4*86400: old=kv[0]
+        if old:
+            r=dict(r); r["sk"]=old.get("sk") or []; r["g"]=r.get("g") or old.get("g"); r["last5"]=r.get("last5") or old.get("last5") or []; r["vieux"]=True
+            print("stats equipe",team,": derniers joueurs connus repris en attendant")
+        _clc[team]=(time.time()+60,r)
+        return r
 MOYL=3.05  # buts par equipe et par match : repere quand une equipe a peu joue
 def _rate(b,m,ref,poids):
     """Moyenne regressee : avec peu de matchs on reste proche de la reference."""
@@ -1276,7 +1305,8 @@ class Store:
                           "CREATE TABLE IF NOT EXISTS prev(lg TEXT NOT NULL,gid TEXT NOT NULL,night TEXT NOT NULL,dom TEXT,ext TEXT,pd INTEGER NOT NULL,res TEXT,created BIGINT NOT NULL,PRIMARY KEY(lg,gid))",
                           "CREATE INDEX IF NOT EXISTS prev_night ON prev(night)",
                           "CREATE TABLE IF NOT EXISTS pj(lg TEXT NOT NULL,gid TEXT NOT NULL,pid TEXT NOT NULL,night TEXT NOT NULL,mid TEXT,nom TEXT,eq TEXT,opp TEXT,dom INTEGER,pos TEXT,ln INTEGER,xg REAL,obcm REAL,osv REAL,rep INTEGER,orep INTEGER,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,g INTEGER,a INTEGER,jou INTEGER,created BIGINT NOT NULL,PRIMARY KEY(lg,gid,pid))",
-                          "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)"):
+                          "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)",
+                          "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)"):
                     self._run(q)
                 try: self._run("ALTER TABLE pj ADD COLUMN IF NOT EXISTS pep INTEGER" if self.kind=="postgres" else "ALTER TABLE pj ADD COLUMN pep INTEGER")
                 except Exception: pass   # deja la

@@ -334,6 +334,16 @@ table.ptab tr[data-pid]{cursor:pointer}
 .bc-pepn{display:inline-block;margin-top:4px;font-size:11px;font-weight:700;color:#ffcf3a;border:1px solid rgba(255,207,58,.45);border-radius:999px;padding:1px 9px}
 body.thA .k-pts .bc-bt{border-bottom-color:#ffcf3a}body.thA .k-pts .bc-bt em{color:#ffcf3a}
 .fj-r.ko{color:var(--muted)}
+/* fluidite : rien ne s'anime hors de l'ecran */
+.offv,.offv *,.offv::before,.offv::after,.offv *::before,.offv *::after{animation-play-state:paused!important}
+body.scr::before,body.scr *,body.scr *::before,body.scr *::after{animation-play-state:paused!important}
+body.calme *,body.calme *::before,body.calme *::after,body.calme::before{animation-iteration-count:1!important}
+.drw-calme{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:14px;padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);color:var(--fg);text-align:left;cursor:pointer}
+.dc-t{display:flex;flex-direction:column;gap:2px;min-width:0}.dc-t b{font-size:14.5px;font-weight:600}.dc-t small{font-size:11.5px;color:var(--muted)}
+.dc-s{flex:0 0 42px;height:24px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;transition:background .2s}
+.dc-s i{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+.drw-calme.on .dc-s{background:var(--neon);box-shadow:0 0 10px var(--glow)}.drw-calme.on .dc-s i{transform:translateX(18px)}
+.bc-vide{font-size:11px;line-height:1.35;color:var(--muted);font-style:italic;padding:6px 2px}
 @media (max-width:389px){.k-pts .bc-r,.k-pts .bc-n{font-size:10.5px}.k-pts .bc-cols{gap:0 5px}body.thA .k-pts .bc-r .pch{padding:0 2px;font-size:9px}.k-pts .bc-ok{padding:0 1px}}
 
 .ticker{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12px;box-shadow:0 4px 14px rgba(11,34,56,.07)}
@@ -734,8 +744,8 @@ body.thA .tp-next{border-left:3px solid var(--neon)}
 body.thA .acc-h{color:var(--neon);text-shadow:0 0 6px var(--glow)}
 body.thA .acc-h em{color:var(--neon)}
 body.thA .acc-hero{background:radial-gradient(ellipse at 50% -10%,var(--glow),transparent 60%),radial-gradient(circle at 1px 1px,rgba(255,255,255,.06) 1px,transparent 1.4px) 0 0/5px 5px,linear-gradient(180deg,#0d1625,#04070d);border-color:var(--neon);box-shadow:0 0 26px var(--glow),inset 0 0 30px rgba(0,0,0,.7)}
-body.thA .acc-hero::after{display:block;content:"";position:absolute;top:-60%;left:-30%;width:60%;height:220%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);transform:rotate(18deg);animation:aSpot 6s ease-in-out infinite;pointer-events:none}
-@keyframes aSpot{0%{left:-40%}50%{left:80%}100%{left:-40%}}
+body.thA .acc-hero::after{display:block;content:"";position:absolute;top:-60%;left:-40%;width:60%;height:220%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);transform:rotate(18deg);animation:aSpot 6s ease-in-out infinite;pointer-events:none}
+@keyframes aSpot{0%{transform:translateX(0) rotate(18deg)}50%{transform:translateX(200%) rotate(18deg)}100%{transform:translateX(0) rotate(18deg)}}
 body.thA .acc-tm img{box-shadow:0 0 16px var(--glow);border:2px solid var(--neon)}
 body.thA .acc-sc,body.thA .acc-hr,body.thA .acc-big b,body.thA .acc-fg b,body.thA .acc-rs{color:var(--led);text-shadow:0 0 8px var(--ledg),0 0 22px var(--ledg)}
 body.thA .acc-sc .flap{font-size:34px}
