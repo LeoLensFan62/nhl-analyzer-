@@ -1,5 +1,5 @@
 import http.server, socketserver, requests, math, json, time, sys, os, threading, re
-import hashlib, hmac, secrets, random, urllib.parse
+import hashlib, hmac, secrets, random, urllib.parse, gzip, html as _html
 try: _ICI = os.path.dirname(os.path.abspath(__file__))
 except NameError: _ICI = os.getcwd()
 sys.path.insert(0, _ICI or ".")
@@ -678,6 +678,31 @@ def get_data_cached():
         _lk_data.release()
 
 from page import PAGE
+try:   # nouvelle page : style et script servis a part (mis en cache par le telephone)
+    from page import page as page_html, CSS as _CSS_TXT, JS as _JS_TXT, VCSS as _VCSS, VJS as _VJS
+except ImportError:   # ancien page.py : on reste compatible
+    page_html=None
+# ---- securite : en-tetes envoyes avec chaque reponse ----
+SEC_HEADERS=(("X-Content-Type-Options","nosniff"),("Referrer-Policy","strict-origin-when-cross-origin"),("X-Frame-Options","DENY"),
+             ("Permissions-Policy","camera=(), microphone=(), geolocation=(), payment=(), usb=()"),("Cross-Origin-Opener-Policy","same-origin"))
+CSP_BASE="base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
+CSP_PAGE=("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; "
+          "connect-src 'self'; font-src 'self'; form-action 'self'; "+CSP_BASE)
+_ASSETS={}
+def asset(nom):
+    """/app.css et /app.js : prepares une seule fois (et deja compresses)."""
+    a=_ASSETS.get(nom)
+    if a is None and page_html is not None:
+        txt=_CSS_TXT if nom=="css" else _JS_TXT; b=txt.encode("utf-8")
+        a={"b":b,"gz":gzip.compress(b,9),"v":_VCSS if nom=="css" else _VJS,"ct":"text/css; charset=utf-8" if nom=="css" else "text/javascript; charset=utf-8"}
+        _ASSETS[nom]=a
+    return a
+_force_t={}
+def force_ok(nom,delai=30):
+    """Un diagnostic 'force' relance beaucoup d'appels : au plus une fois toutes les 30 s."""
+    now=time.time()
+    if now-_force_t.get(nom,0)<delai: return False
+    _force_t[nom]=now; return True
 try:
     import liiga
 except Exception as _e:
@@ -1361,7 +1386,11 @@ def rl_count(k,win):
     with _rll:
         l=[t for t in _rl.get(k,[]) if now-t<win]; _rl[k]=l; return len(l)
 def rl_add(k):
-    with _rll: _rl.setdefault(k,[]).append(time.time())
+    now=time.time()
+    with _rll:
+        _rl.setdefault(k,[]).append(now)
+        if len(_rl)>5000:   # menage : on oublie les vieux essais
+            for kk in [kk for kk,l in _rl.items() if not l or now-l[-1]>3600]: _rl.pop(kk,None)
 def rl_clear(k):
     with _rll: _rl.pop(k,None)
 def client_ip(h):
@@ -1893,11 +1922,11 @@ def api_signup(h,u,qs,b):
     return ({"ok":True,"user":me_payload({"id":uid,"name":name,"lc":name.lower()})},200,new_session(uid))
 def api_login(h,u,qs,b):
     name=str(b.get("u") or "").strip(); p=str(b.get("p") or ""); lc=name.lower(); ip=client_ip(h)
-    k1="lf:"+ip+":"+lc; k2="lfip:"+ip
-    if rl_count(k1,900)>=5 or rl_count(k2,900)>=20: return E("Trop d'essais ratés. Réessaie dans 15 minutes.")
+    k1="lf:"+ip+":"+lc; k2="lfip:"+ip; k3="lfu:"+lc
+    if rl_count(k1,900)>=5 or rl_count(k2,900)>=20 or rl_count(k3,900)>=30: return E("Trop d'essais ratés. Réessaie dans 15 minutes.")
     r=DB.q("SELECT id,uname,pw FROM users WHERE uname_lc=?",(lc,),"one") if UNAME_RE.match(name) else None
     if not pw_ok(p,r[2] if r else _DUMMY) or not r:
-        rl_add(k1); rl_add(k2); return E("Pseudo ou mot de passe incorrect.")
+        rl_add(k1); rl_add(k2); rl_add(k3); return E("Pseudo ou mot de passe incorrect.")
     rl_clear(k1); now=int(time.time())
     DB.q("UPDATE users SET last_login=?,last_seen=?,logins=logins+1,device=? WHERE id=?",(now,now,device_of(h.headers.get("User-Agent")),r[0]))
     return ({"ok":True,"user":me_payload({"id":r[0],"name":r[1],"lc":lc})},200,new_session(r[0]))
@@ -2138,7 +2167,43 @@ def compos_json(lg,gid):
     r=dict(r); r["ok"]=True; r["maj"]=datetime.now(FUSEAU).strftime("%H:%M"); return r
 
 class H(http.server.BaseHTTPRequestHandler):
+    timeout=30                      # une connexion qui traine est coupee (anti-blocage)
+    server_version="Analyzer"; sys_version=""   # on ne montre pas les versions du serveur
+    _csp=None
     def log_message(self,*a): pass
+    def end_headers(self):
+        for k,v in SEC_HEADERS: self.send_header(k,v)
+        self.send_header("Content-Security-Policy",self._csp or CSP_BASE)
+        if (self.headers.get("X-Forwarded-Proto") or "").lower()=="https": self.send_header("Strict-Transport-Security","max-age=31536000")
+        super().end_headers()
+    def _out(self,b,ct,code=200,cache="no-store",extra=(),gz_ok=True):
+        """Envoie une reponse, compressee (gzip) si le navigateur sait la lire : 3 a 6 fois plus legere."""
+        if isinstance(b,str): b=b.encode("utf-8")
+        gz=gz_ok and len(b)>1200 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        if gz: b=gzip.compress(b,5)
+        self.send_response(code); self.send_header("Content-Type",ct)
+        if cache: self.send_header("Cache-Control",cache)
+        self.send_header("Vary","Accept-Encoding")
+        if gz: self.send_header("Content-Encoding","gzip")
+        for k,v in extra: self.send_header(k,v)
+        self.send_header("Content-Length",str(len(b))); self.end_headers()
+        if self.command!="HEAD": self.wfile.write(b)
+    def _asset(self,nom):
+        a=asset(nom)
+        if a is None:
+            self.send_response(404); self.send_header("Content-Length","0"); self.end_headers(); return
+        qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
+        bon=qs.get("v",[""])[0]==a["v"]
+        etag='"'+a["v"]+'"'
+        if self.headers.get("If-None-Match")==etag:
+            self.send_response(304); self.send_header("ETag",etag); self.end_headers(); return
+        gz="gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        b=a["gz"] if gz else a["b"]
+        self.send_response(200); self.send_header("Content-Type",a["ct"]); self.send_header("ETag",etag); self.send_header("Vary","Accept-Encoding")
+        self.send_header("Cache-Control","public, max-age=31536000, immutable" if bon else "no-cache")
+        if gz: self.send_header("Content-Encoding","gzip")
+        self.send_header("Content-Length",str(len(b))); self.end_headers()
+        if self.command!="HEAD": self.wfile.write(b)
     def _sid(self):
         for part in (self.headers.get("Cookie") or "").split(";"):
             k,_,v=part.strip().partition("=")
@@ -2149,10 +2214,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if not tok: return "sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"+sec
         return "sid="+tok+"; Path=/; Max-Age="+str(SESS_DAYS*86400)+"; HttpOnly; SameSite=Lax"+sec
     def _send_json(self,obj,code=200,tok=None):
-        b=json.dumps(obj,ensure_ascii=True).encode("utf-8")
-        self.send_response(code); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(b)))
-        if tok is not None: self.send_header("Set-Cookie",self._cookie(tok))
-        self.end_headers(); self.wfile.write(b)
+        self._out(json.dumps(obj,ensure_ascii=True),"application/json; charset=utf-8",code,extra=(("Set-Cookie",self._cookie(tok)),) if tok is not None else ())
     def _api(self,method):
         path=self.path.split("?",1)[0]; qs={}
         if "?" in self.path:
@@ -2189,11 +2251,13 @@ class H(http.server.BaseHTTPRequestHandler):
             b=(json.dumps({"actif":False,"err":ROBOT_ERR},ensure_ascii=True) if js else "<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Robot anti-veille</title></head><body style='font-family:Georgia,serif;background:#ece2cc;color:#2b2217;padding:20px'><h2>Robot anti-veille absent</h2><p>"+ROBOT_ERR+"</p><p><a href='/'>Retour au site</a></p></body></html>").encode("utf-8")
         else:
             b=(json.dumps(ROBOT.etat_json(),ensure_ascii=True) if js else ROBOT.page_etat()).encode("utf-8")
-        self.send_response(200); self.send_header("Content-Type",("application/json" if js else "text/html")+"; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b)
+        self._out(b,("application/json" if js else "text/html")+"; charset=utf-8")
     def do_GET(self):
         if self.path.startswith("/ping"):
             self.send_response(200); self.send_header("Content-Type","text/plain"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length","2"); self.end_headers(); self.wfile.write(b"ok"); return
         if self.path.split("?",1)[0] in ("/robot","/robot.json"): return self._robot()
+        if self.path.split("?",1)[0]=="/app.css": return self._asset("css")
+        if self.path.split("?",1)[0]=="/app.js": return self._asset("js")
         if self.path.startswith("/api/"): return self._api("GET")
         _t=self._sid()
         if _t: touch_tok(_t)
@@ -2217,7 +2281,7 @@ class H(http.server.BaseHTTPRequestHandler):
             except Exception as e:
                 print("Liiga route KO",pth,type(e).__name__,e); obj={"ok":False,"err":"Erreur Liiga, réessaie dans un instant."}
             dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/khl/") and not self.path.startswith("/khl/diag.json"):
             pth=self.path.split("?",1)[0]; qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             try:
@@ -2236,45 +2300,45 @@ class H(http.server.BaseHTTPRequestHandler):
             except Exception as e:
                 print("KHL route KO",pth,type(e).__name__,e); obj={"ok":False,"err":"Erreur KHL, réessaie dans un instant."}
             dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.split("?",1)[0]=="/diag-compos":
-            try: b=liiga_diag_page(compos_diag_cached("force=1" in self.path),"Diagnostic blessés et compositions","/diag-compos?force=1").encode("utf-8")
-            except Exception as ex: b=("<h2>Erreur</h2><p>"+str(ex)[:300]+"</p>").encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b); return
+            try: b=liiga_diag_page(compos_diag_cached("force=1" in self.path and force_ok("compos")),"Diagnostic blessés et compositions","/diag-compos?force=1").encode("utf-8")
+            except Exception as ex: b=("<h2>Erreur</h2><p>"+_html.escape(str(ex)[:300])+"</p>").encode("utf-8")
+            self._out(b,"text/html; charset=utf-8"); return
         if self.path.split("?",1)[0]=="/liiga/diag":
-            try: b=liiga_diag_page(liiga_diag_cached("force=1" in self.path)).encode("utf-8")
-            except Exception as ex: b=("<h2>Erreur</h2><p>"+str(ex)[:300]+"</p>").encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b); return
+            try: b=liiga_diag_page(liiga_diag_cached("force=1" in self.path and force_ok("liiga"))).encode("utf-8")
+            except Exception as ex: b=("<h2>Erreur</h2><p>"+_html.escape(str(ex)[:300])+"</p>").encode("utf-8")
+            self._out(b,"text/html; charset=utf-8"); return
         if self.path.startswith("/liiga/diag.json"):
-            dd=json.dumps(liiga_diag_cached("force=1" in self.path), ensure_ascii=False, indent=1).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            dd=json.dumps(liiga_diag_cached("force=1" in self.path and force_ok("liiga")), ensure_ascii=False, indent=1).encode("utf-8")
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/khl/diag.json"):
-            dd=json.dumps(khl_diag_cached("force=1" in self.path), ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            dd=json.dumps(khl_diag_cached("force=1" in self.path and force_ok("khl")), ensure_ascii=True).encode("utf-8")
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/avenir.json"):
             avd=avenir_cached()
             dd=json.dumps({"ok":avd is not None,"days":avd or []}, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/players.json"):
             try: lst,okt,nt=players_index()
             except Exception as e:
                 print("index joueurs KO",e); lst,okt,nt=[],0,32
             dd=json.dumps({"ok":len(lst)>0,"p":lst,"teams_ok":okt,"teams":nt}, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/player?"):
             pid=""
             if "id=" in self.path:
                 pid="".join([ch for ch in self.path.split("id=",1)[1].split("&")[0][:9] if ch.isdigit()])
             pdd=player_cached(pid) if len(pid)>=6 else None
             dd=json.dumps({"ok":pdd is not None,"p":pdd}, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/team"):
             ab=""
             if "ab=" in self.path:
                 ab="".join([ch for ch in self.path.split("ab=",1)[1].split("&")[0][:4].upper() if ch.isalpha()])
             tdd=team_detail_cached(ab) if ab else None
             dd=json.dumps({"ok":tdd is not None,"games":tdd or []}, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/compos.json") or self.path.startswith("/blesses.json"):
             qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             lg="".join(ch for ch in qs.get("lg",[""])[0][:6] if ch.isalpha())
@@ -2287,42 +2351,45 @@ class H(http.server.BaseHTTPRequestHandler):
                 except Exception as e: print("blesses KO",e); L=None
                 obj={"ok":L is not None,"b":L or [],"publie":lg!="khl"}
             dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/fiabj.json"):
             lg=""
             if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
             if lg not in ("nhl","khl","liiga"): lg="nhl"
             fb=fiab_joueurs(lg)
             dd=json.dumps({"ok":fb is not None,"f":fb}, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/fiabilite.json"):
             lg=""
             if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
             fb=fiabilite(lg or None)
             dd=json.dumps({"ok":fb is not None,"f":fb}, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/standings.json"):
             dd=json.dumps(get_standings_cached(), ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/scores.json"):
             gl=get_scores_cached()
             dd=json.dumps({"ok":_sc["ok"],"games":gl}, ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/data.json"):
             dd=json.dumps(get_data_cached(), ensure_ascii=True).encode("utf-8")
-            self.send_response(200); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(dd))); self.end_headers(); self.wfile.write(dd); return
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/favicon"):
             self.send_response(404); self.end_headers(); return
         threading.Thread(target=count_visit,daemon=True).start()
         try:
-            html=PAGE.replace("__DATA__", json.dumps(get_data_cached(), ensure_ascii=True))
+            if page_html is not None:
+                html=page_html(get_data_cached()); self._csp=CSP_PAGE
+            else:
+                html=PAGE.replace("__DATA__", json.dumps(get_data_cached(), ensure_ascii=True).replace("<","\\u003c"))
         except Exception as ex:
-            html="<h2>Erreur chargement NHL</h2><p>"+str(ex)+"</p>"
-        b=html.encode("utf-8")
-        self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Content-Length",str(len(b))); self.end_headers(); self.wfile.write(b)
+            print("page KO",type(ex).__name__,ex)
+            html="<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><h2>Chargement impossible pour le moment</h2><p>Réessaie dans un instant.</p>"
+        self._out(html,"text/html; charset=utf-8")
 
 if len(sys.argv)>1 and sys.argv[1]=="export":
-    open("partage.html","w",encoding="utf-8").write(PAGE.replace("__DATA__",json.dumps(get_data(),ensure_ascii=True)))
+    open("partage.html","w",encoding="utf-8").write(page_html(get_data(),inline=True) if page_html else PAGE.replace("__DATA__",json.dumps(get_data(),ensure_ascii=True)))
     print("partage.html cree !"); sys.exit()
 PORT=int(os.environ.get("PORT","8090"))
 socketserver.ThreadingTCPServer.allow_reuse_address=True
