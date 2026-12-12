@@ -43,6 +43,11 @@ def club_data(team):
     res={"sk":[],"g":None,"last5":[],"ok":False}
     try:
         d=getj("https://api-web.nhle.com/v1/club-stats/"+team+"/now",tries=3,timeout=15)
+        if gtype(d)==3 and d.get("season"):   # en series : % calcules sur toute la saison reguliere (plus fiable que 3 matchs)
+            try:
+                d2=getj("https://api-web.nhle.com/v1/club-stats/"+team+"/"+str(d.get("season"))+"/2",tries=2,timeout=15)
+                if d2.get("skaters"): d=d2
+            except Exception as e: print("stats saison reguliere KO",team,e)
         out=[]
         for s in d.get("skaters") or []:
             try:   # un joueur mal rempli ne doit pas faire disparaitre toute l'equipe
@@ -68,7 +73,7 @@ def club_data(team):
         print("stats equipe KO",team,type(e).__name__,str(e)[:120])
     try:
         sch=getj("https://api-web.nhle.com/v1/club-schedule-season/"+team+"/now",tries=2,timeout=15).get("games",[])
-        fin=[g for g in sch if g.get("gameState") in ("OFF","FINAL")]
+        fin=[g for g in sch if g.get("gameState") in ("OFF","FINAL") and officiel(g)]   # pas de pre-saison ni de match special
         fin.sort(key=lambda g:g.get("gameDate",""))
         for g in fin[-5:]:
             ht=g.get("homeTeam",{}) or {}; at=g.get("awayTeam",{}) or {}
@@ -76,7 +81,7 @@ def club_data(team):
                 ts=ht.get("score",0); osc=at.get("score",0); opp=txt(at.get("abbrev"),"?")
             else:
                 ts=at.get("score",0); osc=ht.get("score",0); opp=txt(ht.get("abbrev"),"?")
-            res["last5"].append({"opp":opp,"ts":ts,"os":osc,"win":ts>osc})
+            res["last5"].append({"opp":opp,"ts":ts,"os":osc,"win":ts>osc,"gt":gtype(g)})
     except Exception:
         pass
     return res
@@ -107,6 +112,39 @@ def pname(v):
         nm=(pname(v.get("firstName"))+" "+pname(v.get("lastName"))).strip()
         return nm or pname(v.get("name"))
     return str(v)
+# ---- type de match NHL : 1 = pre-saison, 2 = saison reguliere, 3 = series, autre = match special (All-Star, tournoi...) ----
+TOURS={1:"1er tour",2:"2e tour",3:"Finale d'association",4:"Finale de la Coupe Stanley"}
+TOURS_AB={"R1":1,"R2":2,"ECF":3,"WCF":3,"CF":3,"SCF":4}
+def gtype(g):
+    v=g.get("gameType") if isinstance(g,dict) else None
+    if v is None and isinstance(g,dict): v=g.get("gameTypeId")
+    try: return int(v) if v not in (None,"") else 2
+    except Exception: return 2
+def officiel(g): return gtype(g) in (2,3)
+def gt_info(g):
+    """Ce qu'on affiche sur la carte : rien pour la saison reguliere, sinon le type (et l'etat de la serie en series)."""
+    t=gtype(g)
+    if t==2: return {}
+    if t==1: return {"gt":1,"gtl":"Pré-saison"}
+    if t!=3: return {"gt":t,"gtl":"Match spécial"}
+    out={"gt":3,"gtl":"Séries"}
+    ss=g.get("seriesStatus") if isinstance(g.get("seriesStatus"),dict) else {}
+    try: rd=int(ss.get("round") or 0)
+    except Exception: rd=0
+    rd=rd or TOURS_AB.get(str(ss.get("seriesAbbrev") or "").upper(),0)
+    if rd in TOURS: out["gtl"]="Séries · "+TOURS[rd]
+    try:
+        n=int(ss.get("gameNumberOfSeries") or 0)
+        if n: out["gtl"]+=" · match "+str(n)
+    except Exception: pass
+    try:
+        a=pname(ss.get("topSeedTeamAbbrev")); b=pname(ss.get("bottomSeedTeamAbbrev"))
+        wa=int(ss.get("topSeedWins") or 0); wb=int(ss.get("bottomSeedWins") or 0)
+        if a and b and (wa or wb):
+            out["gts"]=("Égalité %d-%d" % (wa,wb)) if wa==wb else ("%s mène %d-%d" % (a,wa,wb) if wa>wb else "%s mène %d-%d" % (b,wb,wa))
+            if max(wa,wb)>=int(ss.get("neededToWin") or 4): out["gts"]=out["gts"].replace("mène","gagne la série")
+    except Exception: pass
+    return out
 PEN_FR={"tripping":"croc-en-jambe","hooking":"accrochage","slashing":"coup de baton","roughing":"rudesse","holding":"retenue","interference":"obstruction","high-sticking":"baton eleve","high-sticking-double-minor":"baton eleve (double)","cross-checking":"double-echec","fighting":"bagarre","delay-of-game":"retard de jeu","delaying-game-puck-over-glass":"retard de jeu (rondelle hors jeu)","too-many-men-on-the-ice":"trop de joueurs","unsportsmanlike-conduct":"conduite antisportive","boarding":"mise en echec contre la bande","elbowing":"coup de coude","charging":"charge","holding-the-stick":"retenir le baton","misconduct":"inconduite","game-misconduct":"inconduite de match","embellishment":"embellissement","goaltender-interference":"obstruction sur le gardien","interference-on-goalkeeper":"obstruction sur le gardien","kneeing":"coup de genou","instigator":"instigateur","illegal-check-to-head":"coup a la tete","clipping":"coup bas"}
 def pen_fr(k):
     k=(k or "").strip().lower()
@@ -133,6 +171,7 @@ def escore(c):
 def nhl_base(team):
     sch=getj(NHL+"/club-schedule-season/"+team+"/now").get("games",[]) or []
     fin=[g for g in sch if g.get("gameState") in ("OFF","FINAL")]
+    fin=[g for g in fin if officiel(g)] or [g for g in fin if gtype(g)==1]   # jamais de match special ; pre-saison seulement en tout debut
     fin.sort(key=lambda g:(g.get("gameDate",""),g.get("startTimeUTC","")))
     out=[]
     for g in fin[-10:]:
@@ -141,7 +180,7 @@ def nhl_base(team):
         me,op=(ht,at) if home else (at,ht)
         tS=me.get("score",0) or 0; oS=op.get("score",0) or 0
         lpt=((g.get("gameOutcome") or {}).get("lastPeriodType") or "")
-        out.append({"id":g.get("id"),"eid":None,"date":(g.get("gameDate") or "")[:10],"opp":pname(op.get("abbrev")) or "?","home":home,"tS":tS,"oS":oS,"win":tS>oS,"fin":lpt if lpt in ("OT","SO") else "","goals":[],"pens":[],"shots":None,"pp":None,"det":False,"dsrc":""})
+        out.append({"id":g.get("id"),"eid":None,"date":(g.get("gameDate") or "")[:10],"opp":pname(op.get("abbrev")) or "?","home":home,"tS":tS,"oS":oS,"win":tS>oS,"fin":lpt if lpt in ("OT","SO") else "","goals":[],"pens":[],"shots":None,"pp":None,"det":False,"dsrc":"","gt":gtype(g)})
     return out
 # couche 2 : feuille de match NHL -> buts, passes, penalites, tirs, avantages num.
 def nhl_enrich(g,team):
@@ -186,6 +225,9 @@ def espn_events(team):
         comp=(ev.get("competitions") or [{}])[0] or {}
         st=((comp.get("status") or ev.get("status") or {}).get("type") or {})
         if not st.get("completed"): continue
+        try: est=int(((ev.get("seasonType") or {}).get("type")) or 2)
+        except Exception: est=2
+        if est not in (2,3): continue
         me=None; op=None
         for c in comp.get("competitors") or []:
             if e2n((c.get("team") or {}).get("abbreviation"))==team: me=c
@@ -194,7 +236,7 @@ def espn_events(team):
         tS=escore(me); oS=escore(op)
         lab=((st.get("shortDetail") or "")+" "+(st.get("detail") or "")).upper()
         w=me.get("winner")
-        out.append({"id":None,"eid":str(ev.get("id") or comp.get("id") or ""),"date":espn_date(ev.get("date") or comp.get("date")),"opp":e2n((op.get("team") or {}).get("abbreviation")) or "?","home":me.get("homeAway")=="home","tS":tS,"oS":oS,"win":bool(w) if w is not None else tS>oS,"fin":"SO" if "SO" in lab else ("OT" if "OT" in lab else ""),"goals":[],"pens":[],"shots":None,"pp":None,"det":False,"dsrc":""})
+        out.append({"id":None,"eid":str(ev.get("id") or comp.get("id") or ""),"date":espn_date(ev.get("date") or comp.get("date")),"opp":e2n((op.get("team") or {}).get("abbreviation")) or "?","home":me.get("homeAway")=="home","tS":tS,"oS":oS,"win":bool(w) if w is not None else tS>oS,"fin":"SO" if "SO" in lab else ("OT" if "OT" in lab else ""),"goals":[],"pens":[],"shots":None,"pp":None,"det":False,"dsrc":"","gt":est})
     out.sort(key=lambda e:e["date"])
     return out
 GOALRE=re.compile(r"\s*\(\d+\)")
@@ -479,6 +521,7 @@ def nhl_recents():
             j=(auj-timedelta(days=k)).isoformat()
             try:
                 for g in getj(NHL+"/score/"+j).get("games",[]) or []:
+                    if not officiel(g): continue
                     out.append((j,pname((g.get("homeTeam") or {}).get("abbrev")),pname((g.get("awayTeam") or {}).get("abbrev"))))
             except Exception as e:
                 print("matchs recents KO",j,e)
@@ -556,7 +599,7 @@ def avenir_data():
                 dt=datetime.fromisoformat(iso.replace("Z","+00:00")).astimezone(FUSEAU)
                 heure=dt.strftime("%H:%M"); jour=JOURS[dt.weekday()]+" "+dt.strftime("%d/%m")
             except Exception: pass
-            gl.append((dom,ext,heure,jour,iso,g.get("id")))
+            gl.append((dom,ext,heure,jour,iso,g.get("id"),gt_info(g)))
         gl.sort(key=lambda z:z[4])
         plan.append(((day.get("date") or "")[:10],gl))
     teams=sorted({t for _,gl in plan for z in gl for t in z[:2]})
@@ -568,11 +611,12 @@ def avenir_data():
     for d_ in days:
         j_=(d_.get("date") or "")[:10]
         for g_ in d_.get("games") or []:
+            if not officiel(g_): continue
             tous.append((j_,pname((g_.get("homeTeam") or {}).get("abbrev")),pname((g_.get("awayTeam") or {}).get("abbrev"))))
     try: rm=repos_map(tous)
     except Exception: rm={}
-    return [{"date":dt_,"games":[analyse_match(dom,ext,heure,eq,cl,{"jour":jour,"id":gid,"utc":iso,"night":dt_},
-                                               {"rd":rm.get((dom,dt_)),"re":rm.get((ext,dt_))}) for dom,ext,heure,jour,iso,gid in gl]} for dt_,gl in plan]
+    return [{"date":dt_,"games":[analyse_match(dom,ext,heure,eq,cl,dict({"jour":jour,"id":gid,"utc":iso,"night":dt_},**gi),
+                                               {"rd":rm.get((dom,dt_)),"re":rm.get((ext,dt_))}) for dom,ext,heure,jour,iso,gid,gi in gl]} for dt_,gl in plan]
 _av={"t":0.0,"d":None,"ttl":1800}; _lk_av=threading.Lock()
 def avenir_cached():
     if _av["d"] is not None and time.time()-_av["t"]<_av["ttl"]: return _av["d"]
@@ -598,7 +642,7 @@ def get_scores():
                 an=txt(a.get("name")) if a.get("name") else (txt(a.get("firstName"),"")+" "+txt(a.get("lastName"),"")).strip()
                 if an and an!="?": pa.append(an); pid.append(a.get("playerId"))
             buts.append({"eq":txt(go.get("teamAbbrev"),""),"j":nm,"a":pa,"per":go.get("period",""),"t":go.get("timeInPeriod",""),"id":go.get("playerId"),"aid":pid})
-        out.append({"ext":txt(at.get("abbrev"),"?"),"dom":txt(ht.get("abbrev"),"?"),"se":at.get("score",0),"sd":ht.get("score",0),"etat":m.get("gameState",""),"per":m.get("period",0),"clock":((m.get("clock") or {}).get("timeRemaining","")),"goals":buts})
+        out.append({"ext":txt(at.get("abbrev"),"?"),"dom":txt(ht.get("abbrev"),"?"),"se":at.get("score",0),"sd":ht.get("score",0),"etat":m.get("gameState",""),"per":m.get("period",0),"clock":((m.get("clock") or {}).get("timeRemaining","")),"goals":buts,**gt_info(m)})
     return out
 def _nhl_eq_ligne(e):
     """Une equipe du classement NHL -> le format du site (avec conference et division)."""
@@ -628,9 +672,9 @@ def get_data():
         iso=g.get("startTimeUTC",""); heure=iso
         try: heure=datetime.fromisoformat(iso.replace("Z","+00:00")).astimezone(FUSEAU).strftime("%H:%M")
         except Exception: pass
-        base.append((dom,ext,heure,g.get("id"),iso))
+        base.append((dom,ext,heure,g.get("id"),iso,gt_info(g)))
     teams=set()
-    for dom,ext,h,gid,iso in base: teams.add(dom); teams.add(ext)
+    for dom,ext,h,gid,iso,_gi in base: teams.add(dom); teams.add(ext)
     cl={}
     if teams:
         with ThreadPoolExecutor(max_workers=8) as exe:
@@ -638,11 +682,11 @@ def get_data():
             for t in fu: cl[t]=fu[t].result()
     for ab in cl:
         if ab in eq: eq[ab]["last5"]=cl[ab].get("last5",[])
-    try: rm=repos_map(nhl_recents()+[(night,dom,ext) for dom,ext,_h,_g,_i in base])
+    try: rm=repos_map(nhl_recents()+[(night,dom,ext) for dom,ext,_h,_g,_i,gi in base if gi.get("gt") in (None,3)])
     except Exception as e:
         print("repos KO",e); rm={}
-    an=[analyse_match(dom,ext,heure,eq,cl,{"id":gid,"utc":iso,"night":night},
-                      {"rd":rm.get((dom,night)),"re":rm.get((ext,night))}) for dom,ext,heure,gid,iso in base]
+    an=[analyse_match(dom,ext,heure,eq,cl,dict({"id":gid,"utc":iso,"night":night},**gi),
+                      {"rd":rm.get((dom,night)),"re":rm.get((ext,night))}) for dom,ext,heure,gid,iso,gi in base]
     def lead(c): return [{"nom":txt(p.get("lastName"),"?"),"prenom":txt(p.get("firstName"),""),"eq":txt(p.get("teamAbbrev"),""),"val":p.get("value",0),"photo":p.get("headshot",""),"id":p.get("id")} for p in ld.get(c,[])]
     return {"night":night,"eq":eq,"an":an,"but":lead("goals"),"pas":lead("assists"),"live":get_scores_cached(),"maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M")}
 
@@ -868,7 +912,7 @@ def liiga_diag_page(rep,titre="Diagnostic Liiga",relance="/liiga/diag?force=1"):
         info=str(x.get("ms","?"))+" ms"+((" &middot; "+str(x.get("ko"))+" Ko") if x.get("ko") else "")
         li+="<tr><td class='"+cl+"'>"+mk+" "+e(x.get("nom",""))+(" <small>(essai)</small>" if x.get("essai") else "")+"</td><td>"+(("HTTP "+str(x.get("http"))) if x.get("http") else e(x.get("erreur","")[:40]))+"<br><small>"+info+"</small></td></tr>"
     res=""
-    for k,v in (("Saison",rep.get("saison")),("Equipes",R.get("equipes")),("Matchs",R.get("matchs")),("Joueurs",R.get("joueurs")),("Buts sur la feuille",(R.get("feuille") or {}).get("buts"))):
+    for k,v in list(rep.get("lignes") or [])+[("Saison",rep.get("saison")),("Equipes",R.get("equipes")),("Matchs",R.get("matchs")),("Joueurs",R.get("joueurs")),("Matchs des séries",R.get("matchs_series")),("Buts sur la feuille",(R.get("feuille") or {}).get("buts"))]:
         if v is not None: res+="<tr><td>"+k+"</td><td><b>"+e(v)+"</b></td></tr>"
     j=json.dumps(rep,ensure_ascii=False,indent=1)
     return ("<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
@@ -879,7 +923,7 @@ def liiga_diag_page(rep,titre="Diagnostic Liiga",relance="/liiga/diag?force=1"):
      "button{width:100%;padding:15px;font-size:16px;font-weight:700;border:0;border-radius:10px;background:#2f6fd0;color:#fff;margin:6px 0}"
      "textarea{width:100%;height:150px;background:#07121d;color:#9fd6b4;border:1px solid #244;border-radius:8px;font-family:monospace;font-size:10px;padding:8px}"
      "a{color:#7fb8ff}</style></head><body><div class='c'><h1>"+titre+"</h1>"+tete+
-     "<table>"+li+"</table>"+("<table>"+res+"</table>" if res else "")+
+     "<table>"+li+"</table>"+("<table>"+res+"</table>" if res else "")+("<p><small>"+e(rep["note"])+"</small></p>" if rep.get("note") else "")+
      "<button id='b'>&#128203; Tout copier</button>"
      "<p><small>Touche le bouton, puis colle le resultat dans la conversation avec Claude.</small></p>"
      "<textarea id='j' readonly>"+e(j)+"</textarea>"
@@ -909,6 +953,13 @@ def liiga_diag():
                                "bc":t.get("goalsAgainst"),"pts":t.get("points"),"logo":(t.get("teamLogos") or {}).get("darkBg") if isinstance(t.get("teamLogos"),dict) else t.get("teamLogos")}
                               for t in rows[:16] if isinstance(t,dict)]
     st,j=liiga_probe("Matchs de la saison","/games",{"tournament":"runkosarja","season":S_}); gms=add(st,j,700)
+    st,j=liiga_probe("Matchs des séries (playoffs, de mi-mars à mai)","/games",{"tournament":"playoffs","season":S_},essai=True); gps=add(st,j,300)
+    GS=[g for g in gps if isinstance(g,dict)] if isinstance(gps,list) else []
+    R["matchs_series"]=len(GS)
+    if GS:
+        tr={}
+        for g in GS: tr["tour "+str(g.get("playOffPhase") or "?")]=tr.get("tour "+str(g.get("playOffPhase") or "?"),0)+1
+        R["series_par_tour"]=tr; R["series_termines"]=sum(1 for g in GS if g.get("ended"))
     L=[g for g in gms if isinstance(g,dict)] if isinstance(gms,list) else []
     fin=None; live=None; nxt=None
     if L:
@@ -1181,6 +1232,8 @@ def k_build(core):
     sk_all=[p for p in players.values() if p["pos"]!="G"]
     def lead(k): return [{"prenom":"","nom":p["n"],"eq":p["t"],"val":int(knum(p.get(k))),"photo":p["ph"],"id":p["id"]} for p in sorted(sk_all,key=lambda p:-knum(p.get(k)))[:10]]
     s_=core["sinfo"] or {}
+    if s_.get("type")=="playoff":
+        for a_ in an+[g_ for d_ in av for g_ in d_["games"]]: a_["gt"]=3; a_["gtl"]="Séries"
     K={"night":today,"saison":(("Saison régulière" if s_.get("type")=="regular" else "Séries" if s_.get("type")=="playoff" else (s_.get("title") or ""))+" "+(s_.get("season") or "")).strip(),
        "eq":eq,"an":an,"av":av,"live":live,"but":lead("g"),"pas":lead("a"),"maj":datetime.now(FUSEAU).strftime("%H:%M")}
     return {"K":K,"players":players,"games":games,"codes":codes,"tid":tid,"stage":core["stage"]}
@@ -1449,10 +1502,10 @@ def nights_index():
     out=[]; d=get_data_cached() or {}
     if d.get("an"):
         n=d.get("night") or (d["an"][0].get("night") or "")
-        if n: out.append({"night":n,"games":[g for g in d["an"] if g.get("id")]})
+        if n: out.append({"night":n,"games":[g for g in d["an"] if g.get("id") and g.get("gt") in (None,3)]})
     for day in (avenir_cached() or []):
         if day.get("date") and day["date"] not in [o["night"] for o in out]:
-            out.append({"night":day["date"],"games":[g for g in day.get("games") or [] if g.get("id")]})
+            out.append({"night":day["date"],"games":[g for g in day.get("games") or [] if g.get("id") and g.get("gt") in (None,3)]})
     return out
 def find_game(gid):
     for n in nights_index():
@@ -1471,7 +1524,7 @@ def night_payload(night,games,uid):
             for p in lst:
                 if p.get("id"): pl.append({"id":str(p["id"]),"n":p.get("nom",""),"t":side,"b":p.get("but",0) or 0,"c":cote_of(p.get("but",0))})
         pl.sort(key=lambda x:-x["b"])
-        gv.append({"id":g["id"],"ext":g["ext"],"dom":g["dom"],"heure":g.get("heure",""),"jour":g.get("jour",""),"open":game_open(g,now),"win":[{"sel":g["ext"],"p":pe,"c":cote_of(pe)},{"sel":g["dom"],"p":pd,"c":cote_of(pd)}],"pl":pl})
+        gv.append({"id":g["id"],"ext":g["ext"],"dom":g["dom"],"heure":g.get("heure",""),"jour":g.get("jour",""),"open":game_open(g,now),"gt":g.get("gt"),"gtl":g.get("gtl",""),"gts":g.get("gts",""),"win":[{"sel":g["ext"],"p":pe,"c":cote_of(pe)},{"sel":g["dom"],"p":pd,"c":cote_of(pd)}],"pl":pl})
     return {"night":night,"games":gv,"bettors":int(nb or 0),
             "mine":[{"k":k,"g":int(gi),"s":s,"st":st,"pts":int(pts or 0),"c":float(c or 1)} for k,gi,s,st,pts,c in mine],
             "trend":[{"k":k,"g":int(gi),"s":s,"n":int(n)} for k,gi,s,n in tr]}
@@ -1541,6 +1594,7 @@ def _clef(m): return (m.get("night") or "")+"|"+(m.get("ext") or "")+"@"+(m.get(
 def suivi_une(lg,an,live,nuit,eq=None):
     """Enregistre les pronostics du jour (avec le contexte : classement, enjeux, forme...), puis note qui a gagne."""
     n_ins=n_maj=0
+    an=[a for a in an or [] if a.get("gt") in (None,3)]   # pre-saison et matchs speciaux : pas comptes dans la fiabilite
     try: C=ctx_ligue(lg,eq) if eq else {}
     except Exception as e:
         print("suivi contexte KO",lg,e); C={}
@@ -1569,8 +1623,9 @@ def suivi():
     try:
         d=get_data_cached() or {}
         nuit=d.get("night") or datetime.now(FUSEAU).strftime("%Y-%m-%d")
-        suivi_une("nhl",d.get("an"),get_scores_cached(),nuit,d.get("eq"))
-        pj_enregistre("nhl",d.get("an"),d.get("eq"),nuit)
+        an_=[a for a in d.get("an") or [] if a.get("gt") in (None,3)]
+        suivi_une("nhl",an_,get_scores_cached(),nuit,d.get("eq"))
+        pj_enregistre("nhl",an_,d.get("eq"),nuit)
     except Exception as e: print("suivi NHL KO",e)
     try:
         kc=k_cached()
@@ -1692,7 +1747,7 @@ def pj_resultat(lg,mid):
         return {k:tuple(v) for k,v in out.items()} or None
     if lg=="liiga" and liiga is not None:
         S=liiga.saison()
-        g=next((x for x in liiga.calendrier(S) or [] if str(x.get("id"))==str(mid)),None)
+        g=next((x for x in liiga.tous(S) or [] if str(x.get("id"))==str(mid)),None)
         if not g or liiga._etat(g)!="FINAL": return None
         f=liiga.feuille(S,mid,86400) or {}
         out={}
@@ -2530,6 +2585,75 @@ def compos_diag():
     rep["total"]=sum(1 for e in rep["etapes"] if not e.get("essai"))
     return rep
 _cd={"t":0.0,"d":None}; _lk_cd=threading.Lock()
+# ===================== NHL : controle des types de match reellement recus =====================
+GT_NOM={1:"Pré-saison",2:"Saison régulière",3:"Séries"}
+def nhl_diag():
+    rep={"etapes":[],"resume":{},"lignes":[]}; R=rep["resume"]
+    def add(st,j,n=600):
+        st["cles"]=list(j.keys())[:25] if isinstance(j,dict) else None
+        rep["etapes"].append(st); return j
+    def cpt(L):
+        c={}
+        for g in L:
+            if not isinstance(g,dict): continue
+            k="%s (%s)"%(GT_NOM.get(gtype(g),"Match spécial"),g.get("gameType",g.get("gameTypeId","absent")))
+            c[k]=c.get(k,0)+1
+        return c
+    def txt(L):
+        c={}
+        for g in L:
+            if not isinstance(g,dict): continue
+            k={1:"pré-saison",2:"saison",3:"séries"}.get(gtype(g),"spécial"); c[k]=c.get(k,0)+1
+        return " · ".join("%d %s"%(c[k],k) for k in ("saison","séries","pré-saison","spécial") if k in c) or "aucun"
+    def court(g):
+        a=g.get("awayTeam") or {}; h=g.get("homeTeam") or {}
+        x={"date":str(g.get("gameDate") or g.get("startTimeUTC") or "")[:10],"match":pname(a.get("abbrev"))+" @ "+pname(h.get("abbrev")),
+           "gameType":g.get("gameType",g.get("gameTypeId")),"affiche":gt_info(g).get("gtl","(rien : saison régulière)")}
+        gi=gt_info(g)
+        if gi.get("gts"): x["serie"]=gi["gts"]
+        if isinstance(g.get("seriesStatus"),dict): x["seriesStatus"]={k:v for k,v in g["seriesStatus"].items() if k in ("round","seriesAbbrev","gameNumberOfSeries","topSeedTeamAbbrev","topSeedWins","bottomSeedTeamAbbrev","bottomSeedWins","neededToWin")}
+        return x
+    st,j=_pu("Calendrier de la semaine (schedule/now)",NHL+"/schedule/now",headers=UA); sc=add(st,j)
+    sem=[g for d in ((sc or {}).get("gameWeek") or []) if isinstance(d,dict) for g in (d.get("games") or [])]
+    R["semaine"]=cpt(sem); rep["lignes"].append(("Matchs de la semaine",txt(sem)))
+    st,j=_pu("Scores du jour (score/now)",NHL+"/score/now",headers=UA); sn=add(st,j)
+    jr=[g for g in ((sn or {}).get("games") or []) if isinstance(g,dict)]
+    R["aujourdhui"]=cpt(jr); R["aujourdhui_affiche"]=[court(g) for g in jr[:16]]
+    rep["lignes"].append(("Matchs du jour",txt(jr)))
+    eq=None
+    for g in sem+jr:
+        eq=pname((g.get("homeTeam") or {}).get("abbrev"))
+        if eq: break
+    eq=eq or "MTL"
+    st,j=_pu("Calendrier complet d'une équipe ("+eq+")",NHL+"/club-schedule-season/"+eq+"/now",headers=UA); cs=add(st,j)
+    sa=[g for g in ((cs or {}).get("games") or []) if isinstance(g,dict)]
+    R["equipe"]=eq; R["saison_equipe"]=cpt(sa)
+    rep["lignes"].append(("Saison de "+eq,txt(sa)))
+    autres=[g for g in sa+sem+jr if gtype(g)!=2]
+    vus=set(); ex=[]
+    for g in autres:
+        k=g.get("id") or id(g)
+        if k in vus: continue
+        vus.add(k); ex.append(court(g))
+        if len(ex)>=8: break
+    R["exemples_hors_saison_reguliere"]=ex
+    st,j=_pu("Stats d'équipe ("+eq+", club-stats/now)",NHL+"/club-stats/"+eq+"/now",headers=UA,essai=True); cst=add(st,j)
+    if isinstance(cst,dict):
+        R["club_stats_gameType"]=cst.get("gameType")
+        gc=cst.get("gameType")
+        rep["lignes"].append(("Stats d'équipe reçues",("%s (%s)"%(GT_NOM.get(gc,"Match spécial"),gc) if gc is not None else "type non précisé")+(" → le site reprend celles de la saison régulière" if gc==3 else "")))
+    rep["note"]="Ce que fait le site : la pré-saison et les matchs spéciaux sont affichés avec une étiquette, mais ne comptent jamais dans la forme, les % ni les pronos. Les séries comptent, avec le tour et le score de la série."
+    rep["ok"]=sum(1 for e in rep["etapes"] if e.get("ok") and not e.get("essai"))
+    rep["total"]=sum(1 for e in rep["etapes"] if not e.get("essai"))
+    return rep
+_nd={"t":0.0,"d":None}; _lk_nd=threading.Lock()
+def nhl_diag_cached(force=False):
+    if not force and _nd["d"] is not None and time.time()-_nd["t"]<300: return _nd["d"]
+    with _lk_nd:
+        if not force and _nd["d"] is not None and time.time()-_nd["t"]<300: return _nd["d"]
+        try: _nd["d"]=nhl_diag()
+        except Exception as e: _nd["d"]={"erreur":(type(e).__name__+": "+str(e))[:300],"etapes":[],"resume":{}}
+        _nd["t"]=time.time(); return _nd["d"]
 def compos_diag_cached(force=False):
     if not force and _cd["d"] is not None and time.time()-_cd["t"]<300: return _cd["d"]
     with _lk_cd:
@@ -2704,6 +2828,13 @@ class H(http.server.BaseHTTPRequestHandler):
             try: b=liiga_diag_page(compos_diag_cached("force=1" in self.path and force_ok("compos")),"Diagnostic blessés et compositions","/diag-compos?force=1").encode("utf-8")
             except Exception as ex: b=("<h2>Erreur</h2><p>"+_html.escape(str(ex)[:300])+"</p>").encode("utf-8")
             self._out(b,"text/html; charset=utf-8"); return
+        if self.path.split("?",1)[0]=="/nhl/diag":
+            try: b=liiga_diag_page(nhl_diag_cached("force=1" in self.path and force_ok("nhl")),"Contrôle NHL : types de match","/nhl/diag?force=1").encode("utf-8")
+            except Exception as ex: b=("<h2>Erreur</h2><p>"+_html.escape(str(ex)[:300])+"</p>").encode("utf-8")
+            self._out(b,"text/html; charset=utf-8"); return
+        if self.path.startswith("/nhl/diag.json"):
+            dd=json.dumps(nhl_diag_cached("force=1" in self.path and force_ok("nhl")), ensure_ascii=False, indent=1).encode("utf-8")
+            self._out(dd,"application/json; charset=utf-8"); return
         if self.path.split("?",1)[0]=="/liiga/diag":
             try: b=liiga_diag_page(liiga_diag_cached("force=1" in self.path and force_ok("liiga"))).encode("utf-8")
             except Exception as ex: b=("<h2>Erreur</h2><p>"+_html.escape(str(ex)[:300])+"</p>").encode("utf-8")
@@ -2834,6 +2965,18 @@ except ImportError:
 except Exception as e:
     ROBOT=None; ROBOT_ERR="Le robot n'a pas pu démarrer : "+str(e)[:200]
     print("Robot anti-veille KO:",type(e).__name__,e)
+# ===================== SITE FOOT (fichiers foot_*.py a cote de serveur.py) =====================
+# Le foot s'ouvre a l'adresse /foot/ de ce meme site : un seul service Render pour les deux sports.
+H_SITE=H
+try:
+    import foot_serveur as FOOT
+    FOOT.demarrer_commun("/foot",robot_mini)
+    H_SITE=FOOT.aiguilleur(H)
+    print("Site foot : branche sur /foot/")
+except ImportError as e:
+    print("Site foot : absent (ajoute foot_serveur.py, foot_page.py et foot_design.py a cote de serveur.py)",e)
+except Exception as e:
+    print("Site foot KO :",type(e).__name__,e)
 print("Serveur lance sur le port",PORT,"(multi-connexions)")
-with socketserver.ThreadingTCPServer(("0.0.0.0",PORT),H) as s:
+with socketserver.ThreadingTCPServer(("0.0.0.0",PORT),H_SITE) as s:
     s.serve_forever()

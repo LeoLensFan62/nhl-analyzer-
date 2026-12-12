@@ -169,7 +169,9 @@ _sta = {"t": 0.0, "d": None}
 _pst = {"t": 0.0, "d": None}
 _sch = {"t": 0.0, "d": None}
 _det = {}
-_lk = {"sta": threading.Lock(), "pst": threading.Lock(), "sch": threading.Lock(), "det": threading.Lock()}
+_scs = {"t": 0.0, "d": None, "err": ""}
+SERIES_MOIS = (2, 3, 4, 5, 6)      # les series se jouent de mi-mars a mai
+_lk = {"sta": threading.Lock(), "pst": threading.Lock(), "sch": threading.Lock(), "det": threading.Lock(), "scs": threading.Lock()}
 
 
 def _cache(box, lock, ttl, charge):
@@ -200,6 +202,41 @@ def calendrier(S):
         d = _get("/games", {"tournament": "runkosarja", "season": S}, 60)
         return [g for g in d if isinstance(g, dict)] if isinstance(d, list) else []
     return _cache(_sch, _lk["sch"], 3600, go)
+
+
+def calendrier_series(S):
+    """Matchs des series (playoffs, de mi-mars a mai). Hors periode : rien a demander.
+    Une erreur ne bloque jamais le reste du site (on garde la derniere liste recue)."""
+    mois = datetime.now(timezone.utc).month
+    if _scs.get("S") != S:                                 # nouvelle saison : on repart de zero
+        _scs.update({"S": S, "d": None, "t": 0.0})
+    if mois not in SERIES_MOIS and not _scs["d"]:
+        return []
+    ttl = 900 if _scs["d"] else 3 * 3600
+    if _scs["d"] is not None and time.time() - _scs["t"] < ttl:
+        return _scs["d"]
+    with _lk["scs"]:
+        if _scs["d"] is not None and time.time() - _scs["t"] < ttl:
+            return _scs["d"]
+        try:
+            d = _get("/games", {"tournament": "playoffs", "season": S}, 60)
+            L = [g for g in d if isinstance(g, dict)] if isinstance(d, list) else []
+            _scs["err"] = ""
+        except Exception as e:
+            L = _scs["d"] or []
+            _scs["err"] = (type(e).__name__ + ": " + str(e))[:160]
+        _scs["d"], _scs["t"] = L, time.time()
+        return L
+
+
+def _presaison(g):
+    s_ = str(g.get("serie") or "").upper()
+    return "VALMIST" in s_ or "PRESEASON" in s_ or "HARJOITUS" in s_
+
+
+def tous(S):
+    """Saison reguliere + series (sans les matchs de preparation)."""
+    return [g for g in calendrier(S) if not _presaison(g)] + [g for g in calendrier_series(S) if not _presaison(g)]
 
 
 def feuille(S, gid, ttl=20):
@@ -254,14 +291,51 @@ def _effectifs(ps, codes):
     return cl
 
 
+def _etat_series(jeux_s):
+    """Pour chaque match des series : son numero dans la serie et le score de la serie
+    (avant le match s'il n'est pas fini, apres s'il est fini)."""
+    par = {}
+    for m in sorted(jeux_s, key=lambda g: g["t"] or ""):
+        if m["ph"] > 0 and m["pair"] > 0:
+            par.setdefault((m["ph"], m["pair"]), []).append(m)
+        else:
+            m["gtl"] = "Séries"
+    for (ph, _), L in par.items():
+        v = {}
+        for i, m in enumerate(L):
+            m["gtl"] = "Séries · tour %d · match %d" % (ph, i + 1)
+            a, b = m["dom"], m["ext"]
+            if m["etat"] == "FINAL":                       # match fini : etat de la serie apres ce match
+                w = a if m["sd"] > m["se"] else b
+                v[w] = v.get(w, 0) + 1
+            va, vb = v.get(a, 0), v.get(b, 0)
+            if max(va, vb) >= m["req"]:
+                m["gts"] = "%s gagne la série %d-%d" % ((a, va, vb) if va > vb else (b, vb, va))
+            elif va == vb:
+                m["gts"] = "Égalité %d-%d" % (va, vb) if va else ""
+            else:
+                m["gts"] = "%s mène %d-%d" % ((a, va, vb) if va > vb else (b, vb, va))
+
+
 def build():
     S = saison()
     rows = classement(S)
     ps = stats_joueurs(S)
-    sch = calendrier(S)
+    sch = [g for g in calendrier(S) if not _presaison(g)]
     codes = _codes(rows, ps)
     jeux = [_match(g, codes) for g in sch]
-    finis = [g for g in jeux if g["etat"] == "FINAL"]
+    finis = [g for g in jeux if g["etat"] == "FINAL"]      # bilans domicile / exterieur : saison reguliere
+    jeux_s = []
+    for g in calendrier_series(S):                         # series : etiquette "Series", comptent dans la forme et le repos
+        if _presaison(g):
+            continue
+        m = _match(g, codes); m["gt"] = 3
+        m["ph"], m["pair"] = int(_n(g.get("playOffPhase"))), int(_n(g.get("playOffPair")))
+        m["req"] = int(_n(g.get("playOffReqWins"))) or 4
+        jeux_s.append(m)
+    _etat_series(jeux_s)
+    tous_j = sorted(jeux + jeux_s, key=lambda g: g["t"] or "")
+    finis_t = [g for g in tous_j if g["etat"] == "FINAL"]
     # bilans domicile / exterieur et buts attendus (la Liiga publie ses propres xG)
     hd, ad = {}, {}
     for g in finis:
@@ -272,7 +346,7 @@ def build():
     rmj = {}
     try:
         par = {}
-        for g in jeux:
+        for g in tous_j:
             for t_ in (g["dom"], g["ext"]):
                 par.setdefault(t_, set()).add(g["jour"])
         for t_, js in par.items():
@@ -293,7 +367,7 @@ def build():
         d, dp = int(_n(t.get("losses"))), int(_n(t.get("overtimeLosses")))
         gf, ga = int(_n(t.get("goals"))), int(_n(t.get("goalsAgainst")))
         logos = t.get("teamLogos") if isinstance(t.get("teamLogos"), dict) else {}
-        mine = [g for g in finis if c in (g["dom"], g["ext"])][-10:]
+        mine = [g for g in finis_t if c in (g["dom"], g["ext"])][-10:]
         l10v = l10d = l10dp = 0
         last = []
         for g in mine:
@@ -336,12 +410,16 @@ def build():
         cl.setdefault(c, {"sk": [], "g": None})
     auj = datetime.now(H["FUSEAU"]).strftime("%Y-%m-%d")
     jours = {}
-    for g in jeux:
+    for g in tous_j:
         jours.setdefault(g["jour"], []).append(g)
 
     def ana(g, avec_jour):
         d = _dt(g["t"])
         ex = {"id": g["id"], "utc": d.astimezone(timezone.utc).isoformat() if d else "", "night": g["jour"]}
+        if g.get("gt"):
+            ex["gt"], ex["gtl"] = g["gt"], g.get("gtl") or "Séries"
+            if g.get("gts"):
+                ex["gts"] = g["gts"]
         if avec_jour:
             ex["jour"] = H["JOURS"][d.weekday()] + " " + d.strftime("%d/%m") if d else ""
         return H["analyse"](g["dom"], g["ext"], d.strftime("%H:%M") if d else "", eq, cl, ex,
@@ -352,7 +430,7 @@ def build():
     av = [{"date": j, "games": [ana(g, True) for g in jours[j] if ok(g)]}
           for j in sorted(x for x in jours if x > auj)[:2]]
     live = [{"id": g["id"], "ext": g["ext"], "dom": g["dom"], "se": g["se"], "sd": g["sd"],
-             "etat": g["etat"], "per": g["per"], "clock": g["clock"], "goals": []} for g in jours.get(auj, [])]
+             "etat": g["etat"], "per": g["per"], "clock": g["clock"], "goals": [], **({"gt": 3, "gtl": g.get("gtl") or "Séries", "gts": g.get("gts") or ""} if g.get("gt") else {})} for g in jours.get(auj, [])]
     sk = [p for L in cl.values() for p in L["sk"]]
     vus = {}
     for p in ps:
@@ -363,7 +441,8 @@ def build():
         return [{"prenom": p.get("firstName") or "", "nom": p.get("lastName") or "", "eq": (p.get("teamShortName") or "").upper(),
                  "val": int(_n(p.get(k))), "photo": p.get("pictureUrl") or "", "id": str(p.get("playerId"))} for p in L]
 
-    return {"night": auj, "saison": "Saison reguliere %d-%d" % (S - 1, S), "codes": codes, "S": S,
+    en_series = bool(jeux_s) and all(g["etat"] == "FINAL" for g in jeux)
+    return {"night": auj, "saison": ("Séries %d-%d" if en_series else "Saison reguliere %d-%d") % (S - 1, S), "codes": codes, "S": S,
             "eq": eq, "an": an, "av": av, "live": live, "but": tete("goals"), "pas": tete("assists"),
             "maj": datetime.now(H["FUSEAU"]).strftime("%H:%M")}
 
@@ -447,7 +526,8 @@ def equipe(code):
     if not L or code not in L["eq"]:
         return None
     S, codes = L["S"], L["codes"]
-    jeux = [_match(g, codes) for g in calendrier(S)]
+    ids_s = {str(g.get("id")) for g in calendrier_series(S)}
+    jeux = sorted((_match(g, codes) for g in tous(S)), key=lambda g: g["t"] or "")
     mine = [g for g in jeux if g["etat"] == "FINAL" and code in (g["dom"], g["ext"])][-10:]
     rows = []
     for g in mine:
@@ -455,7 +535,7 @@ def equipe(code):
         ts, os_ = (g["sd"], g["se"]) if home else (g["se"], g["sd"])
         row = {"date": g["jour"], "opp": g["ext"] if home else g["dom"], "home": home, "tS": ts, "oS": os_,
                "win": ts > os_, "fin": "REGULAR" not in g["fin"], "goals": [], "pens": [], "shots": None,
-               "pp": None, "det": False, "dsrc": "Liiga"}
+               "pp": None, "det": False, "dsrc": "Liiga", "gt": 3 if str(g["id"]) in ids_s else 2}
         try:
             d = feuille(S, g["id"], 86400)
             gg = d.get("game") if isinstance(d, dict) and isinstance(d.get("game"), dict) else d
