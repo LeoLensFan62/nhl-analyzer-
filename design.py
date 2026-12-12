@@ -44,6 +44,15 @@ body.drwon .menub .hb i:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
 .tb-loc{display:none;align-items:center;gap:8px;min-width:0;font-size:16px;white-space:nowrap}
 .tb-loc b{color:var(--acc);font-weight:800}
 .tb-loc i{font-style:normal;color:var(--dim)}
+/* types de match NHL : pre-saison, series, match special */
+.gtrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+.gtag{display:inline-block;font:700 10px/1 Oswald,sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:6px;border:1px solid currentColor;white-space:nowrap;vertical-align:middle}
+.gtag.gt1{color:#a7b4c6;background:rgba(167,180,198,.10)}
+.gtag.gt3{color:#ffcf4a;background:rgba(255,207,74,.12)}
+.gtag.gtx{color:#d59bff;background:rgba(213,155,255,.12)}
+.gts{font-size:11px;color:var(--muted);font-weight:600}
+.gtnote{font-size:11px;line-height:1.4;color:var(--muted);background:var(--panel2);border-radius:8px;padding:6px 9px;margin:6px 0 4px}
+.leg .gtag{margin-right:2px}
 @media (min-width:760px){.tb-loc{display:flex}}
 .search{position:relative}
 .tb-sx{flex:1;min-width:0}
@@ -203,7 +212,7 @@ h2{margin:20px 2px 10px;font-size:12px;font-weight:800;letter-spacing:.08em;text
 .card.flash{animation:flash 1.4s ease-out 1}
 @keyframes flash{0%{box-shadow:0 0 0 3px var(--live)}100%{box-shadow:0 0 0 0 rgba(255,61,94,0)}}
 .butbanner{position:absolute;top:0;left:0;right:0;z-index:3;padding:6px 0;border-radius:var(--r) var(--r) 0 0;background:var(--live);color:#fff;font-size:13px;font-weight:800;letter-spacing:.12em;text-align:center}
-#content>.card,#kc>.card,#avc>.card{content-visibility:auto;contain-intrinsic-size:auto 420px}
+
 .mtop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .score{display:inline-flex;align-items:center;gap:6px;font-size:20px;font-weight:800;letter-spacing:.02em}
 .flap{display:inline-block;min-width:1.1ch;padding:0 6px;border-radius:7px;background:var(--panel3);text-align:center}

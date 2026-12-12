@@ -203,7 +203,6 @@ h2{margin:20px 2px 10px;font-size:12px;font-weight:800;letter-spacing:.08em;text
 .card.flash{animation:flash 1.4s ease-out 1}
 @keyframes flash{0%{box-shadow:0 0 0 3px var(--live)}100%{box-shadow:0 0 0 0 rgba(255,61,94,0)}}
 .butbanner{position:absolute;top:0;left:0;right:0;z-index:3;padding:6px 0;border-radius:var(--r) var(--r) 0 0;background:var(--live);color:#fff;font-size:13px;font-weight:800;letter-spacing:.12em;text-align:center}
-#content>.card,#kc>.card,#avc>.card{content-visibility:auto;contain-intrinsic-size:auto 420px}
 .mtop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .score{display:inline-flex;align-items:center;gap:6px;font-size:20px;font-weight:800;letter-spacing:.02em}
 .flap{display:inline-block;min-width:1.1ch;padding:0 6px;border-radius:7px;background:var(--panel3);text-align:center}

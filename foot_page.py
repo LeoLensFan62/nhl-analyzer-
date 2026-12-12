@@ -136,7 +136,9 @@ h+='<div class="drw-s"><div class="drw-r"><button class="drw-go" data-nav="'+LG+
 var cm=document.body.classList.contains('calme');h+='<button class="drw-calme'+(cm?' on':'')+'" id="calmeb" aria-pressed="'+(cm?'true':'false')+'"><span class="dc-t"><b>Mode fluide</b><small>moins d’animations, pour les téléphones qui rament</small></span><span class="dc-s"><i></i></span></button>';
 h+='<div class="drw-f">FOOT ANALYZER &middot; by xLeo62</div>';el.innerHTML=h;}
 function drwShow(op){drwOpen=op;document.body.classList.toggle('drwon',op);var el=document.getElementById('drw');if(el)el.setAttribute('aria-hidden',op?'false':'true');if(op)drwBuild();}
-function whenEl(sel,fn,n){n=n||0;var el=document.querySelector(sel);if(el){fn(el);return;}if(n<40)setTimeout(function(){whenEl(sel,fn,n+1);},120);}
+var UTOUCH=0;['touchstart','wheel','keydown'].forEach(function(t){window.addEventListener(t,function(){UTOUCH=Date.now();},{passive:true});});
+/* attend qu'un element apparaisse ; abandonne si on touche l'ecran entre-temps (pas de saut de page surprise) */
+function whenEl(sel,fn,n,t0){n=n||0;t0=t0||Date.now();if(n&&UTOUCH>t0)return;var el=document.querySelector(sel);if(el){fn(el);return;}if(n<40)setTimeout(function(){whenEl(sel,fn,n+1,t0);},120);}
 function navGo(lg,v,k,x){drwShow(false);if(lg&&lg!==LG)setLeague(lg,true);
 if(v==='search'){render();var q=document.getElementById('q');if(q)q.focus();return;}
 if(v==='leg'){render();var lb=document.getElementById('leg');if(lb&&lb.classList.contains('hide')){var b=document.getElementById('legbtn');if(b)b.click();}whenEl('#legbtn',function(b){try{b.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}});return;}
@@ -602,7 +604,10 @@ if(dl){if(!confirm('Supprimer le compte de '+dl.getAttribute('data-nm')+' et tou
 function render(){var c=document.getElementById('content');if(!c)return;var h='';
 try{h=vue==='accueil'?rAccueil():vue==='matchs'?rMatchs():vue==='avenir'?rAvenir():vue==='live'?rLive():vue==='paris'?rParis():vue==='equipes'?rEquipes():vue==='joueurs'?rJoueurs():vue==='classement'?rClass():vue==='fiab'?rFiab():'';}
 catch(e){h='<div class="status">Petit souci d’affichage ('+esc(e.message)+'). Touche Actualiser.</div>';if(window.console)console.error(e);}
-c.innerHTML=h;navSync();}
+var rk=vue+'|'+LG;if(c._rk===rk&&KEEPV.indexOf(vue)>=0)keepY(c,function(){c.innerHTML=h;});else c.innerHTML=h;c._rk=rk;navSync();}
+/* liste redessinee toute seule (donnees rafraichies) : la carte qu'on est en train de lire reste a la meme place a l'ecran */
+var KEEPV=['accueil','matchs','avenir','live','classement','fiab'];
+function keepY(c,fn){var a=null;if(c&&(window.pageYOffset||0)>0){var L=c.querySelectorAll('.card');for(var i=0;i<L.length;i++){var r=L[i].getBoundingClientRect();if(r.bottom>80){a={i:i,t:r.top,n:L.length};break;}}}fn();if(!a)return;var M=c.querySelectorAll('.card');if(M.length!==a.n||!M[a.i])return;var d=M[a.i].getBoundingClientRect().top-a.t;if(Math.abs(d)>=1)window.scrollBy(0,d);}
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('#refresh');if(!b)return;b.classList.add('on');setTimeout(function(){b.classList.remove('on');},800);
 ACCT=0;DT[LG]=0;AVT[LG]=0;MC={};TEAMC={};PLC={};FIAB={};FJ={};if(vue==='accueil')loadAcc();else if(vue==='matchs'||vue==='classement')loadData(LG,D[LG]&&D[LG].d,true);pullLive();render();});
 document.addEventListener('visibilitychange',function(){if(!document.hidden){pullLive();if(vue==='accueil'&&Date.now()-ACCT>60000)loadAcc();if(vue==='matchs'&&Date.now()-(DT[LG]||0)>60000)loadData(LG,D[LG]&&D[LG].d,true);}});
