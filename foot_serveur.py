@@ -7,7 +7,7 @@
 # Ils se mettent a cote du serveur.py du hockey : le foot s'ouvre a l'adresse /foot/ du meme site.
 # (seul, il marche aussi : python foot_serveur.py)
 import http.server, socketserver, requests, math, json, time, sys, os, threading, re
-import hashlib, hmac, secrets, random, urllib.parse, gzip, html as _html
+import hashlib, hmac, secrets, random, urllib.parse, gzip, unicodedata, html as _html
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta, date as _date
@@ -170,6 +170,7 @@ TABLES = (
     "CREATE TABLE IF NOT EXISTS ft_match(lg TEXT NOT NULL,eid TEXT NOT NULL,date TEXT NOT NULL,utc TEXT,h TEXT,a TEXT,bh INTEGER,ba INTEGER,st TEXT,det INTEGER NOT NULL DEFAULT 0,js TEXT,PRIMARY KEY(lg,eid))",
     "CREATE TABLE IF NOT EXISTS ft_pm(lg TEXT NOT NULL,eid TEXT NOT NULL,pid TEXT NOT NULL,tid TEXT,date TEXT,st INTEGER,mins INTEGER,g INTEGER,a INTEGER,sh INTEGER,sot INTEGER,yc INTEGER,rc INTEGER,pos TEXT,nom TEXT,PRIMARY KEY(lg,eid,pid))",
     "CREATE TABLE IF NOT EXISTS ft_cup(eid TEXT PRIMARY KEY,comp TEXT,date TEXT,utc TEXT,h TEXT,a TEXT,st TEXT)",
+    "CREATE TABLE IF NOT EXISTS ft_photo(pid TEXT PRIMARY KEY,url TEXT,page TEXT,t BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS ft_fond(eid TEXT PRIMARY KEY,comp TEXT,date TEXT,utc TEXT,h TEXT,a TEXT,bh INTEGER,ba INTEGER,st TEXT)",
     "CREATE TABLE IF NOT EXISTS ft_prev(lg TEXT NOT NULL,eid TEXT NOT NULL,date TEXT NOT NULL,h TEXT,a TEXT,p1 INTEGER,pn INTEGER,p2 INTEGER,fav TEXT,pf INTEGER,o25 INTEGER,xh REAL,xa REAL,res TEXT,bh INTEGER,ba INTEGER,mode TEXT,k TEXT,cx TEXT,created BIGINT NOT NULL,PRIMARY KEY(lg,eid))",
     "CREATE INDEX IF NOT EXISTS ft_prev_date ON ft_prev(lg,date)",
@@ -694,8 +695,8 @@ def recup_periode(lg, debut, fin, code=None, jours_max=None):
     if mode == "jour":
         if jours_max:
             d = max(d, f - timedelta(days=jours_max))
-        jours = [c for c in (cal or []) if d.strftime("%Y-%m-%d") <= c <= fin] if cal else \
-                [(d + timedelta(days=i)).strftime("%Y-%m-%d") for i in range((f - d).days + 1)]
+        # tous les jours de la periode : le calendrier d'ESPN peut oublier des journees (coupes d'Europe)
+        jours = [(d + timedelta(days=i)).strftime("%Y-%m-%d") for i in range((f - d).days + 1)]
         for j in jours:
             js = _sb(code, j.replace("-", ""))
             out.extend(x for x in (_event(e) for e in js.get("events") or []) if x)
@@ -869,6 +870,7 @@ def detail_match(lg, eid):
         L.pl = PL; L.ver += 1
     _maj_match(lg, eid, det=1, evd=S["evd"], stats=S["stats"], form=S["form"], xi=S["xi"])
     return True
+DETR = {"t": None}                                     # derniere relance des feuilles illisibles (gardee en base : Render redemarre souvent)
 def details_manquants(maxi=60):
     """Lit les feuilles de match qui manquent encore (par paquets, 4 a la fois)."""
     todo = []
@@ -877,10 +879,24 @@ def details_manquants(maxi=60):
             d = int(m.get("det") or 0)
             if m.get("st") == "post" and d != 1 and d > -3: todo.append((lg, m["eid"], m["date"]))
     todo.sort(key=lambda x: x[2], reverse=True)
+    if DETR["t"] is None:
+        try: DETR["t"] = float(kv_get("detr") or 0)
+        except Exception: DETR["t"] = 0.0
+    if time.time() - DETR["t"] > 3 * 3600:           # toutes les 3 h : nouvel essai des feuilles illisibles
+        DETR["t"] = time.time(); safe(kv_set, "detr", str(int(DETR["t"])))
+        for lg in LG_IDS:
+            for m in list(E[lg].m.values()):
+                if m.get("st") == "post" and int(m.get("det") or 0) <= -3: safe(_maj_match, lg, m["eid"], det=-2)
     if not todo: return 0, 0
     fait = 0
+    def un(x):
+        try: return bool(detail_match(x[0], x[1]))
+        except Exception as e:
+            m = E[x[0]].m.get(x[1]) or {}; d = int(m.get("det") or 0)
+            safe(_maj_match, x[0], x[1], det=-1 if d >= 0 else d - 1)
+            print("feuille KO", x[0], x[1], type(e).__name__, str(e)[:120]); return False
     with ThreadPoolExecutor(max_workers=4) as ex:
-        for ok in ex.map(lambda x: bool(safe(detail_match, x[0], x[1])), todo[:maxi]):
+        for ok in ex.map(un, todo[:maxi]):
             fait += 1 if ok else 0
     return fait, max(0, len(todo) - maxi)
 def compos_proches():
@@ -2353,6 +2369,11 @@ def joueur(lg, pid):
             if est_eu(x): d_["ph"] = phase_lab(x, m)
             der.append(d_)
         out = {"id": pid, "lg": lg if ici else xd, "nom": pi.get("nom") or "?", "pos": pi.get("pos") or "", "t": tid, "photo": PHOTO % pid, "S": S, "der": der, "par": par, "ici": ici}
+        manq = []
+        for x in dict.fromkeys(srcs + comps_de(tid)):
+            ds = [int(m.get("det") or 0) for m in E[x].m.values() if m.get("st") == "post" and tid in (m.get("h"), m.get("a")) and int(m.get("det") or 0) != 1]
+            if ds: manq.append({"lg": x, "n": len(ds), "ko": sum(1 for d in ds if d <= -3)})
+        if manq: out["manq"] = manq
         nxt = _tous(lg, tid, fin=False)[:1]
         if nxt:
             (m, xn), = nxt; r = safe(analyse_complet, xn, m) or {}; cote = "h" if m["h"] == tid else "a"
@@ -2366,6 +2387,78 @@ def joueur(lg, pid):
         out["eq"] = eq_multi(list({tid} | {x["o"] for x in der if x["o"]} | {x["o"] for x in out["hist"] if x["o"]} | ({out["next"]["o"]} if out.get("next") else set())), [lg])
         return out
     return _cache(("pl", lg, pid, tuple(E[x].ver for x in LG_IDS), tuple(_rq_ver.get(x, 0) for x in LG_IDS)), go, maxn=2500)
+# ---------------- photos des joueurs : Wikipedia, quand ESPN n'en a pas ----------------
+WIKI_BASE = (os.environ.get("WIKI_BASE") or "").strip().rstrip("/")        # ne pas toucher (sert aux tests)
+WUA = {"User-Agent": "foot-analyzer/1.0 (site perso de pronostics ; photos de joueurs)", "Accept": "application/json"}
+PHO = {}                                       # pid -> (url photo, page wikipedia, quand)
+PHO_ST = {"n": 0, "ok": 0, "t": [], "err": ""}
+_pho_sem = threading.Semaphore(2)
+def _sans_acc(s):
+    s = unicodedata.normalize("NFKD", str(s or "")); s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s.lower()).split())
+def _wiki(lang, q):
+    base = (WIKI_BASE + "/" + lang) if WIKI_BASE else "https://%s.wikipedia.org" % lang
+    r = requests.get(base + "/w/api.php", params={"action": "query", "format": "json", "formatversion": "2", "generator": "search",
+                     "gsrsearch": q, "gsrlimit": "6", "gsrnamespace": "0", "prop": "pageimages|description", "piprop": "thumbnail",
+                     "pithumbsize": "250"}, headers=WUA, timeout=10)
+    if r.status_code != 200: raise HttpErr(r.status_code, "HTTP %d sur wikipedia (%s)" % (r.status_code, lang))
+    P = ((r.json() or {}).get("query") or {}).get("pages") or []
+    return sorted([p for p in P if isinstance(p, dict)], key=lambda p: p.get("index", 99)), base
+def _wiki_bon(p, nom):
+    """Meme nom (sans les accents ni la parenthese du titre), un footballeur, et une photo."""
+    t = _sans_acc(re.sub(r"\s*\([^)]*\)\s*$", "", str(p.get("title") or ""))); n = _sans_acc(nom)
+    if not n or not t: return False
+    if t != n:
+        tn, nn = t.split(), n.split()
+        if len(nn) < 2 or not set(nn) <= set(tn): return False
+    d = _sans_acc(p.get("description"))
+    u = str((p.get("thumbnail") or {}).get("source") or "")
+    return ("football" in d or "soccer" in d) and u.startswith("https://upload.wikimedia.org/")
+def photo_wiki(nom, club):
+    """1) le nom + son club (sur sa page, c'est bien lui) ; 2) sinon le nom + footballeur, s'il n'y en a qu'un."""
+    for lang, mot in (("fr", "footballeur"), ("en", "footballer")):
+        P = []
+        if club:
+            P, base = _wiki(lang, '"%s" %s' % (nom, club)); P = [p for p in P if _wiki_bon(p, nom)]
+        if not P:
+            P, base = _wiki(lang, '"%s" %s' % (nom, mot)); P = [p for p in P if _wiki_bon(p, nom)]
+            if len(P) > 1: P = []                      # plusieurs footballeurs de ce nom : on ne devine pas
+        if P:
+            p = P[0]
+            return p["thumbnail"]["source"], base + "/wiki/" + urllib.parse.quote(str(p["title"]).replace(" ", "_"))
+    return "", ""
+def photo_joueur(pid):
+    now = time.time(); c = PHO.get(pid)
+    if c is None:
+        try:
+            row = DB.q("SELECT url,page,t FROM ft_photo WHERE pid=?", (pid,), "one")
+            if row: c = PHO[pid] = (row[0] or "", row[1] or "", float(row[2] or 0))
+        except Exception: pass
+    if c and now - c[2] < (60 if c[0] else 20) * 86400: return c
+    info = None
+    for x in LG_IDS:
+        o = E[x].pl.get(pid)
+        if o and (info is None or (o.get("d") or "") > (info.get("d") or "")): info = o
+    if not info or not info.get("nom"): return c or ("", "", 0)
+    PHO_ST["t"] = [t for t in PHO_ST["t"] if now - t < 600]
+    if len(PHO_ST["t"]) >= 40: return c or ("", "", 0)                  # beaucoup de demandes : on attendra
+    if not _pho_sem.acquire(timeout=8): return c or ("", "", 0)
+    try:
+        c2 = PHO.get(pid)
+        if c2 and c2 is not c and now - c2[2] < 86400: return c2
+        PHO_ST["t"].append(now); PHO_ST["n"] += 1
+        club = (eq_multi([info.get("tid")]).get(info.get("tid")) or {}).get("nom") or ""
+        try:
+            u, pg = photo_wiki(info["nom"], club); PHO_ST["err"] = ""
+        except Exception as e:
+            PHO_ST["err"] = (type(e).__name__ + " " + str(e))[:160]; return c or ("", "", 0)   # reseau : pas de memo
+        if u: PHO_ST["ok"] += 1
+        c = PHO[pid] = (u, pg, now)
+        try: DB.many("INSERT INTO ft_photo(pid,url,page,t) VALUES", [(pid, u, pg, int(now))], "ON CONFLICT(pid) DO UPDATE SET url=excluded.url,page=excluded.page,t=excluded.t")
+        except Exception as e: print("photo enregistrement KO", e)
+        return c
+    finally:
+        _pho_sem.release()
 def joueurs_index():
     """Tous les joueurs (une ligne par joueur ET par competition : classements des buteurs / passeurs de chaque competition)."""
     def go():
@@ -2587,10 +2680,12 @@ API = {("POST", "/api/signup"): (api_signup, 0), ("POST", "/api/login"): (api_lo
 
 # ===================== LA COLLECTE (tourne en fond, sans arret) =====================
 COL = {"etat": "démarrage", "cycle": 0, "t": 0.0, "err": "", "det_reste": 0, "suivi_t": 0.0, "debut": time.time()}
+RATTRAP = "rattrap2:"
 def init_saison(lg):
     """Rattrape la saison : du debut (ou de la derniere fois) jusqu'a dans 10 jours."""
     L = E[lg]; deb, fin_s = saison_bornes(); today = aujourdhui()
     prog = kv_get("prog:" + lg)
+    if not kv_get(RATTRAP + lg): prog = None        # une fois : on reprend toute la saison (journees oubliees)
     d = deb if not prog else max(deb, jour_plus(prog, -2))
     fin = min(fin_s, jour_plus(today, 10))
     D0 = datetime.strptime(d, "%Y-%m-%d"); tot = max(1, (datetime.strptime(fin, "%Y-%m-%d") - D0).days + 1)
@@ -2601,6 +2696,7 @@ def init_saison(lg):
         kv_set("prog:" + lg, min(f, today))
         L.sync["fait"] = (datetime.strptime(f, "%Y-%m-%d") - D0).days + 1
         d = jour_plus(f, 1)
+    kv_set(RATTRAP + lg, "1")
     L.sync.update({"init": True, "etat": "à jour", "t": time.time()}); L.t_fen = time.time()
 def fenetre(lg):
     """Toutes les 10 min : les 3 derniers jours (resultats) et les 10 prochains (calendrier, horaires)."""
@@ -2759,7 +2855,7 @@ def diag_page(test=False):
     def ago(t): return "jamais" if not t else ("il y a %d s" % (time.time() - t) if time.time() - t < 120 else "il y a %d min" % ((time.time() - t) / 60))
     L = ["<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Diagnostic</title>",
          "<style>body{font-family:system-ui,sans-serif;background:#0a0e14;color:#e6edf3;padding:14px;max-width:760px;margin:auto;font-size:14px}h2{font-size:18px}h3{font-size:15px;margin-top:22px;color:#7ee0a1}"
-         "table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #223;padding:6px 4px;text-align:left;vertical-align:top}.ok{color:#7ee0a1}.ko{color:#ff7b72}a{color:#79c0ff}small{color:#8b949e}</style></head><body>",
+         "table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #223;padding:6px 4px;text-align:left;vertical-align:top}.tw{overflow-x:auto;margin:0 -4px;padding:0 4px}td small{overflow-wrap:anywhere}.ok{color:#7ee0a1}.ko{color:#ff7b72}a{color:#79c0ff}small{color:#8b949e}</style></head><body>",
          "<h2>Diagnostic du site foot</h2><p><a href='./'>&larr; Retour au site</a> &middot; <a href='diag?test=1'>Tester ESPN maintenant</a></p>"]
     L.append("<h3>Base de données</h3><table><tr><td>Type</td><td>%s</td></tr><tr><td>Conservée après redémarrage</td><td class='%s'>%s</td></tr><tr><td>Erreur</td><td>%s</td></tr></table>" % (
         e(DB.kind), "ok" if DB.persistent else "ko", "oui" if DB.persistent else "NON : ajoute DATABASE_URL sur Render", e(DB.err or "aucune")))
@@ -2772,15 +2868,20 @@ def diag_page(test=False):
         (" &middot; essais : " + e(", ".join("%s → %s" % kv for kv in SBV["essais"].items()))) if SBV["essais"] else ""))
     if NET["err"]: L.append("<p><small>Dernières erreurs : <br>" + "<br>".join(e(x) for x in NET["err"][-6:]) + "</small></p>")
     if COL["err"]: L.append("<p class='ko'>Erreur collecte : " + e(COL["err"]) + "</p>")
-    L.append("<h3>Les 5 championnats et les 3 coupes d'Europe</h3><table><tr><th>Ligue</th><th>État</th><th>Matchs</th><th>Joués</th><th>Feuilles lues</th><th>Équipes</th><th>Joueurs</th><th>Mode</th></tr>")
+    L.append("<h3>Les 5 championnats et les 3 coupes d'Europe</h3><p><small>« Depuis » : date du 1er match reçu. « Jours » : nombre de jours de match reçus (pour vérifier qu'aucune journée ne manque).</small></p>"
+             "<table><tr><th>Ligue</th><th>État</th><th>Matchs</th><th>Joués</th><th>Depuis</th><th>Jours</th><th>Feuilles lues</th><th>Équipes</th><th>Joueurs</th><th>Mode</th></tr>")
     for lg in LG_IDS:
         Lg = E[lg]; s = Lg.sync; M = list(Lg.m.values())
         fini = sum(1 for m in M if m.get("st") == "post"); det = sum(1 for m in M if int(m.get("det") or 0) == 1); bad = sum(1 for m in M if int(m.get("det") or 0) < 0)
         etat = e(s.get("etat") or "") + (" %d %%" % int(100 * s["fait"] / s["total"]) if s.get("total") and not s.get("init") else "")
-        L.append("<tr><td>%s</td><td class='%s'>%s%s</td><td>%d</td><td>%d</td><td>%d%s</td><td>%d</td><td>%d</td><td>%s</td></tr>" % (
-            e(LIGUES[lg]["nom"]), "ko" if s.get("err") else "ok", etat, ("<br><small>" + e(s["err"]) + "</small>") if s.get("err") else "", len(M), fini, det,
+        dts = sorted({m.get("date") for m in M if m.get("st") == "post" and m.get("date")})
+        L.append("<tr><td>%s</td><td class='%s'>%s%s</td><td>%d</td><td>%d</td><td>%s</td><td>%d</td><td>%d%s</td><td>%d</td><td>%d</td><td>%s</td></tr>" % (
+            e(LIGUES[lg]["nom"]), "ko" if s.get("err") else "ok", etat, ("<br><small>" + e(s["err"]) + "</small>") if s.get("err") else "", len(M), fini,
+            e(dts[0][8:10] + "/" + dts[0][5:7]) if dts else "-", len(dts), det,
             (" <small>(%d illisibles)</small>" % bad) if bad else "", len(Lg.eq), len(Lg.pl), e(Lg.mode or "?")))
     L.append("</table>")
+    L.append("<p><small>Photos Wikipédia (quand ESPN n'en a pas) : %d recherches, %d trouvées%s</small></p>" % (
+        PHO_ST["n"], PHO_ST["ok"], (" &middot; <span class='ko'>" + e(PHO_ST["err"]) + "</span>") if PHO_ST["err"] else ""))
     L.append("<h3>Championnats des clubs étrangers (résultats seulement)</h3><p><small>Servent à mesurer le niveau, la forme et la fatigue des clubs étrangers en Coupe d'Europe. "
              "Un championnat absent chez ESPN est ignoré (nouvel essai chaque jour).</small></p><table><tr><th>Championnat</th><th>État</th><th>Matchs</th><th>Clubs en Coupe d'Europe</th></tr>")
     try: eut = _eu_teams()
@@ -2812,7 +2913,7 @@ def diag_page(test=False):
             L.append("<tr><td>%s<br><small>%s</small></td><td class='%s'>%s</td><td><small>%s</small></td></tr>" % (e(nom), e(u[:110]), "ok" if ok else "ko", e(st), e(txt)))
         L.append("</table>")
     L.append("<p><small>Heure du serveur (Paris) : %s</small></p></body></html>" % e(datetime.now(FUSEAU).strftime("%d/%m/%Y %H:%M:%S")))
-    return "".join(L)
+    return "".join(L).replace("<table>", "<div class='tw'><table>").replace("</table>", "</table></div>")   # tableaux larges : defilement dans leur cadre
 
 # ===================== LE SERVEUR WEB =====================
 import socket
@@ -2865,6 +2966,12 @@ def r_team(qs):
 @route("/player.json")
 def r_player(qs):
     x = joueur(_lg(qs), _digits(qs.get("id"))); return {"ok": x is not None, "p": x}
+@route("/photo.json")
+def r_photo(qs):
+    pid = _digits(qs.get("id"))
+    if not pid: return {"ok": False}
+    u, pg, _t = photo_joueur(pid)
+    return {"ok": True, "u": u, "pg": pg}
 @route("/players.json")
 def r_players(qs): return {"ok": True, "p": joueurs_index(), "eq": {lg: eq_pub(lg) for lg in LG_IDS}}
 @route("/fiabilite.json")

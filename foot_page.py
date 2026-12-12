@@ -75,8 +75,15 @@ var ENJ={debut:'début de saison',fini:'saison finie',titre:'course au titre',co
 function rkTxt(r){return r?(r===1?'1er':r+'e'):'';}
 function f5(s){if(!s)return '';return '<span class="f5">'+String(s).split('').map(function(c){return '<i class="'+c+'">'+c+'</i>';}).join('')+'</span>';}
 /* une image qui ne charge pas (logo, photo) : on met les initiales a la place */
-document.addEventListener('error',function(e){var t=e.target;if(!t||t.tagName!=='IMG'||t.getAttribute('data-ko'))return;t.setAttribute('data-ko','1');var ab=t.getAttribute('data-ab');
-if(ab!=null&&t.parentNode){var i=document.createElement('i');i.className='nl '+(t.className||'');i.textContent=ab;t.parentNode.replaceChild(i,t);}else t.style.visibility='hidden';},true);
+/* photo absente : pour un joueur (data-wk), on demande une photo Wikipedia au serveur ; sinon l'initiale */
+var PHW={};
+function imgKo(t){if(t.getAttribute('data-ko'))return;t.setAttribute('data-ko','1');var ab=t.getAttribute('data-ab');
+if(ab!=null&&t.parentNode){var i=document.createElement('i');i.className='nl '+(t.className||'');i.textContent=ab;t.parentNode.replaceChild(i,t);}else t.style.visibility='hidden';}
+function phCred(pid,pg){var c=document.querySelector('.phcr[data-pid="'+pid+'"]');if(c&&pg)c.innerHTML='<a href="'+esc(pg)+'" target="_blank" rel="noopener">photo Wikipédia</a>';}
+document.addEventListener('error',function(e){var t=e.target;if(!t||t.tagName!=='IMG'||t.getAttribute('data-ko'))return;var wk=t.getAttribute('data-wk');
+if(wk&&!t.getAttribute('data-wkt')){t.setAttribute('data-wkt','1');t.style.visibility='hidden';
+jget('photo.json?id='+encodeURIComponent(wk),15000).then(function(x){PHW[wk]=(x&&x.ok&&x.u)?{u:x.u,pg:x.pg||''}:{u:''};if(PHW[wk].u&&t.isConnected){t.style.visibility='';t.src=PHW[wk].u;phCred(wk,PHW[wk].pg);}else imgKo(t);}).catch(function(){imgKo(t);});return;}
+imgKo(t);},true);
 /* ---------- reseau ---------- */
 var netFail=0;
 function jget(u,ms){var ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort();},ms||20000);
@@ -495,11 +502,13 @@ document.addEventListener('input',function(e){if(!e.target||e.target.id!=='pq')r
 function rPlayer(id){var k=LG+'|'+id,C=PLC[k];var back='<button class="back" data-back="pl">&#8249; '+(plBack?'Retour':'Tous les joueurs')+'</button>';
 if(!C||Date.now()-C.t>120000){if(!C||!C.loading){PLC[k]=C||{t:0,d:null};PLC[k].loading=1;loadPl(LG,id);}if(!C||!C.d)return back+'<div class="status">Chargement de la fiche&hellip;</div>';}
 var p=C.d;if(!p)return back+'<div class="status">Fiche indisponible : ce joueur n’a pas encore joué cette saison.</div>';var S_=p.S;
-var h=back+'<div class="card tprof"><div class="teamhead"><div class="logo big ph"><img src="'+esc(p.photo)+'" alt="" data-ab="'+esc(String(p.nom).charAt(0))+'"></div><div><h2>'+esc(p.nom)+'</h2><div class="tm" data-team="'+esc(p.t)+'" data-tlg="'+esc(p.lg||LG)+'">'+logo(p.t,'mini')+' '+esc(tnom(p.t))+' &middot; '+esc(POS[p.pos]||'')+'</div></div></div>';
+var pw=PHW[p.id],ini=esc(String(p.nom).charAt(0));
+var pim=pw&&!pw.u?'<i class="nl">'+ini+'</i>':'<img src="'+esc(pw?pw.u:p.photo)+'" alt="" data-ab="'+ini+'"'+(pw?' data-wkt="1"':' data-wk="'+esc(p.id)+'"')+'>';
+var h=back+'<div class="card tprof"><div class="teamhead"><div class="logo big ph">'+pim+'</div><div><h2>'+esc(p.nom)+'</h2><div class="tm" data-team="'+esc(p.t)+'" data-tlg="'+esc(p.lg||LG)+'">'+logo(p.t,'mini')+' '+esc(tnom(p.t))+' &middot; '+esc(POS[p.pos]||'')+'</div><div class="phcr" data-pid="'+esc(p.id)+'">'+(pw&&pw.u&&pw.pg?'<a href="'+esc(pw.pg)+'" target="_blank" rel="noopener">photo Wikipédia</a>':'')+'</div></div></div>';
 h+='<div class="fi-l" style="margin-top:10px">'+(p.ici?'En '+esc(lgNom(LG)):'Toutes compétitions')+' cette saison</div>';
 h+='<div class="tiles"><div class="tile"><div class="tv">'+S_.mj+'</div><div class="tl">Matchs</div></div><div class="tile"><div class="tv">'+S_.g+'</div><div class="tl">Buts</div></div><div class="tile"><div class="tv">'+S_.a+'</div><div class="tl">Passes déc.</div></div><div class="tile"><div class="tv">'+S_.min+'′</div><div class="tl">Minutes</div></div><div class="tile"><div class="tv">'+S_.sot+'/'+S_.sh+'</div><div class="tl">Tirs cadrés/tirs</div></div><div class="tile"><div class="tv">'+S_.yc+' / '+S_.rc+'</div><div class="tl">Jaunes / rouges</div></div></div>';
 if(p.par&&p.par.length){h+='<table class="gl10 parc"><tr><th class="l">Compétition</th><th>MJ</th><th>Min</th><th>B</th><th>P</th></tr>'+p.par.map(function(r){return '<tr data-goto="'+esc(r.lg)+'|joueurs|p|'+esc(p.id)+'"'+(r.lg===LG?' class="tot"':'')+'><td class="l">'+ctag(r.lg)+' '+esc(lgNom(r.lg))+'</td><td>'+r.mj+'</td><td>'+r.min+'</td><td'+(r.g?' class="hl"':'')+'>'+r.g+'</td><td>'+r.a+'</td></tr>';}).join('')+'</table>';}
-h+='<div class="small">'+(S_.min?'Un but toutes les <b>'+(S_.g?Math.round(S_.min/S_.g)+' min':'– (pas encore marqué)')+'</b> &middot; décisif (but ou passe) toutes les <b>'+(S_.g+S_.a?Math.round(S_.min/(S_.g+S_.a))+' min':'–')+'</b> &middot; titulaire '+S_.tit+' fois.':'')+'</div></div>';
+h+='<div class="small">'+(S_.min?'Un but toutes les <b>'+(S_.g?Math.round(S_.min/S_.g)+' min':'– (pas encore marqué)')+'</b> &middot; décisif (but ou passe) toutes les <b>'+(S_.g+S_.a?Math.round(S_.min/(S_.g+S_.a))+' min':'–')+'</b> &middot; titulaire '+S_.tit+' fois.':'')+'</div>'+manqH(p)+'</div>';
 if(p.next){var n=p.next,P=n.p;h+='<div class="card chs"><div class="fi-t">Ses chances au prochain match</div><div class="chs-m" data-goto="'+esc(n.lg||LG)+'|matchs|m|'+esc(n.id)+'">'+(n.lg?ctag(n.lg,n.ph)+' ':'')+esc(tn(p.t))+(n.dom?' vs ':' à ')+esc(tn(n.o))+' &middot; '+esc(dlabel(n.d))+' '+esc(n.hr)+' &#8250;</div>';
 if(P)h+='<div class="chs-g">'+[['But',P.but,30],['Passe',P.passe,20],['Décisif',P.dec,40],['Doublé',P.dbl,8]].map(function(t){return '<div class="chs-t'+(t[1]>=t[2]?' hi':'')+'"><b>'+t[1]+'</b><i>%</i><span>'+t[0]+'</span></div>';}).join('')+'</div><div class="small">Temps de jeu prévu : environ <b>'+P.min+' min</b>'+(P.tit===1?' (titulaire probable)':(P.tit===0?' (pas sûr d’être titulaire)':''))+'. Son rythme de la saison, ajusté à l’adversaire et au match.</div>';
 else h+='<div class="small">Pas dans les joueurs attendus pour ce match (temps de jeu récent trop faible, suspendu ou absent).</div>';h+='</div>';}
@@ -509,6 +518,10 @@ if(p.hist&&p.hist.length){var ok=0;p.hist.forEach(function(x){if(x.g>0)ok++;});h
 p.hist.forEach(function(x){h+='<tr><td class="l">'+esc(fdate(x.d))+'</td><td class="l w">'+(pmc?ctag(x.lg)+' ':'')+esc(tn(x.o))+'</td><td>'+x.pb+'%</td><td>'+x.pa+'%</td><td>'+(x.g?'<b class="okc">'+x.g+' but'+(x.g>1?'s':'')+'</b>':'')+(x.a?' <b class="okc">'+x.a+' p.</b>':'')+(!x.g&&!x.a?'<span class="tm">–</span>':'')+'</td></tr>';});
 h+='</table><div class="small">A marqué dans '+ok+' de ces '+p.hist.length+' matchs.</div></div>';}
 return h;}
+
+/* feuilles de match pas encore lues : les stats du joueur vont encore se completer */
+function manqH(p){if(!p.manq||!p.manq.length)return '';var n=0,ko=0;p.manq.forEach(function(x){n+=x.n;ko+=x.ko||0;});
+return '<div class="small manq">&#8987; '+n+' feuille'+(n>1?'s':'')+' de match de son équipe pas encore lue'+(n>1?'s':'')+' ('+p.manq.map(function(x){return x.n+' en '+esc(lgCourt(x.lg));}).join(', ')+') : '+(ko<n?'ses stats se complètent toutes seules dans les minutes qui viennent.':'ESPN ne les donne pas pour l\u2019instant, nouvel essai toutes les 3 h.')+'</div>';}
 /* ===================== PRONOS ENTRE AMIS ===================== */
 var ME=null,PZ=null,pzView='parier',authMode='login',pzMsg='',pzBusy=false,pzOpen={},pzNight=null;
 function accBtn(){var b=document.getElementById('accb');if(!b)return;b.classList.toggle('in',!!ME);b.title=ME?ME.name+' : '+ME.pts+' pts':'Connexion (pronos)';}

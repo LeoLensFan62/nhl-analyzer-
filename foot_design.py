@@ -914,4 +914,7 @@ a.refresh{display:inline-flex;align-items:center;text-decoration:none;white-spac
 /* championnats des clubs etrangers (resultats seulement, pas de vue a part) */
 .ctag.c-fd{background:var(--panel2);color:#c9d3df;border:1px solid var(--line2)}
 .cmpr.fd,.cmpr[disabled]{cursor:default;color:inherit;opacity:1}
+
+.phcr{min-height:0;margin-top:2px}.phcr a{font-size:11px;color:var(--muted);text-decoration:underline}
+.small.manq{margin-top:8px;color:var(--muted)}
 '''
