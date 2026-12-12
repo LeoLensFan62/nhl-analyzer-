@@ -68,6 +68,9 @@ def est_fond(x): return x in FOND
 _EB = (os.environ.get("ESPN_BASE") or "https://site.api.espn.com").strip().rstrip("/")   # ne pas toucher (sert aux tests)
 ESPN_SITE = _EB + "/apis/site/v2/sports/soccer/"
 ESPN_V2 = _EB + "/apis/v2/sports/soccer/"
+# 2e adresse officielle d'ESPN (celle de son site web) : essayee si la 1re refuse la demande
+ESPN_ALT = ((os.environ.get("ESPN_ALT_BASE") or "").strip().rstrip("/") + "/apis/site/v2/sports/soccer/") if os.environ.get("ESPN_ALT_BASE") \
+    else ("" if os.environ.get("ESPN_BASE") else "https://site.web.api.espn.com/apis/site/v2/sports/soccer/")
 PHOTO = "https://a.espncdn.com/i/headshots/soccer/players/full/%s.png"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; foot-analyzer/1.0)", "Accept": "application/json"}
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
@@ -120,7 +123,17 @@ def safe(f, *a, **k):
 # ---------------- appels a ESPN (avec suivi pour la page de diagnostic) ----------------
 NET = {"ok": 0, "ko": 0, "last": "", "err": [], "t": 0.0}
 _netlk = threading.Lock()
-def getj(url, params=None, tries=2, timeout=15):
+class HttpErr(Exception):
+    def __init__(s, code, msg):
+        Exception.__init__(s, msg); s.code = code
+def _qs(params):
+    return ("?" + "&".join("%s=%s" % kv for kv in params.items())) if params else ""
+def net_err(txt):
+    with _netlk:
+        NET["ko"] += 1; NET["last"] = txt[:240]
+        NET["err"] = (NET["err"] + [time.strftime("%H:%M:%S") + " " + NET["last"]])[-12:]
+def getj(url, params=None, tries=2, timeout=15, quiet=False):
+    """quiet=True : l'echec n'est pas note dans le diagnostic (celui qui appelle va essayer autre chose)."""
     last = None
     for i in range(tries):
         try:
@@ -129,14 +142,14 @@ def getj(url, params=None, tries=2, timeout=15):
                 js = r.json()
                 with _netlk: NET["ok"] += 1; NET["t"] = time.time()
                 return js
-            last = Exception("HTTP %d sur %s" % (r.status_code, url.split("//", 1)[-1][:90]))
-            if r.status_code in (400, 401, 403, 404): break
+            corps = " ".join(str(getattr(r, "text", "") or "").split())[:110]
+            last = HttpErr(r.status_code, "HTTP %d sur %s%s%s" % (r.status_code, url.split("//", 1)[-1][:90], _qs(params),
+                                                                 (" : " + corps) if corps else ""))
+            if r.status_code in (400, 401, 403, 404, 405, 406, 422): break
         except Exception as e:
             last = e
-        time.sleep(0.5 * (i + 1))
-    with _netlk:
-        NET["ko"] += 1; NET["last"] = (type(last).__name__ + " " + str(last))[:200]
-        NET["err"] = (NET["err"] + [time.strftime("%H:%M:%S") + " " + NET["last"]])[-12:]
+        if i < tries - 1: time.sleep(0.5 * (i + 1))
+    if not quiet: net_err(type(last).__name__ + " " + str(last))
     raise last
 
 # ---------------- base de donnees (Postgres sur Render, sinon un fichier local) ----------------
@@ -566,10 +579,60 @@ def _maj_match(lg, eid, **kw):
     return nm
 
 # ---------------- recuperer le calendrier ----------------
+# Plusieurs formes de demande : si ESPN en refuse une (HTTP 400...), on essaie la suivante
+# et on garde celle qui marche. Tout est visible dans /foot/diag.
+SBV = {"i": None, "ok_t": 0.0, "ko": {}, "essais": {}}
+REFUS = (400, 401, 403, 405, 406, 422)
+SORTES = {"plage": "plusieurs jours", "jour": "un jour", "simple": "sans date"}
+def _sb_variantes():
+    V = [(ESPN_SITE, "500", "adresse 1, limit=500"), (ESPN_SITE, "", "adresse 1, sans limit"), (ESPN_SITE, "100", "adresse 1, limit=100")]
+    if ESPN_ALT: V += [(ESPN_ALT, "500", "adresse 2, limit=500"), (ESPN_ALT, "", "adresse 2, sans limit")]
+    return V
 def _sb(code, dates=None):
-    p = {"limit": "500"}
-    if dates: p["dates"] = dates
-    return getj(ESPN_SITE + code + "/scoreboard", p, tries=2, timeout=20)
+    V = _sb_variantes()
+    sorte = "plage" if dates and "-" in dates else ("jour" if dates else "simple")
+    ordre = list(range(len(V)))
+    if SBV["i"] is not None and SBV["i"] < len(V): ordre.remove(SBV["i"]); ordre.insert(0, SBV["i"])
+    if time.time() - SBV["ko"].get(sorte, 0) < 300: ordre = ordre[:1]      # tout a ete refuse il y a peu : un seul essai
+    prem = None; n = 0
+    for k, i in enumerate(ordre):
+        base, lim, nom = V[i]; p = {}; n += 1
+        if lim: p["limit"] = lim
+        if dates: p["dates"] = dates
+        try:
+            js = getj(base + code + "/scoreboard", p, tries=2 if k == 0 else 1, timeout=20, quiet=True)
+        except HttpErr as e:
+            SBV["essais"][nom + " · " + SORTES[sorte]] = "HTTP %d" % e.code
+            prem = prem or e
+            if e.code in REFUS: continue
+            break                                    # 404, 500... : changer de forme n'y fera rien
+        except Exception as e:
+            prem = prem or e
+            break                                    # reseau : on reessaiera au prochain tour
+        SBV["essais"][nom + " · " + SORTES[sorte]] = "OK"
+        if SBV["i"] != i:
+            print("ESPN : forme de demande retenue ->", nom); SBV["i"] = i
+        SBV["ok_t"] = time.time(); SBV["ko"].pop(sorte, None)
+        return js
+    if isinstance(prem, HttpErr) and prem.code in REFUS: SBV["ko"][sorte] = time.time()
+    net_err(type(prem).__name__ + " " + str(prem) + (" (%d formes essayées)" % n if n > 1 else ""))
+    raise prem
+def _refus(e):
+    return isinstance(e, HttpErr) and e.code in REFUS
+def getj_espn(chemin, params=None, v2=False, tries=2, timeout=20):
+    """Feuille de match, classement... : adresse 1, puis adresse 2 si la 1re refuse la demande."""
+    b1 = ESPN_V2 if v2 else ESPN_SITE
+    b2 = (ESPN_ALT.replace("/apis/site/v2/", "/apis/v2/") if v2 else ESPN_ALT) if ESPN_ALT else ""
+    if SBV.get("b2") and b2: b1, b2 = b2, b1
+    try:
+        return getj(b1 + chemin, params, tries=tries, timeout=timeout, quiet=bool(b2))
+    except Exception as e:
+        if not (b2 and _refus(e)):
+            if b2: net_err(type(e).__name__ + " " + str(e))
+            raise
+    js = getj(b2 + chemin, params, tries=tries, timeout=timeout)
+    SBV["b2"] = not SBV.get("b2")
+    return js
 def calendrier(lg, force=False):
     """Les jours de match de la saison (liste de dates), d'apres ESPN. Garde 6 h."""
     L = E[lg]
@@ -598,9 +661,10 @@ def calendrier(lg, force=False):
         _enreg_equipes(lg, [x[1] for x in evs] + [x[2] for x in evs]); _enreg_matchs(lg, [x[0] for x in evs])
     L.cal = sorted(jours); L.cal_x = sorted(exacts); L.cal_t = time.time()
     return L.cal
-def recup_periode(lg, debut, fin, code=None):
+def recup_periode(lg, debut, fin, code=None, jours_max=None):
     """Tous les matchs entre debut et fin (AAAA-MM-JJ). Essaie d'abord par tranches de 14 jours,
-    sinon jour par jour (d'apres le calendrier de la saison)."""
+    sinon jour par jour (d'apres le calendrier de la saison). jours_max : en jour par jour,
+    on ne remonte pas plus loin que ce nombre de jours (championnats etrangers)."""
     L = E[lg] if lg in E else None
     code = code or L.code
     out = []
@@ -613,7 +677,12 @@ def recup_periode(lg, debut, fin, code=None):
     if mode != "jour":
         while d <= f:
             d2 = min(f, d + timedelta(days=13)); a_, b_ = d.strftime("%Y-%m-%d"), d2.strftime("%Y-%m-%d")
-            js = _sb(code, d.strftime("%Y%m%d") + "-" + d2.strftime("%Y%m%d"))
+            try:
+                js = _sb(code, d.strftime("%Y%m%d") + "-" + d2.strftime("%Y%m%d"))
+            except Exception as e:
+                if not _refus(e): raise
+                if L is not None: L.mode = "jour"     # ESPN refuse les plages de dates : jour par jour
+                mode = "jour"; break
             evs = [x for x in (_event(e) for e in js.get("events") or []) if x]
             vus = {x[0]["date"] for x in evs}
             attendus = {c for c in ((L.cal_x if L is not None else None) or []) if a_ <= c <= b_}
@@ -623,6 +692,8 @@ def recup_periode(lg, debut, fin, code=None):
             if L is not None and len(vus) >= 2: L.mode = "tranche"
             out.extend(evs); d = d2 + timedelta(days=1)
     if mode == "jour":
+        if jours_max:
+            d = max(d, f - timedelta(days=jours_max))
         jours = [c for c in (cal or []) if d.strftime("%Y-%m-%d") <= c <= fin] if cal else \
                 [(d + timedelta(days=i)).strftime("%Y-%m-%d") for i in range((f - d).days + 1)]
         for j in jours:
@@ -689,7 +760,7 @@ def sync_fond(debut, fin):
         if et and now - et.get("t", 0) < 86400 and (et.get("ko") or not et.get("n") or not utile): continue
         d0 = max(debut, jour_plus(et["prog"], -5)) if et.get("prog") and M0 else debut
         try:
-            evs = recup_periode(None, d0, fin, code=code)
+            evs = recup_periode(None, d0, fin, code=code, jours_max=45)
         except Exception as e:
             FONDM["etat"][code] = {"ko": 1, "t": now, "err": (type(e).__name__ + " " + str(e))[:120], "n": len(M0), "prog": et.get("prog")}
             continue
@@ -742,7 +813,7 @@ def zone_de(lg, rk, note=""):
     return "", ""
 def sync_classement(lg):
     L = E[lg]
-    js = getj(ESPN_V2 + L.code + "/standings", tries=2, timeout=20)
+    js = getj_espn(L.code + "/standings", v2=True, tries=2, timeout=20)
     entries = []
     def walk(o, prof=0):
         if prof > 6: return
@@ -770,7 +841,7 @@ def sync_classement(lg):
 
 # ---------------- feuilles de match (joueurs) ----------------
 def _summ(lg, eid):
-    return getj(ESPN_SITE + E[lg].code + "/summary", {"event": eid}, tries=2, timeout=25)
+    return getj_espn(E[lg].code + "/summary", {"event": eid}, tries=2, timeout=25)
 def detail_match(lg, eid):
     """Lit la feuille d'un match TERMINE et garde chaque joueur (minutes, buts, passes, tirs, cartons)."""
     L = E[lg]; m = L.m.get(eid)
@@ -2647,6 +2718,42 @@ def diag_test():
         out.append(("Classement", "KO", (type(e).__name__ + " " + str(e))[:150]))
     _diag_test.update({"t": time.time(), "res": out})
     return out
+def diag_espn():
+    """Chaque forme de demande essayee une fois, telle quelle : on voit exactement ce qu'ESPN accepte."""
+    code = LIGUES[LG_DEF]["espn"]; auj = aujourdhui()
+    a = jour_plus(auj, -7).replace("-", ""); b = auj.replace("-", ""); j1 = jour_plus(auj, -1).replace("-", "")
+    P = [("Matchs, sans paramètre", ESPN_SITE + code + "/scoreboard", {}),
+         ("Matchs, limit=500", ESPN_SITE + code + "/scoreboard", {"limit": "500"}),
+         ("Matchs, limit=100", ESPN_SITE + code + "/scoreboard", {"limit": "100"}),
+         ("Matchs d'un jour", ESPN_SITE + code + "/scoreboard", {"dates": j1}),
+         ("Matchs sur 7 jours", ESPN_SITE + code + "/scoreboard", {"dates": a + "-" + b}),
+         ("Matchs sur 7 jours, limit=500", ESPN_SITE + code + "/scoreboard", {"dates": a + "-" + b, "limit": "500"})]
+    if ESPN_ALT:
+        P += [("Adresse 2, sur 7 jours", ESPN_ALT + code + "/scoreboard", {"dates": a + "-" + b}),
+              ("Adresse 2, sans paramètre", ESPN_ALT + code + "/scoreboard", {})]
+    P += [("Matchs, en-têtes de navigateur", ESPN_SITE + code + "/scoreboard", {"_nav": "1"}),
+          ("Classement", ESPN_V2 + code + "/standings", {}), ("Liste des équipes", ESPN_SITE + code + "/teams", {}),
+          ("Contrôle : hockey NHL", _EB + "/apis/site/v2/sports/hockey/nhl/scoreboard", {})]
+    out = []
+    for nom, url, p in P:
+        t0 = time.time()
+        try:
+            nav = p.pop("_nav", None)
+            hd = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
+                  "Accept": "*/*", "Accept-Language": "fr-FR,fr;q=0.9"} if nav else UA
+            r = requests.get(url, params=p, headers=hd, timeout=15)
+            txt = "%d ms" % ((time.time() - t0) * 1000)
+            if r.status_code == 200:
+                try:
+                    js = r.json(); ev = js.get("events") if isinstance(js, dict) else None
+                    if isinstance(ev, list): txt += ", %d matchs" % len(ev)
+                except Exception: txt += ", réponse illisible"
+            else:
+                txt += " : " + " ".join(str(getattr(r, "text", "") or "").split())[:120]
+            out.append((nom, "HTTP %d" % r.status_code, r.status_code == 200, txt, url.split("//", 1)[-1] + _qs(p)))
+        except Exception as e:
+            out.append((nom, "KO", False, (type(e).__name__ + " " + str(e))[:120], url.split("//", 1)[-1] + _qs(p)))
+    return out
 def diag_page(test=False):
     e = _html.escape
     def ago(t): return "jamais" if not t else ("il y a %d s" % (time.time() - t) if time.time() - t < 120 else "il y a %d min" % ((time.time() - t) / 60))
@@ -2659,6 +2766,10 @@ def diag_page(test=False):
     L.append("<h3>Collecte des données (ESPN)</h3><table><tr><td>Appels réussis / ratés</td><td>%d / %d</td></tr><tr><td>Dernière réussite</td><td>%s</td></tr><tr><td>Tour de collecte</td><td>n°%d (%s), %s</td></tr><tr><td>Feuilles de match à lire</td><td>%d</td></tr><tr><td>Coupes nationales (fatigue)</td><td>%d matchs, %s</td></tr><tr><td>Suivi des pronostics</td><td>%d recalculés, %d avant match, %d mis à jour, reste %d %s</td></tr><tr><td>Démarré</td><td>%s</td></tr><tr><td>Robot</td><td>%s</td></tr></table>" % (
         NET["ok"], NET["ko"], ago(NET["t"]), COL["cycle"], e(COL["etat"]), ago(COL["t"]), COL["det_reste"], CUP.get("n", 0), ago(CUP.get("t")),
         SUIVI["recalc"], SUIVI["avant"], SUIVI["maj"], SUIVI["reste"], ("<span class='ko'>" + e(SUIVI["err"]) + "</span>") if SUIVI["err"] else "", ago(COL["debut"]), e(robot_mini()["txt"])))
+    V = _sb_variantes()
+    L.append("<p><small>Forme de demande des matchs : <b>%s</b>%s</small></p>" % (
+        e(V[SBV["i"]][2]) if SBV["i"] is not None and SBV["i"] < len(V) else "pas encore trouvée",
+        (" &middot; essais : " + e(", ".join("%s → %s" % kv for kv in SBV["essais"].items()))) if SBV["essais"] else ""))
     if NET["err"]: L.append("<p><small>Dernières erreurs : <br>" + "<br>".join(e(x) for x in NET["err"][-6:]) + "</small></p>")
     if COL["err"]: L.append("<p class='ko'>Erreur collecte : " + e(COL["err"]) + "</p>")
     L.append("<h3>Les 5 championnats et les 3 coupes d'Europe</h3><table><tr><th>Ligue</th><th>État</th><th>Matchs</th><th>Joués</th><th>Feuilles lues</th><th>Équipes</th><th>Joueurs</th><th>Mode</th></tr>")
@@ -2695,6 +2806,10 @@ def diag_page(test=False):
     if test:
         L.append("<h3>Test ESPN en direct</h3><table>")
         for nom, st, txt in diag_test(): L.append("<tr><td>%s</td><td class='%s'>%s</td><td>%s</td></tr>" % (e(nom), "ok" if st == "OK" else "ko", e(st), e(txt)))
+        L.append("</table>")
+        L.append("<h3>Ce qu'ESPN accepte (%s)</h3><p><small>Chaque forme de demande essayée une fois. Fais une capture de ce tableau si le site n'arrive pas à charger les matchs.</small></p><table>" % e(LIGUES[LG_DEF]["nom"]))
+        for nom, st, ok, txt, u in diag_espn():
+            L.append("<tr><td>%s<br><small>%s</small></td><td class='%s'>%s</td><td><small>%s</small></td></tr>" % (e(nom), e(u[:110]), "ok" if ok else "ko", e(st), e(txt)))
         L.append("</table>")
     L.append("<p><small>Heure du serveur (Paris) : %s</small></p></body></html>" % e(datetime.now(FUSEAU).strftime("%d/%m/%Y %H:%M:%S")))
     return "".join(L)
