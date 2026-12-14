@@ -2221,8 +2221,8 @@ def avenir(lg):
         return out
     return _cache(key, go, maxn=2500)
 def _vers(): return tuple(E[lg].ver for lg in LG_IDS) + tuple(_rq_ver.get(lg, 0) for lg in LG_IDS)
-def accueil():
-    """Tableau de bord : les matchs des prochains jours dans les 5 championnats."""
+def _acc_fen():
+    """Les matchs des prochains jours, toutes competitions (aujourd'hui et demain, ou 4 jours s'il y en a peu)."""
     today = aujourdhui(); fin = jour_plus(today, 1); tout = []
     for lg in LG_IDS:
         for m in E[lg].m.values():
@@ -2230,22 +2230,54 @@ def accueil():
     if sum(1 for _lg, m in tout if m.get("st") == "pre") < 6:
         fin = jour_plus(today, 4); tout = [(lg, m) for lg in LG_IDS for m in E[lg].m.values() if m.get("st") != "rep" and today <= m["date"] <= fin]
     tout.sort(key=lambda x: (x[1].get("utc") or "", LG_IDS.index(x[0])))
+    return today, fin, tout
+def _acc_commun():
+    prochain = {}
+    for lg in LG_IDS:
+        J = [x for x in jours_ligue(lg) if x >= aujourdhui()]
+        prochain[lg] = J[0] if J else None
+    fb = {}
+    for lg in LG_IDS:
+        f = _fb_cache.get(lg)
+        if f and f[1] and f[1].get("n"): fb[lg] = {"n": f[1]["n"], "taux": f[1].get("taux"), "attendu": f[1].get("attendu")}
+    return {"next": prochain, "fb": fb, "sync": {lg: sync_pub(lg) for lg in LG_IDS}}
+def accueil_lg(lg):
+    """Tableau de bord d'UNE competition : sa prochaine journee (au moins 6 matchs a venir, 3 semaines au plus),
+    ses derniers resultats, et le nombre de matchs des autres competitions (tuiles du bas)."""
+    L = E[lg]; today = aujourdhui()
+    vus = [m for m in L.m.values() if m.get("st") != "rep"]
+    pre = sorted([m for m in vus if m["date"] >= today and m.get("st") == "pre"], key=lambda m: m.get("utc") or "")
+    fin = jour_plus(today, 1)
+    if pre and sum(1 for m in pre if m["date"] <= fin) < 6:
+        fin = max(fin, min(pre[min(len(pre), 10) - 1]["date"], jour_plus(today, 21)))
+    fen = sorted([m for m in vus if today <= m["date"] <= fin], key=lambda m: m.get("utc") or "")
+    res = sorted([m for m in vus if m.get("st") == "post" and jour_plus(today, -30) <= m["date"] <= today], key=lambda m: m.get("utc") or "", reverse=True)[:6]
+    _t, fin_g, tout = _acc_fen()
+    key = ("accl", lg, today, fin, fin_g, _vers(), _bucket(fen + [m for _l, m in tout]))
+    def go():
+        cartes = [carte(lg, m, 4) for m in fen]
+        rs = [{"id": m["eid"], "lg": lg, "d": m["date"], "st": "post", "bh": m.get("bh"), "ba": m.get("ba"), "h": m["h"], "a": m["a"]} for m in res]
+        eqs = {}
+        for c in cartes + rs:
+            for t in (c["h"], c["a"]): eqs[t] = (L.eq.get(t) or {})
+        cnt = {}
+        for l2, m in tout:
+            x = cnt.setdefault(l2, [0, 0]); x[0] += 1; x[1] += 1 if m.get("st") == "in" else 0
+        return dict(_acc_commun(), lg=lg, m=cartes, res=rs, cnt=cnt, fin=fin, dl=jour_long(today), t=int(time.time()),
+                    eq={t: {k: v.get(k) for k in ("ab", "nom", "court", "logo", "coul")} for t, v in eqs.items()})
+    return _cache(key, go, maxn=2500)
+def accueil(lg=None):
+    """Tableau de bord : les matchs des prochains jours dans toutes les competitions (ou dans une seule : lg)."""
+    if lg in E: return accueil_lg(lg)
+    today, fin, tout = _acc_fen()
     key = ("acc", today, fin, _vers(), _bucket([m for _l, m in tout]))
     def go():
         cartes = [carte(lg, m, 4) for lg, m in tout]
         eqs = {}
         for c in cartes:
             for t in (c["h"], c["a"]): eqs[t] = (E[c["lg"]].eq.get(t) or {})
-        prochain = {}
-        for lg in LG_IDS:
-            J = [x for x in jours_ligue(lg) if x >= today]
-            prochain[lg] = J[0] if J else None
-        fb = {}
-        for lg in LG_IDS:
-            f = _fb_cache.get(lg)
-            if f and f[1] and f[1].get("n"): fb[lg] = {"n": f[1]["n"], "taux": f[1].get("taux"), "attendu": f[1].get("attendu")}
-        return {"m": cartes, "eq": {t: {k: v.get(k) for k in ("ab", "nom", "court", "logo", "coul")} for t, v in eqs.items()}, "fin": fin, "dl": jour_long(today),
-                "next": prochain, "fb": fb, "sync": {lg: sync_pub(lg) for lg in LG_IDS}, "t": int(time.time())}
+        return dict(_acc_commun(), m=cartes, fin=fin, dl=jour_long(today), t=int(time.time()),
+                    eq={t: {k: v.get(k) for k in ("ab", "nom", "court", "logo", "coul")} for t, v in eqs.items()})
     return _cache(key, go, maxn=2500)
 def live():
     now = maintenant(); out = []; eqs = {}
@@ -2952,7 +2984,9 @@ def route(p):
 def r_data(qs):
     d = qs.get("d", ""); return data_ligue(_lg(qs), d if NIGHT_RE.match(d) else None)
 @route("/accueil.json")
-def r_acc(qs): return dict(accueil(), ok=True)
+def r_acc(qs):
+    lg = qs.get("lg", "")
+    return dict(accueil(lg if lg in E else None), ok=True)
 @route("/avenir.json")
 def r_avenir(qs): return {"ok": True, "lg": _lg(qs), "days": avenir(_lg(qs)), "eq": eq_pub(_lg(qs))}
 @route("/live.json")

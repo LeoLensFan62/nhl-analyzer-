@@ -835,6 +835,8 @@ body.fb .acc-pc>span:last-child{color:var(--away)}
 .lnk2{display:block;width:100%;margin-top:10px;padding:9px;border:1px solid var(--line2);border-radius:10px;background:var(--panel2);color:var(--acc2);font-size:13px;font-weight:700}
 /* accueil */
 .acc-intro{margin:0 0 12px;font-size:13.5px;line-height:1.45;color:var(--fg2)}
+.acc-sw{background:none;border:0;padding:4px 0;margin:0;font:inherit;font-size:13px;color:var(--acc);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.acc-lgt.cur{border-color:var(--acc)}
 .acc-list{padding-top:4px;padding-bottom:4px}
 .acc-r2{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;width:100%;padding:9px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);text-align:left}
 .acc-r2:last-child{border-bottom:0}
