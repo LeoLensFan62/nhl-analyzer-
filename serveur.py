@@ -54,7 +54,14 @@ def club_data(team):
                 gp=_n(s.get("gamesPlayed"))
                 if gp<=0: continue
                 g=_n(s.get("goals")); a=_n(s.get("assists")); pts=_n(s.get("points")) or g+a
-                out.append({"nom":(txt(s.get("firstName"),"")+" "+txt(s.get("lastName"),"")).strip(),"pts":pts,"pos":s.get("positionCode","") or "","but":round((1-math.exp(-(g/gp)))*100),"passe":round((1-math.exp(-(a/gp)))*100),"point":round((1-math.exp(-(pts/gp)))*100),"rg":g/gp,"ra":a/gp,"rp":pts/gp,"id":s.get("playerId") or s.get("id")})
+                q_={"nom":(txt(s.get("firstName"),"")+" "+txt(s.get("lastName"),"")).strip(),"pts":pts,"pos":s.get("positionCode","") or "","but":round((1-math.exp(-(g/gp)))*100),"passe":round((1-math.exp(-(a/gp)))*100),"point":round((1-math.exp(-(pts/gp)))*100),"rg":g/gp,"ra":a/gp,"rp":pts/gp,"id":s.get("playerId") or s.get("id")}
+                # donnees brutes pour le % final (tirs, supériorite numerique, temps de jeu) : absentes -> ignorees
+                q_["_gp"]=gp; q_["_g"]=g; q_["_a"]=a
+                sh_=_n(s.get("shots")); ppg_=_n(s.get("powerPlayGoals")); toi_=_n(_sv(s,"avgTimeOnIcePerGame","avgToi","timeOnIcePerGame"))
+                if sh_>0: q_["_sh"]=sh_
+                if s.get("powerPlayGoals") is not None: q_["_ppg"]=ppg_
+                if toi_>0: q_["_toi"]=toi_ if toi_>100 else toi_*60.0   # en secondes (parfois donne en minutes)
+                out.append(q_)
             except Exception:
                 continue
         fwd=[p for p in out if p["pos"]!="D"]; dfn=[p for p in out if p["pos"]=="D"]
@@ -81,7 +88,7 @@ def club_data(team):
                 ts=ht.get("score",0); osc=at.get("score",0); opp=txt(at.get("abbrev"),"?")
             else:
                 ts=at.get("score",0); osc=ht.get("score",0); opp=txt(ht.get("abbrev"),"?")
-            res["last5"].append({"opp":opp,"ts":ts,"os":osc,"win":ts>osc,"gt":gtype(g)})
+            res["last5"].append({"opp":opp,"ts":ts,"os":osc,"win":ts>osc,"gt":gtype(g),"d":(g.get("gameDate") or "")[:10]})
     except Exception:
         pass
     return res
@@ -533,6 +540,7 @@ def _sv(e,*ks):
     return None
 def ff(t): return 1+(((t.get("l10v",0)*2+t.get("l10dp",0))/20.0)-0.5)*0.3
 # chances d'un joueur DANS ce match : son rythme de la saison x (buts attendus de son equipe ce soir / sa moyenne)
+RAW_K=("_gp","_g","_a","_sh","_ppg","_toi")
 def adj_players(sk,xg,bpm):
     f=(xg/bpm) if bpm and bpm>0 else 1.0
     f=max(0.6,min(1.6,f))
@@ -545,7 +553,9 @@ def adj_players(sk,xg,bpm):
             q["point"]=round((1-math.exp(-p["rp"]*f))*100)
             lam=p["rp"]*f
             q["p2"]=round((1-math.exp(-lam)*(1+lam))*100)   # 2 points ou plus dans le match (loi de Poisson)
-        for k in ("rg","ra","rp","pos","pts"): q.pop(k,None)
+            if p.get("_gp"):   # NHL : de quoi calculer le % final (retire avant l'envoi au telephone)
+                q["_r"]=dict({k[1:]:p[k] for k in RAW_K if p.get(k) is not None},pos=p.get("pos") or "",p=p.get("pts") or 0,f=f)
+        for k in ("rg","ra","rp","pos","pts")+RAW_K: q.pop(k,None)
         out.append(q)
     return out
 def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None,lg="nhl"):
@@ -562,15 +572,19 @@ def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None,lg="nhl"):
        "sc":scores_probables(xd,xe),"rd":ctx.get("rd"),"re":ctx.get("re"),"ha":bool(d.get("hgp") and x.get("agp"))}
     if extra: r.update(extra)
     try:
-        pp_=pepites(r,lg,eq)
-        if pp_: r["pep"]=pp_
-    except Exception as e:
-        print("pepites KO",lg,type(e).__name__,e)
-    try:
         rq_=risque_match(lg,r,eq)
         if rq_: r["rq"]=rq_
     except Exception as e:
         print("risques KO",lg,type(e).__name__,e)
+    if lg=="nhl":
+        try: nhl_final(r,eq,cl)      # NHL : un seul % par joueur, qui reunit tous les autres calculs
+        except Exception as e: print("% final KO",type(e).__name__,e)
+    for p in r["jd"]+r["je"]: p.pop("_r",None)
+    try:
+        pp_=pepites(r,lg,eq)
+        if pp_: r["pep"]=pp_
+    except Exception as e:
+        print("pepites KO",lg,type(e).__name__,e)
     return r
 # ---- les 2 prochaines soirees de matchs (apres celle de l'onglet Matchs) ----
 JOURS=["lun.","mar.","mer.","jeu.","ven.","sam.","dim."]
@@ -665,6 +679,12 @@ def get_data():
     games=[]; night=""
     for j in sc:
         if j.get("games"): games=j["games"]; night=(j.get("date") or "")[:10]; break
+    try:     # numero NHL de chaque equipe -> abreviation (sert a lire la superiorite numerique)
+        for j in sc:
+            for g in j.get("games") or []:
+                for t_ in (g.get("homeTeam"),g.get("awayTeam")):
+                    if isinstance(t_,dict) and t_.get("id") and t_.get("abbrev"): _nhl_ids[t_["id"]]=pname(t_.get("abbrev"))
+    except Exception: pass
     base=[]
     for g in games:
         dom=(g.get("homeTeam") or {}).get("abbrev"); ext=(g.get("awayTeam") or {}).get("abbrev")
@@ -1399,8 +1419,9 @@ class Store:
                           "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)",
                           "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)"):
                     self._run(q)
-                try: self._run("ALTER TABLE pj ADD COLUMN IF NOT EXISTS pep INTEGER" if self.kind=="postgres" else "ALTER TABLE pj ADD COLUMN pep INTEGER")
-                except Exception: pass   # deja la
+                for c_ in ("pep","fb","fa","fp"):     # fb, fa, fp : % final NHL (but, passe, point) affiche sur les cartes
+                    try: self._run("ALTER TABLE pj ADD COLUMN IF NOT EXISTS "+c_+" INTEGER" if self.kind=="postgres" else "ALTER TABLE pj ADD COLUMN "+c_+" INTEGER")
+                    except Exception: pass   # deja la
                 for t_ in ("prev","pj"):
                     try: self._run("ALTER TABLE "+t_+" ADD COLUMN IF NOT EXISTS cx TEXT" if self.kind=="postgres" else "ALTER TABLE "+t_+" ADD COLUMN cx TEXT")
                     except Exception: pass   # deja la
@@ -1695,6 +1716,7 @@ def pj_enregistre(lg,an,eq,nuit):
             dep=datetime.fromisoformat(str(a.get("utc") or "").replace("Z","+00:00"))
             if dep.tzinfo is None: dep=dep.replace(tzinfo=timezone.utc)
             if datetime.now(timezone.utc)>dep+timedelta(minutes=5): continue   # deja commence : trop tard pour un vrai pronostic
+            if a.get("fz") and datetime.now(timezone.utc)<dep-timedelta(minutes=45): continue   # % final pas encore complet : on attend un peu
         except Exception:
             continue
         pd_=a.get("pd") or 50; n=0; PEP=a.get("pep") or {}
@@ -1710,10 +1732,13 @@ def pj_enregistre(lg,an,eq,nuit):
                 poste=p.get("poste") or ""
                 pep_=sum(bit for c_,bit in (("b",1),("a",2),("p",4)) if str(((PEP.get(cote) or {}).get(c_) or {}).get("id"))==str(p["id"]))
                 try:
-                    DB.q("INSERT INTO pj(lg,gid,pid,night,mid,nom,eq,opp,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,jou,created,pep) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?) ON CONFLICT DO NOTHING",
+                    b0=p.get("b0") if isinstance(p.get("b0"),list) and len(p.get("b0"))>=3 else None   # NHL : % de base + % final affiche
+                    bs=(b0[0],b0[1],b0[2]) if b0 else (p.get("but"),p.get("passe"),p.get("point"))
+                    fi=(int(p.get("but") or 0),int(p.get("passe") or 0),int(p.get("point") or 0)) if b0 else (None,None,None)
+                    DB.q("INSERT INTO pj(lg,gid,pid,night,mid,nom,eq,opp,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,jou,created,pep,fb,fa,fp) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?,?,?,?) ON CONFLICT DO NOTHING",
                          (lg,gid,str(p["id"]),a.get("night") or nuit,str(mid),(p.get("nom") or "")[:60],moi,lui,1 if cote=="d" else 0,"D" if poste.startswith("Def") else "F",_ligne(poste),
                           float(xg or 0),float((eq.get(lui) or {}).get("bcm") or 0),_sv01(gadv),rep if isinstance(rep,int) else None,orep if isinstance(orep,int) else None,
-                          int(round(pd_ if cote=="d" else 100-pd_)),int(p.get("but") or 0),int(p.get("passe") or 0),int(p.get("point") or 0),int(time.time()),pep_ or None))
+                          int(round(pd_ if cote=="d" else 100-pd_)),int(bs[0] or 0),int(bs[1] or 0),int(bs[2] or 0),int(time.time()),pep_ or None,fi[0],fi[1],fi[2]))
                     n+=1
                 except Exception as e:
                     print("suivi joueurs KO",lg,e); return
@@ -1803,16 +1828,32 @@ def _bilan(L):
 def _qt(vals,q):
     v=sorted(x for x in vals if x is not None)
     return v[min(len(v)-1,int(q*len(v)))] if v else None
+def _fin_bilan(FN,i):
+    """NHL : le % final (cartes) face au % de base, sur les memes joueurs. Erreur = ecart au carre moyen (plus bas = plus juste)."""
+    n=len(FN); ok=[1.0 if x["ok"][i] else 0.0 for x in FN]
+    pf=[min(0.99,x["f"][i]/100.0) for x in FN]; pb=[min(0.99,x["p"][i]/100.0) for x in FN]
+    ef=sum((pf[k]-ok[k])**2 for k in range(n))/n; eb=sum((pb[k]-ok[k])**2 for k in range(n))/n
+    d=[(pb[k]-ok[k])**2-(pf[k]-ok[k])**2 for k in range(n)]; md=sum(d)/n
+    sd=math.sqrt(sum((x-md)**2 for x in d)/(n-1)) if n>1 else 0.0; z=md/(sd/math.sqrt(n)) if sd>0 else 0.0
+    out={"n":n,"f":_bilan([(x["f"][i],x["ok"][i]) for x in FN]),"b":_bilan([(x["p"][i],x["ok"][i]) for x in FN]),
+         "ef":round(ef*100,2),"eb":round(eb*100,2),"gain":round(100.0*(eb-ef)/eb,1) if eb>0 else 0.0,
+         "v":"peu" if n<200 else ("mieux" if z>=2 else ("moins" if z<=-2 else "egal")),"tr":[]}
+    for a_ in range(0,60,10):
+        b_=a_+10 if a_<50 else 101
+        dd=_bilan([(x["f"][i],x["ok"][i]) for x in FN if a_<=x["f"][i]<b_])
+        if dd["n"]>=10: dd.update({"a":a_,"b":min(b_,100)}); out["tr"].append(dd)
+    return out
 def fiab_joueurs(lg):
     c=_pj_cache.get(lg)
     if c and time.time()-c[0]<600: return c[1]
     try:
-        rows=DB.q("SELECT nom,eq,opp,night,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid,pep,cx FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 30000",(lg,),"all") or []
+        rows=DB.q("SELECT nom,eq,opp,night,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid,pep,cx,fb,fa,fp FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 30000",(lg,),"all") or []
         att=DB.q("SELECT COUNT(*) FROM pj WHERE lg=? AND jou IS NULL",(lg,),"one")
     except Exception as e:
         print("fiabilite joueurs KO",e); return None
     R=[{"nom":r[0],"eq":r[1],"opp":r[2],"night":r[3],"dom":r[4],"pos":r[5],"ln":r[6],"xg":r[7],"obcm":r[8],"osv":r[9],"rep":r[10],"orep":r[11],"pw":r[12],
-        "p":(int(r[13] or 0),int(r[14] or 0),int(r[15] or 0),_p2(r[15])),"ok":((r[16] or 0)>0,(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>=2),"pid":r[18],"pep":int(r[19] or 0),"ck":_rq_cles_cx_j(_jl(r[20]))} for r in rows]
+        "p":(int(r[13] or 0),int(r[14] or 0),int(r[15] or 0),_p2(r[15])),"ok":((r[16] or 0)>0,(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>0,(r[16] or 0)+(r[17] or 0)>=2),"pid":r[18],"pep":int(r[19] or 0),"ck":_rq_cles_cx_j(_jl(r[20])),
+        "f":(int(r[21]),int(r[22]),int(r[23]),_p2(r[23])) if r[21] is not None and r[22] is not None and r[23] is not None else None} for r in rows]
     out={"n":len(R),"attente":int((att or [0])[0] or 0),"matchs":len(set((x["night"],x["eq"]) for x in R))//2,"types":{}}
     if not R:
         _pj_cache[lg]=(time.time(),out); return out
@@ -1833,8 +1874,10 @@ def fiab_joueurs(lg):
           ("Adversaire bien mieux classé",lambda x:"advmieux" in x["ck"]),("Adversaire bien moins bien classé",lambda x:"advmoins" in x["ck"]),
           ("Son équipe joue sa place en séries",lambda x:"course" in x["ck"]),("L'adversaire n'a presque plus rien à jouer",lambda x:"advloin" in x["ck"]),
           ("Son équipe en forme (10 derniers matchs)",lambda x:"forme" in x["ck"]),("Son équipe en difficulté (10 derniers matchs)",lambda x:"mal" in x["ck"])]
+    FN=[x for x in R if x["f"]]
     for t,nom_t,i in TYPES:
         T={"nom":nom_t,"tout":_bilan([(x["p"][i],x["ok"][i]) for x in R]),"cats":[],"tranches":[],"surprises":[],"rates":[],"facteurs":[],"habitues":[]}
+        if FN: T["fin"]=_fin_bilan(FN,i)
         if i<3:
             bit=(1,2,4)[i]; pl=[x for x in R if x["pep"]&bit]
             T["pep"]=_bilan([(x["p"][i],x["ok"][i]) for x in pl])
@@ -1960,12 +2003,14 @@ def pepites(r,lg,eq):
         res={}
         for nom,i,c in PEP_T:
             T=M["t"].get(i) or {"k":1.0,"F":PEP_PRIOR,"hab":{}}; a_,b_=PEP_BANDE[i]
-            ok_=[p for p in L if p.get("id") and p.get(nom) is not None]
-            top={str(p["id"]) for p in sorted(ok_,key=lambda p:-p[nom])[:3]}
+            nf=any(p.get("b0") for p in L)     # NHL : % final (p[nom]) et % de base (b0)
+            ok_=[p for p in L if p.get("id") and p.get(nom) is not None and not p.get("ab")]
+            top={str(p["id"]) for p in sorted(ok_,key=lambda p:-p[nom])[:4 if nf else 3]}
             best=None
             for p in ok_:
-                v=p[nom]
+                v=p["b0"][i] if nf and p.get("b0") else p[nom]
                 if str(p["id"]) in top or not (a_<=v<b_): continue
+                if nf and p.get("b0") and p[nom]<v+1: continue      # le % final doit confirmer l'occasion
                 x=dict(ctx); x["ln"]=_ligne(p.get("poste") or "")
                 keys=_pep_facteurs(x,Q); mc=1.0; mj=1.0
                 for k in keys:
@@ -1976,12 +2021,12 @@ def pepites(r,lg,eq):
                     mh=max(0.85,min(1.35,1+(h[0]/h[1]-1)*h[2]/(h[2]+12.0))); mj*=mh
                     if mh>=1.04: why.append("hab")
                 m=max(0.6,min(1.8,mc))*max(0.7,min(1.5,mj)); sc=v*m*T["k"]
-                if best is None or sc>best[0]: best=(sc,m,p,why,h)
+                if best is None or sc>best[0]: best=(sc,m,p,why,h,v)
             if best and best[1]>=1.08:
-                sc,m,p,why,h=best; q=min(60.0,2.0*p[nom],sc)   # estimation prudente : jamais plus du double
+                sc,m,p,why,h,v=best; q=p[nom] if nf and p.get("b0") else min(60.0,2.0*v,sc)   # estimation prudente : jamais plus du double
                 lab=[PEP_LAB[k] for k in why if k in PEP_LAB]
                 if "hab" in why and h: lab.append("passe souvent quand on ne l'attend pas (%d sur %d)"%(h[0],h[2]))
-                res[c]={"id":p["id"],"nom":p.get("nom"),"v":p[nom],"q":int(round(q)),"why":lab}
+                res[c]={"id":p["id"],"nom":p.get("nom"),"v":v,"q":int(round(q)),"why":lab}
         if res: out[cote]=res
     return out or None
 # ===================== RISQUES : ce qui fait passer (ou rater) les % =====================
@@ -2306,6 +2351,251 @@ def risque_match(lg,r,eq):
     try: out["j"]=risque_joueurs(lg,r,eq,C,M)
     except Exception as e: print("risques joueurs KO",lg,type(e).__name__,e)
     return out
+# ===================== % FINAL NHL : un seul % par joueur, qui reunit tous les calculs =====================
+# Comme les pepites, mais pour tous les joueurs. On part du % de base (rythme de la saison x buts attendus de son
+# equipe ce soir) et on le corrige par tout ce que le site sait :
+#  1) son vrai talent : peu de matchs joues -> prudence ; beaucoup de buts sur peu de tirs -> ca ne dure pas
+#  2) la superiorite numerique : ses buts en avantage numerique face a une inferiorite adverse faible ou solide
+#  3) son temps de jeu et sa forme sur ses 5 derniers matchs (promu sur le 1er trio, ou mis de cote)
+#  4) les blesses connus et les matchs qu'il vient de manquer
+#  5) ce que le SUIVI a appris : contexte du match, place dans l'alignement, fiabilite de ce niveau de %
+#  6) ses propres resultats face a nos % (certains passent plus souvent que prevu, d'autres moins)
+# Chaque correction est bornee, et le total aussi : jamais moins de la moitie du % de base, jamais beaucoup plus.
+import unicodedata
+FIN_PRI={"F":(0.22,0.30,0.52),"D":(0.07,0.26,0.33)}   # rythme moyen par match (buts, passes, points)
+FIN_SH={"F":0.105,"D":0.05}                            # reussite au tir moyenne
+FIN_ABS=("absent","reserve des blesses","reserve longue duree","suspendu","out","injured reserve","suspension")
+FIN_DOUTE={"incertain":0.75,"peu probable":0.35,"probable":0.95}
+NHLS="https://api.nhle.com/stats/rest/en/team/summary"
+_nhl_ids={}
+_st={"t":0.0,"d":None,"essai":0.0,"err":"","n":0}
+def _nom_cle(s):
+    s=unicodedata.normalize("NFD",str(s or "")); s="".join(c for c in s if not unicodedata.combining(c)).lower()
+    return " ".join("".join(c if c.isalnum() else " " for c in s).split())
+def _saison_nhl():
+    d=datetime.now(ET).date(); y=d.year if d.month>=8 else d.year-1
+    return "%d%d"%(y,y+1)
+def st_equipes(eq):
+    """Superiorite / inferiorite numerique de chaque equipe : {abreviation: {"pp","pk","n"}} (gardees 6 h)."""
+    if _st["d"] is not None and time.time()-_st["t"]<6*3600: return _st["d"]
+    if time.time()-_st["essai"]<1800: return _st["d"]
+    _st["essai"]=time.time()
+    try:
+        j=getj(NHLS+"?cayenneExp=seasonId="+_saison_nhl()+"%20and%20gameTypeId=2",tries=2,timeout=15)
+        noms={_nom_cle(t.get("nom")):ab for ab,t in (eq or {}).items() if isinstance(t,dict) and t.get("nom")}
+        out={}
+        for x in (j or {}).get("data") or []:
+            if not isinstance(x,dict): continue
+            ab=_nhl_ids.get(x.get("teamId")) or noms.get(_nom_cle(x.get("teamFullName")))
+            pp,pk=x.get("powerPlayPct"),x.get("penaltyKillPct")
+            if not ab or not isinstance(pp,(int,float)) or not isinstance(pk,(int,float)): continue
+            if pk>1: pp,pk=pp/100.0,pk/100.0        # parfois donne en %
+            if 0<pk<1: out[ab]={"pp":float(pp),"pk":float(pk),"n":int(_n(x.get("gamesPlayed")))}
+        neq=len([1 for t in (eq or {}).values() if isinstance(t,dict)]) or 32
+        if len(out)>=min(16,max(4,int(0.7*neq))): _st.update(d=out,t=time.time(),err="",n=len(out))
+        else: _st["err"]="%d équipe(s) reconnue(s) seulement"%len(out)
+    except Exception as e:
+        _st["err"]=(type(e).__name__+" "+str(e))[:160]; print("superiorite numerique KO",_st["err"])
+    return _st["d"]
+# ---- forme : les 5 derniers matchs des joueurs du haut de l'alignement, lus en arriere-plan (gardes 6 h) ----
+_fo={}; _foq=[]; _fo_lk=threading.Lock(); _fo_st={"th":None,"ok":0,"ko":0}
+def _toi_s(v):
+    try:
+        if isinstance(v,(int,float)): return float(v)
+        m_,s_=str(v).split(":")[:2]; return int(m_)*60+int(s_)
+    except Exception: return None
+def forme_joueur(pid,lire=True):
+    pid=str(pid); c=_fo.get(pid)
+    if c and time.time()-c[0]<6*3600: return c[1]
+    if lire:
+        with _fo_lk:
+            if pid not in _foq and len(_foq)<600: _foq.append(pid)
+            th=_fo_st["th"]
+            if th is None or not th.is_alive():
+                th=threading.Thread(target=_fo_worker,daemon=True); _fo_st["th"]=th; th.start()
+    return c[1] if c else None
+def _fo_worker():
+    while True:
+        with _fo_lk:
+            if not _foq:
+                _fo_st["th"]=None; return
+            pid=_foq.pop(0)
+        c=_fo.get(pid)
+        if c and time.time()-c[0]<6*3600: continue
+        try:
+            L=getj(NHL+"/player/"+pid+"/landing",tries=2,timeout=12)
+            g5=[]
+            for x in (L or {}).get("last5Games") or []:
+                if isinstance(x,dict) and x.get("gameDate"):
+                    g5.append({"d":str(x.get("gameDate"))[:10],"g":int(_n(x.get("goals"))),"a":int(_n(x.get("assists"))),"p":int(_n(x.get("points"))),
+                               "s":int(_n(x.get("shots"))),"toi":_toi_s(x.get("toi"))})
+            g5.sort(key=lambda x:x["d"],reverse=True)
+            _fo[pid]=(time.time(),{"g5":g5[:5],"fd":datetime.now(ET).date().isoformat()}); _fo_st["ok"]+=1
+        except Exception as e:
+            _fo_st["ko"]+=1; print("forme joueur KO",pid,type(e).__name__,str(e)[:80])
+            _fo[pid]=(time.time()-5*3600,c[1] if c else None)     # nouvel essai dans 1 h
+        if len(_fo)>1500:
+            try:
+                for k,_v in sorted(list(_fo.items()),key=lambda kv:kv[1][0])[:300]: _fo.pop(k,None)
+            except Exception: pass
+        time.sleep(0.6)
+# ---- les resultats passes de chaque joueur face a nos % (d'apres le suivi, garde 15 min) ----
+_ph={}
+def pj_hist(lg):
+    c=_ph.get(lg)
+    if c and time.time()-c[0]<900: return c[1]
+    H={}
+    try:
+        debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
+        for pid,pb,pa,pp,g,a in DB.q("SELECT pid,pb,pa,pp,g,a FROM pj WHERE lg=? AND jou=1 AND night>=?",(lg,debut),"all") or []:
+            h=H.setdefault(str(pid),[[0,0.0],[0,0.0],[0,0.0],0]); g,a=int(g or 0),int(a or 0)
+            for i,(v,ok) in enumerate(((pb,g>0),(pa,a>0),(pp,g+a>0))):
+                h[i][0]+=1 if ok else 0; h[i][1]+=min(0.95,_n(v)/100.0)
+            h[3]+=1
+    except Exception as e:
+        print("historique joueurs KO",e)
+        if c:
+            _ph[lg]=(time.time()-600,c[1]); return c[1]
+    _ph[lg]=(time.time(),H)
+    return H
+# ---- les blesses deja lus (liste ESPN, rafraichie par le robot) : sans jamais attendre ----
+_blz={"t":0.0,"src":None,"d":None,"lance":0.0}
+def _blesses_nhl():
+    if compos is None: return None
+    c=None
+    try: c=compos._cache.get("nhl_blesses")
+    except Exception: pass
+    if (not c or time.time()-c[0]>1500) and time.time()-_blz["lance"]>900:
+        _blz["lance"]=time.time()
+        try: threading.Thread(target=lambda: safe(compos.nhl_blesses),daemon=True).start()
+        except Exception: pass
+    if not c or time.time()-c[0]>6*3600 or not isinstance(c[1],dict): return None
+    if _blz["src"] is not c:
+        _blz["d"]={ab:{_nom_cle(b.get("n")):b for b in (L or []) if isinstance(b,dict) and b.get("n")} for ab,L in c[1].items()}
+        _blz["src"]=c
+    return _blz["d"]
+def _bless_de(bl,nom):
+    if not bl: return None
+    k=_nom_cle(nom); b=bl.get(k)
+    if b is not None or not k: return b
+    w=k.split()
+    for k2,b2 in bl.items():      # meme nom de famille et meme initiale (Alex / Alexander...)
+        w2=k2.split()
+        if w2 and w and w2[-1]==w[-1] and w2[0][:1]==w[0][:1]: return b2
+    return None
+def _fin_ln(poste):
+    m=re.search(r"(\d)",poste or ""); n=int(m.group(1)) if m else 0
+    return "l1" if n==1 else ("l2" if n==2 else ("l34" if n>=3 else ""))
+def _bande_j(v):
+    for j,(a_,b_) in enumerate(RJ_BANDES):
+        if a_<=v<b_: return j
+    return len(RJ_BANDES)-1
+def _lst3(x,d=1.0):
+    try:
+        L=[float(v) for v in x][:3]
+        return L if len(L)==3 else [d,d,d]
+    except Exception: return [d,d,d]
+def nhl_final(r,eq,cl):
+    """Remplace les % but / passe / point / 2+ de chaque joueur par le % final. Garde le % de base dans b0 et les raisons dans fx."""
+    J=(r.get("rq") or {}).get("j") or {}
+    try: ST=st_equipes(eq)
+    except Exception as e:
+        print("superiorite numerique KO",e); ST=None
+    BL=_blesses_nhl(); H=pj_hist("nhl")
+    pk_lg=(sum(x["pk"] for x in ST.values())/len(ST)) if ST else None
+    attente=tot=0
+    for cote in ("d","e"):
+        moi,lui=(r["dom"],r["ext"]) if cote=="d" else (r["ext"],r["dom"])
+        X=J.get(cote) or {}; L=r.get("jd" if cote=="d" else "je") or []
+        dts=sorted(x.get("d") for x in ((cl.get(moi) or {}).get("last5") or []) if isinstance(x,dict) and x.get("d"))
+        rpk=None
+        if ST and pk_lg and ST.get(lui):
+            o=ST[lui]; n_=o.get("n") or 0; pk=(o["pk"]*n_+pk_lg*10.0)/(n_+10.0)      # prudence en debut de saison
+            rpk=max(0.75,min(1.35,(1-pk)/max(0.05,1-pk_lg)))
+        bl=(BL or {}).get(moi) or {}
+        top8={str(p.get("id")) for p in sorted([p for p in L if p.get("_r")],key=lambda p:-(p.get("point") or 0))[:8]}
+        for p in L:
+            R=p.get("_r")
+            if not R: continue
+            pid=str(p.get("id") or ""); poste=p.get("poste") or ""; ln=_fin_ln(poste)
+            base=[int(p.get("but") or 0),int(p.get("passe") or 0),int(p.get("point") or 0)]
+            M={}
+            pos="D" if R.get("pos")=="D" or poste.startswith("Def") else "F"; gp=max(1.0,_n(R.get("gp"))); f=_n(R.get("f")) or 1.0
+            g_,a_,pts_=_n(R.get("g")),_n(R.get("a")),_n(R.get("p"))
+            # 1) talent : prudence sur peu de matchs, reussite au tir ramenee vers la normale
+            pg,pa,pp_=FIN_PRI[pos]; K=4.0
+            rg=(g_+pg*K)/(gp+K); ra=(a_+pa*K)/(gp+K); rp=(pts_+pp_*K)/(gp+K); sh=_n(R.get("sh"))
+            if sh>0:
+                rg2=0.5*rg+0.5*((g_+FIN_SH[pos]*80.0)/(sh+80.0))*sh/gp
+                rp+=rg2-rg; rg=rg2
+            rp=max(rp,rg,ra)
+            p0=[100.0*(1-math.exp(-x*f)) for x in (rg,ra,rp)]
+            M["tal"]=[min(3.0,p0[i]/base[i]) if base[i]>0 else 1.0 for i in range(3)]
+            # 2) superiorite numerique face a l'inferiorite adverse
+            if rpk is not None:
+                sg=min(0.6,_n(R.get("ppg"))/(g_+2.0)) if R.get("ppg") is not None else 0.0
+                sp=0.18 if ln in ("l1","l2") else 0.06
+                M["pp"]=[1+sg*(rpk-1),1+sp*(rpk-1),1+max(sp,sg*0.6)*(rpk-1)]
+            # 3) temps de jeu et forme sur les 5 derniers matchs
+            Fo=forme_joueur(pid,pid in top8) if pid else None
+            if pid in top8:
+                tot+=1
+                if Fo is None: attente+=1
+            g5=(Fo or {}).get("g5") or []
+            if len(g5)>=3:
+                n5=len(g5); toi5=[x["toi"] for x in g5 if x.get("toi")]; tS=_n(R.get("toi"))
+                if tS>0 and len(toi5)>=3:
+                    rr=max(0.85,min(1.2,((sum(toi5)/len(toi5))/tS)**0.6)); M["role"]=[rr,rr,rr]
+                def fm(obs,rate):
+                    return max(0.9,min(1.12,((obs+rate*10.0)/(n5+10.0))/rate)) if rate>0 else 1.0
+                fg=fm(sum(x["s"] for x in g5),sh/gp) if sh>0 else fm(sum(x["g"] for x in g5),g_/gp)
+                M["forme"]=[fg,fm(sum(x["a"] for x in g5),a_/gp),fm(sum(x["p"] for x in g5),pts_/gp)]
+            if g5 and dts:
+                der=g5[0]["d"]; fd=(Fo or {}).get("fd") or ""
+                mq=sum(1 for d_ in dts if der<d_<fd)
+                if mq>=2: M["mq"]=[0.4,0.4,0.4]; p["mq"]=mq
+                elif mq==1: M["mq"]=[0.85,0.85,0.85]; p["mq"]=1
+            # 4) blesses connus
+            b=_bless_de(bl,p.get("nom"))
+            if b:
+                stt=_nom_cle(b.get("s")); p["bl"]=(str(b.get("s") or "")+(" ("+str(b.get("lieu"))+")" if b.get("lieu") else ""))[:80]
+                if any(stt.startswith(x) for x in FIN_ABS): M["bl"]=[0.0,0.0,0.0]; p["ab"]=1
+                else:
+                    m_=FIN_DOUTE.get(stt,0.75); M["bl"]=[m_,m_,m_]
+            # 5) ce que le suivi a appris (memes chiffres que l'analyse des risques)
+            if J and X:
+                CAL=J.get("cal") or []
+                M["niv"]=[_n((list(CAL[i])+[1.0]*6)[_bande_j(base[i])]) or 1.0 if i<len(CAL) and isinstance(CAL[i],list) else 1.0 for i in range(3)]
+                M["sit"]=_lst3(X.get("m"))
+                LN=J.get("ln") or {}; ml=[1.0,1.0,1.0]
+                if ln in ("l1","l34"): ml=[ml[i]*_lst3(LN.get(ln))[i] for i in range(3)]
+                if poste.startswith("Def"): ml=[ml[i]*_lst3(LN.get("D"))[i] for i in range(3)]
+                M["ligne"]=ml
+            # 6) ses resultats passes face a nos %
+            h=H.get(pid)
+            if h and h[3]>=5: M["hist"]=[max(0.8,min(1.25,(h[i][0]+3.0)/(h[i][1]+3.0))) for i in range(3)]
+            fin=[]
+            for i in range(3):
+                v=base[i]; x=p0[i]
+                for k,m in M.items():
+                    if k not in ("tal","mq","bl"): x*=m[i]
+                x=max(v*0.5,min(min(95.0,max(v*1.8,v+8.0)),x))
+                for k in ("mq","bl"):
+                    if k in M: x*=M[k][i]
+                fin.append(x)
+            b_,a2,pt=fin; pt=min(max(pt,b_,a2),b_+a2,95.0)
+            fb,fa,fp=int(round(b_)),int(round(a2)),int(round(pt)); fp=max(fb,fa,min(fp,fb+fa))   # les arrondis restent coherents
+            lam=-math.log(1-fp/100.0) if fp>0 else 0.0
+            p["b0"]=base+[int(p.get("p2") or 0)]
+            p["but"],p["passe"],p["point"]=fb,fa,fp; p["p2"]=int(round((1-math.exp(-lam)*(1+lam))*100))
+            fx=[]
+            for k,m in M.items():
+                mm=[round(min(3.0,max(0.0,x)),2) for x in m]
+                if max(abs(x-1) for x in mm)>=0.03: fx.append([k]+mm)
+            fx.sort(key=lambda z:-max(abs(z[1]-1),abs(z[3]-1)))
+            if fx: p["fx"]=fx
+    r["nf"]=1
+    if tot and attente>tot*0.3: r["fz"]=1      # formes pas encore toutes lues : le suivi attend un peu
 # ---- rattrapage : les anciennes soirees NHL n'avaient pas de contexte -> classement de la veille ----
 _rattr={"t":0.0,"vu":set()}
 def cx_rattrapage(maxi=2):
@@ -2642,6 +2932,19 @@ def nhl_diag():
         R["club_stats_gameType"]=cst.get("gameType")
         gc=cst.get("gameType")
         rep["lignes"].append(("Stats d'équipe reçues",("%s (%s)"%(GT_NOM.get(gc,"Match spécial"),gc) if gc is not None else "type non précisé")+(" → le site reprend celles de la saison régulière" if gc==3 else "")))
+        sk0=[x for x in (cst.get("skaters") or []) if isinstance(x,dict)]
+        CH=[("tirs","shots"),("buts en supériorité","powerPlayGoals"),("temps de jeu","avgTimeOnIcePerGame")]
+        vus_=[lab for lab,k in CH if any(x.get(k) is not None for x in sk0)]; manq_=[lab for lab,k in CH if lab not in vus_]
+        rep["lignes"].append(("% final : données joueurs",("lues : "+", ".join(vus_) if vus_ else "aucune")+(" · absentes : "+", ".join(manq_)+" (simplement ignorées)" if manq_ else "")))
+    try:
+        st,j=_pu("Supériorité numérique (stats NHL)",NHLS+"?cayenneExp=seasonId="+_saison_nhl()+"%20and%20gameTypeId=2",headers=UA,essai=True); add(st,j)
+        STq=st_equipes((get_data_cached() or {}).get("eq") or {})
+        rep["lignes"].append(("% final : supériorité numérique",("%d équipes lues"%len(STq)) if STq else ("indisponible"+(" ("+_st["err"]+")" if _st["err"] else "")+" — ce réglage est simplement ignoré")))
+        rep["lignes"].append(("% final : forme des joueurs","%d joueurs lus · %d en attente · %d échec(s)"%(sum(1 for v in list(_fo.values()) if v[1] is not None),len(_foq),_fo_st["ko"])))
+        blz=_blesses_nhl()
+        rep["lignes"].append(("% final : blessés",("%d joueurs dans la liste"%sum(len(v) for v in blz.values())) if blz else "liste pas encore lue (nouvel essai automatique)"))
+    except Exception as e:
+        rep["lignes"].append(("% final",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
     rep["note"]="Ce que fait le site : la pré-saison et les matchs spéciaux sont affichés avec une étiquette, mais ne comptent jamais dans la forme, les % ni les pronos. Les séries comptent, avec le tour et le score de la série."
     rep["ok"]=sum(1 for e in rep["etapes"] if e.get("ok") and not e.get("essai"))
     rep["total"]=sum(1 for e in rep["etapes"] if not e.get("essai"))

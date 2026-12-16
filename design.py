@@ -702,6 +702,27 @@ body.calme *,body.calme *::before,body.calme *::after{animation:none!important;t
 .chs-t b{font-size:20px}.xg .n{font-size:21px}.tbtn{min-height:96px}
 }
 
+/* ---------- % final NHL : detail du calcul (fiche joueur) et bilan (fiabilite) ---------- */
+.fx{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.fx-h{margin-bottom:6px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.fx-b{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:6px 0;font-size:12px;color:var(--muted)}
+.fx-b b{flex:none;color:var(--fg);white-space:nowrap}
+.fx-b.fin{margin-top:4px;padding-top:8px;border-top:1px solid var(--line2)}
+.fx-b.fin b{font-size:15px;color:var(--acc2)}
+.fx-r{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:12px;color:var(--fg2)}
+.fx-r span{min-width:0}
+.fx-r b{flex:none;white-space:nowrap;font-weight:700}
+.fx-r.up b{color:var(--ok)}
+.fx-r.dn b{color:var(--bad)}
+.fx-ab{margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(255,90,110,.12);color:var(--bad);font-size:12px;font-weight:700}
+.fx-cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 6px}
+.fx-cmp div{padding:10px 6px;border-radius:12px;background:var(--panel2);text-align:center}
+.fx-cmp span{display:block;margin-bottom:2px;font-size:11px;color:var(--muted)}
+.fx-cmp b{font-size:20px;font-weight:800}
+.fx-cmp .on{background:var(--accbg)}
+.fx-cmp .on b{color:var(--acc2)}
+.abs{padding:1px 6px;border-radius:999px;background:rgba(255,90,110,.14);color:var(--bad);font-size:10px;font-weight:800}
+
 /* ---------- PC et tablette en largeur ---------- */
 @media (min-width:1024px){
 body{padding-bottom:0;padding-left:300px}
