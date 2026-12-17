@@ -2576,6 +2576,86 @@ def _st_lire(j,eq):
         if pk>1: pp,pk=pp/100.0,pk/100.0        # parfois donne en %
         if 0<pk<1: out[ab]={"pp":float(pp),"pk":float(pk),"n":int(_n(x.get("gamesPlayed")))}
     return out
+# ---- secours : % de superiorite / inferiorite numerique lus chez ESPN (quand la NHL refuse la saison) ----
+ESPN_CORE="https://sports.core.api.espn.com/v2/sports/hockey/leagues/nhl"
+_esid={"t":0.0,"d":{}}
+def _espn_ids():
+    """{abreviation NHL: numero d'equipe ESPN} (garde 24 h)."""
+    if _esid["d"] and time.time()-_esid["t"]<86400: return _esid["d"]
+    out={}
+    try:
+        j=getj(ESPN+"/teams",tries=2,timeout=15)
+        for sp in (j or {}).get("sports") or []:
+            for lg in (sp or {}).get("leagues") or []:
+                for t in (lg or {}).get("teams") or []:
+                    tm=t.get("team") if isinstance(t,dict) else None
+                    if isinstance(tm,dict) and tm.get("id") and tm.get("abbreviation"):
+                        out[e2n(tm["abbreviation"])]=str(tm["id"])
+    except Exception as e:
+        print("ESPN liste des equipes KO",e)
+    if len(out)>=16: _esid.update(t=time.time(),d=out)
+    return out or _esid["d"]
+def _stats_plat(j):
+    """Toutes les stats {nom en minuscules: valeur} trouvees dans une reponse ESPN, quelle que soit sa forme."""
+    out={}
+    def val(x):
+        v=x.get("value")
+        if isinstance(v,(int,float)) and not isinstance(v,bool): return float(v)
+        try: return float(str(x.get("displayValue","")).replace("%","").replace(",",".").strip())
+        except Exception: return None
+    def walk(o,d=0):
+        if d>14: return
+        if isinstance(o,dict):
+            nm=o.get("name")
+            if isinstance(nm,str) and ("value" in o or "displayValue" in o):
+                v=val(o)
+                if v is not None: out.setdefault(nm.lower(),v)
+            for v in o.values():
+                if isinstance(v,(dict,list)): walk(v,d+1)
+        elif isinstance(o,list):
+            for v in o: walk(v,d+1)
+    walk(j); return out
+_PP_N=("powerplaypct","powerplaypercentage","powerplaypctg")
+_PK_N=("penaltykillpct","penaltykillpercentage","penaltykillpctg")
+def _espn_pp(st,gp0=0):
+    def pc(v): return None if v is None else (v/100.0 if v>1 else v)
+    pp=next((pc(st[k]) for k in _PP_N if st.get(k) is not None),None)
+    pk=next((pc(st[k]) for k in _PK_N if st.get(k) is not None),None)
+    if pp is None and st.get("powerplaygoals") is not None and st.get("powerplayopportunities"):
+        pp=st["powerplaygoals"]/st["powerplayopportunities"]
+    if pk is None:
+        ga=next((st[k] for k in ("powerplaygoalsagainst","ppgoalsagainst") if st.get(k) is not None),None)
+        n=next((st[k] for k in ("timesshorthanded","penaltykillopportunities","shorthandedopportunities") if st.get(k)),None)
+        if ga is not None and n: pk=1-ga/n
+    if pp is None or pk is None or not (0.03<pp<0.5) or not (0.5<pk<0.98): return None
+    gp=next((st[k] for k in ("gamesplayed","games") if st.get(k)),0) or gp0
+    return {"pp":float(pp),"pk":float(pk),"n":int(gp or 0)}
+def _espn_team_pp(ab,eid,gp0):
+    urls=[("ESPN",ESPN+"/teams/"+(eid or NHL2ESPN.get(ab,ab).lower())+"/statistics")]
+    if eid: urls.append(("ESPN (core)",ESPN_CORE+"/seasons/"+_saison_nhl()[4:]+"/types/2/teams/"+eid+"/statistics"))
+    vus=set(); der=[]
+    for nom,u in urls:
+        try:
+            code,j,msg=_get_msg(u)
+            if code!=200:
+                der.append("%s : HTTP %d%s"%(nom,code,(" « "+msg+" »") if msg else "")); continue
+            st=_stats_plat(j); vus|=set(st)
+            r=_espn_pp(st,gp0)
+            if r: return r,vus,"",nom
+            der.append(nom+" : pas de % trouvé")
+        except Exception as e:
+            der.append(nom+" : "+(type(e).__name__+" "+str(e))[:90])
+    return None,vus," / ".join(der),""
+def st_espn(eq):
+    ids=_espn_ids(); teams=[ab for ab,t in (eq or {}).items() if isinstance(t,dict)] or list(ALL_TEAMS)
+    with ThreadPoolExecutor(max_workers=6) as exe:
+        res=list(exe.map(lambda ab:_espn_team_pp(ab,ids.get(ab),_n(((eq or {}).get(ab) or {}).get("gp"))),teams))
+    out={}; vus=set(); errs=[]; src={}
+    for ab,(r,v,er,nom) in zip(teams,res):
+        vus|=v
+        if r: out[ab]=r; src[nom]=src.get(nom,0)+1
+        elif er: errs.append(er)
+    return out,vus,errs,src
 def st_equipes(eq):
     """Superiorite / inferiorite numerique de chaque equipe : {abreviation: {"pp","pk","n"}} (gardees 6 h)."""
     if _st["d"] is not None and time.time()-_st["t"]<6*3600: return _st["d"]
@@ -2596,7 +2676,18 @@ def st_equipes(eq):
             notes.append("%s : %d équipe(s) reconnue(s) seulement"%(nom,len(out)))
         except Exception as e:
             notes.append("%s : %s"%(nom,(type(e).__name__+" "+str(e))[:120]))
-    _st["err"]=" | ".join(notes)[:600]; _st["msg"]=notes; print("superiorite numerique KO",_st["err"])
+    try:      # secours ESPN
+        out,vus,errs,src=st_espn(eq)
+        if len(out)>=besoin:
+            nom="ESPN"+(" (core)" if src.get("ESPN (core)",0)>src.get("ESPN",0) else "")
+            _st.update(d=out,t=time.time(),err="",n=len(out),via=nom,msg=notes)
+            print("superiorite numerique : lue chez",nom,len(out),"equipes")
+            return _st["d"]
+        pp_vus=sorted(k for k in vus if "power" in k or "penalty" in k or "short" in k)
+        notes.append("ESPN : %d équipe(s) lue(s)"%len(out)+((" · "+errs[0]) if errs else "")+((" · stats vues : "+", ".join(pp_vus[:12])) if pp_vus else (" · aucune stat de supériorité vue" if vus else "")))
+    except Exception as e:
+        notes.append("ESPN : "+(type(e).__name__+" "+str(e))[:120])
+    _st["err"]=" | ".join(notes)[:700]; _st["msg"]=notes; print("superiorite numerique KO",_st["err"])
     return _st["d"]
 # ---- forme : les 5 derniers matchs des joueurs du haut de l'alignement, lus en arriere-plan (gardes 6 h) ----
 _fo={}; _foq=[]; _fo_lk=threading.Lock(); _fo_st={"th":None,"ok":0,"ko":0}
@@ -3272,7 +3363,7 @@ def nhl_diag():
     try:
         st,j=_pu("Supériorité numérique (stats NHL)",NHLS+"?cayenneExp=seasonId="+_saison_nhl()+"%20and%20gameTypeId=2",headers=UA,essai=True); add(st,j)
         STq=st_equipes((get_data_cached() or {}).get("eq") or {})
-        rep["lignes"].append(("% final : supériorité numérique",(("%d équipes lues"%len(STq))+((" · par l'"+_st["via"]+" (les autres refusées : "+" | ".join(_st.get("msg") or [])+")") if _st.get("via") and _st.get("msg") else "")) if STq else ("indisponible — "+(_st["err"] or "pas encore essayé")+" — ce réglage est simplement ignoré")))
+        rep["lignes"].append(("% final : supériorité numérique",(("%d équipes lues"%len(STq))+((" · source : "+_st["via"]+" (refusé avant : "+" | ".join(_st.get("msg") or [])+")") if _st.get("via") and _st.get("msg") else "")) if STq else ("indisponible — "+(_st["err"] or "pas encore essayé")+" — ce réglage est simplement ignoré")))
         rep["lignes"].append(("% final : forme des joueurs","%d joueurs lus · %d en attente · %d échec(s)"%(sum(1 for v in list(_fo.values()) if v[1] is not None),len(_foq),_fo_st["ko"])))
         blz=_blesses_nhl()
         rep["lignes"].append(("% final : blessés",("%d joueurs dans la liste"%sum(len(v) for v in blz.values())) if blz else "liste pas encore lue (nouvel essai automatique)"))
