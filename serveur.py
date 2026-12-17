@@ -2535,34 +2535,68 @@ FIN_ABS=("absent","reserve des blesses","reserve longue duree","suspendu","out",
 FIN_DOUTE={"incertain":0.75,"peu probable":0.35,"probable":0.95}
 NHLS="https://api.nhle.com/stats/rest/en/team/summary"
 _nhl_ids={}
-_st={"t":0.0,"d":None,"essai":0.0,"err":"","n":0}
+_st={"t":0.0,"d":None,"essai":0.0,"err":"","n":0,"via":"","msg":[]}
 def _nom_cle(s):
     s=unicodedata.normalize("NFD",str(s or "")); s="".join(c for c in s if not unicodedata.combining(c)).lower()
     return " ".join("".join(c if c.isalnum() else " " for c in s).split())
 def _saison_nhl():
     d=datetime.now(ET).date(); y=d.year if d.month>=8 else d.year-1
     return "%d%d"%(y,y+1)
+def _nhls_urls(s_):
+    """Plusieurs facons de demander le meme tableau a la NHL : si l'une est refusee, on essaie la suivante."""
+    q="%20and%20"
+    return [("adresse 1 (simple)",NHLS+"?cayenneExp=seasonId="+s_+q+"gameTypeId=2"),
+            ("adresse 2 (comme NHL.com)",NHLS+"?isAggregate=false&isGame=false&sort=%5B%7B%22property%22:%22points%22,%22direction%22:%22DESC%22%7D%5D&start=0&limit=50&factCayenneExp=gamesPlayed%3E=1&cayenneExp=gameTypeId=2"+q+"seasonId%3C="+s_+q+"seasonId%3E="+s_),
+            ("adresse 3 (sans tri)",NHLS+"?isAggregate=false&isGame=false&start=0&limit=50&cayenneExp=gameTypeId=2"+q+"seasonId="+s_)]
+def _get_msg(url,timeout=15):
+    """GET JSON. En cas de refus, renvoie aussi le message d'erreur de la NHL (pour le diagnostic)."""
+    r=requests.get(url,timeout=timeout,headers=UA)
+    code=getattr(r,"status_code",0); j=None
+    try: j=r.json()
+    except Exception: j=None
+    msg=""
+    if code!=200:
+        if isinstance(j,dict):
+            for k_ in ("message","error","errors","detail"):
+                if j.get(k_): msg=str(j.get(k_)); break
+        if not msg:
+            try: msg=str(getattr(r,"text","") or "")
+            except Exception: msg=""
+        msg=" ".join(re.sub(r"<[^>]*>"," ",msg).split())[:180]
+    return code,j,msg
+def _st_lire(j,eq):
+    noms={_nom_cle(t.get("nom")):ab for ab,t in (eq or {}).items() if isinstance(t,dict) and t.get("nom")}
+    out={}
+    L_=j.get("data") if isinstance(j,dict) else None
+    for x in L_ if isinstance(L_,list) else []:
+        if not isinstance(x,dict): continue
+        ab=_nhl_ids.get(x.get("teamId")) or noms.get(_nom_cle(x.get("teamFullName")))
+        pp,pk=x.get("powerPlayPct"),x.get("penaltyKillPct")
+        if not ab or not isinstance(pp,(int,float)) or not isinstance(pk,(int,float)): continue
+        if pk>1: pp,pk=pp/100.0,pk/100.0        # parfois donne en %
+        if 0<pk<1: out[ab]={"pp":float(pp),"pk":float(pk),"n":int(_n(x.get("gamesPlayed")))}
+    return out
 def st_equipes(eq):
     """Superiorite / inferiorite numerique de chaque equipe : {abreviation: {"pp","pk","n"}} (gardees 6 h)."""
     if _st["d"] is not None and time.time()-_st["t"]<6*3600: return _st["d"]
     if time.time()-_st["essai"]<1800: return _st["d"]
     _st["essai"]=time.time()
-    try:
-        j=getj(NHLS+"?cayenneExp=seasonId="+_saison_nhl()+"%20and%20gameTypeId=2",tries=2,timeout=15)
-        noms={_nom_cle(t.get("nom")):ab for ab,t in (eq or {}).items() if isinstance(t,dict) and t.get("nom")}
-        out={}
-        for x in (j or {}).get("data") or []:
-            if not isinstance(x,dict): continue
-            ab=_nhl_ids.get(x.get("teamId")) or noms.get(_nom_cle(x.get("teamFullName")))
-            pp,pk=x.get("powerPlayPct"),x.get("penaltyKillPct")
-            if not ab or not isinstance(pp,(int,float)) or not isinstance(pk,(int,float)): continue
-            if pk>1: pp,pk=pp/100.0,pk/100.0        # parfois donne en %
-            if 0<pk<1: out[ab]={"pp":float(pp),"pk":float(pk),"n":int(_n(x.get("gamesPlayed")))}
-        neq=len([1 for t in (eq or {}).values() if isinstance(t,dict)]) or 32
-        if len(out)>=min(16,max(4,int(0.7*neq))): _st.update(d=out,t=time.time(),err="",n=len(out))
-        else: _st["err"]="%d équipe(s) reconnue(s) seulement"%len(out)
-    except Exception as e:
-        _st["err"]=(type(e).__name__+" "+str(e))[:160]; print("superiorite numerique KO",_st["err"])
+    neq=len([1 for t in (eq or {}).values() if isinstance(t,dict)]) or 32
+    besoin=min(16,max(4,int(0.7*neq))); notes=[]
+    for nom,url in _nhls_urls(_saison_nhl()):
+        try:
+            code,j,msg=_get_msg(url)
+            if code!=200:
+                notes.append("%s : refusée (HTTP %d)%s"%(nom,code,(" « "+msg+" »") if msg else "")); continue
+            out=_st_lire(j,eq)
+            if len(out)>=besoin:
+                _st.update(d=out,t=time.time(),err="",n=len(out),via=nom,msg=notes)
+                if notes: print("superiorite numerique : lue par",nom,"apres",notes)
+                return _st["d"]
+            notes.append("%s : %d équipe(s) reconnue(s) seulement"%(nom,len(out)))
+        except Exception as e:
+            notes.append("%s : %s"%(nom,(type(e).__name__+" "+str(e))[:120]))
+    _st["err"]=" | ".join(notes)[:600]; _st["msg"]=notes; print("superiorite numerique KO",_st["err"])
     return _st["d"]
 # ---- forme : les 5 derniers matchs des joueurs du haut de l'alignement, lus en arriere-plan (gardes 6 h) ----
 _fo={}; _foq=[]; _fo_lk=threading.Lock(); _fo_st={"th":None,"ok":0,"ko":0}
@@ -3238,7 +3272,7 @@ def nhl_diag():
     try:
         st,j=_pu("Supériorité numérique (stats NHL)",NHLS+"?cayenneExp=seasonId="+_saison_nhl()+"%20and%20gameTypeId=2",headers=UA,essai=True); add(st,j)
         STq=st_equipes((get_data_cached() or {}).get("eq") or {})
-        rep["lignes"].append(("% final : supériorité numérique",("%d équipes lues"%len(STq)) if STq else ("indisponible"+(" ("+_st["err"]+")" if _st["err"] else "")+" — ce réglage est simplement ignoré")))
+        rep["lignes"].append(("% final : supériorité numérique",(("%d équipes lues"%len(STq))+((" · par l'"+_st["via"]+" (les autres refusées : "+" | ".join(_st.get("msg") or [])+")") if _st.get("via") and _st.get("msg") else "")) if STq else ("indisponible — "+(_st["err"] or "pas encore essayé")+" — ce réglage est simplement ignoré")))
         rep["lignes"].append(("% final : forme des joueurs","%d joueurs lus · %d en attente · %d échec(s)"%(sum(1 for v in list(_fo.values()) if v[1] is not None),len(_foq),_fo_st["ko"])))
         blz=_blesses_nhl()
         rep["lignes"].append(("% final : blessés",("%d joueurs dans la liste"%sum(len(v) for v in blz.values())) if blz else "liste pas encore lue (nouvel essai automatique)"))
