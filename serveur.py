@@ -450,6 +450,151 @@ def player_cached(pid):
                 for k,_v in sorted(list(_pl.items()),key=lambda kv:kv[1][0])[:100]: _pl.pop(k,None)
             except Exception: pass
         return d
+# ---- face-a-face : un joueur contre l'adversaire du soir (saison en cours + 3 precedentes, saison et series) ----
+DUEL_SAISONS=4
+_GL_KEYS=("gameId","gameDate","opponentAbbrev","homeRoadFlag","teamAbbrev","toi","goals","assists","points","shots","plusMinus","powerPlayGoals","gameWinningGoals","decision","shotsAgainst","goalsAgainst","shutouts","gamesStarted")
+_glc={}; _scc={}; _duc={}; _dul={}; _dug=threading.Lock(); _du_sem=threading.Semaphore(3)
+def _purge(store,n=600,k=150):
+    if len(store)>n:
+        try:
+            for kk,_v in sorted(list(store.items()),key=lambda kv:kv[1][0])[:k]: store.pop(kk,None)
+        except Exception: pass
+def _glog(pid,season,gt):
+    """Journal de matchs d'un joueur pour une saison et un type (2 = saison, 3 = series). Garde 1 h (saison en cours) ou 7 jours."""
+    k=(pid,season,gt); ttl=3600 if season==_saison_nhl() else 7*86400
+    c=_glc.get(k)
+    if c and time.time()-c[0]<c[2]: return c[1]
+    try:
+        j=getj(NHL+"/player/"+pid+"/game-log/"+season+"/"+str(gt),tries=2,timeout=12)
+        j=j if isinstance(j,dict) else {}
+        v=([{k_:x.get(k_) for k_ in _GL_KEYS if x.get(k_) is not None} for x in (j.get("gameLog") or []) if isinstance(x,dict)],j.get("playerStatsSeasons") if isinstance(j.get("playerStatsSeasons"),list) else None)
+        _glc[k]=(time.time(),v,ttl)
+    except Exception as e:
+        v=([],None); _glc[k]=(time.time(),v,ttl if "HTTP 404" in str(e) else 300)
+        if "HTTP 404" not in str(e): print("journal saison KO",pid,season,gt,e)
+    _purge(_glc,700,180)
+    return v
+def _sched_scores(team,season):
+    """Scores des matchs termines d'une equipe pour une saison : {id ou 'd:date': {h,a,hs,as,lpt,d,gt}}."""
+    k=(team,season); ttl=1800 if season==_saison_nhl() else 7*86400
+    c=_scc.get(k)
+    if c and time.time()-c[0]<c[2]: return c[1]
+    out={}; ok=True
+    try:
+        G=(getj(NHL+"/club-schedule-season/"+team+"/"+season,tries=2,timeout=15) or {}).get("games") or []
+        for g in G:
+            if not isinstance(g,dict) or g.get("gameState") not in ("OFF","FINAL"): continue
+            ht=g.get("homeTeam") or {}; at=g.get("awayTeam") or {}
+            if ht.get("score") is None or at.get("score") is None: continue
+            rec={"h":txt(ht.get("abbrev"),""),"a":txt(at.get("abbrev"),""),"hs":ht.get("score"),"as":at.get("score"),
+                 "lpt":(g.get("gameOutcome") or {}).get("lastPeriodType") or "","d":(g.get("gameDate") or "")[:10],"gt":gtype(g)}
+            if g.get("id"): out[str(g.get("id"))]=rec
+            if rec["d"]: out.setdefault("d:"+rec["d"],rec)
+    except Exception as e:
+        ok=False; print("calendrier saison KO",team,season,e)
+    _scc[k]=(time.time(),out,ttl if ok else 300)
+    _purge(_scc,160,50)
+    return out
+def _toi_s(v):
+    try:
+        m,s=str(v).split(":")[:2]; return int(m)*60+int(s)
+    except Exception: return 0
+def _i(v):
+    try: return int(v or 0)
+    except Exception:
+        try: return int(float(v))
+        except Exception: return 0
+def duel(pid,opp):
+    P=player_cached(pid)
+    if not P: return None
+    G_=P.get("pos")=="G"; cur=_saison_nhl()
+    L0,ps=_glog(pid,cur,2)
+    todo=[]
+    if ps:
+        for x in ps:
+            try: s_=str(int(x.get("season")))
+            except Exception: continue
+            for t_ in (x.get("gameTypes") or [2]):
+                if t_ in (2,3): todo.append((s_,int(t_)))
+    else:
+        ss={cur}
+        for h in P.get("hist") or []:
+            if h.get("lg")=="NHL" and h.get("s"): ss.add(str(h.get("s")))
+        todo=[(s_,t_) for s_ in ss for t_ in (2,3)]
+    seas=sorted({s_ for s_,_t in todo if s_<=cur},reverse=True)[:DUEL_SAISONS]
+    todo=[x for x in todo if x[0] in seas and x!=(cur,2)]
+    res={(cur,2):(L0,ps)}
+    if todo:
+        with ThreadPoolExecutor(max_workers=4) as exe:
+            for k,v in zip(todo,exe.map(lambda st:_glog(pid,st[0],st[1]),todo)): res[k]=v
+    rows=[]
+    for (s_,t_),(L,_ps) in res.items():
+        for x in L:
+            if pname(x.get("opponentAbbrev")).upper()!=opp: continue
+            rows.append((s_,t_,x))
+    seen={s_ for s_,_t,_x in rows}
+    SC={}
+    if seen:
+        with ThreadPoolExecutor(max_workers=4) as exe:
+            for s_,v in zip(sorted(seen),exe.map(lambda s_:_sched_scores(opp,s_),sorted(seen))): SC[s_]=v
+    M=[]
+    for s_,t_,x in rows:
+        d=(x.get("gameDate") or "")[:10]; sc=SC.get(s_) or {}
+        rec=sc.get(str(x.get("gameId") or "")) or sc.get("d:"+d)
+        home=x.get("homeRoadFlag")=="H"; tm=pname(x.get("teamAbbrev")); rs=""; sco=""; lpt=""
+        if rec and rec.get("hs") is not None and rec.get("as") is not None:
+            if rec["h"]==opp: home=False; ms,os_=_i(rec["as"]),_i(rec["hs"]); tm=tm or rec["a"]
+            else: home=True; ms,os_=_i(rec["hs"]),_i(rec["as"]); tm=tm or rec["h"]
+            lpt=rec.get("lpt") or ""
+            rs="V" if ms>os_ else ("DP" if lpt in ("OT","SO") else "D"); sco="%d-%d"%(ms,os_)
+        m={"d":d,"s":int(s_) if s_.isdigit() else s_,"gt":t_,"h":home,"tm":tm,"res":rs,"sc":sco,"lpt":lpt,"toi":x.get("toi") or ""}
+        if G_:
+            sa=_i(x.get("shotsAgainst")); ga=_i(x.get("goalsAgainst")); dec=x.get("decision") or ""
+            if not rs and dec in ("W","L","O"): m["res"]={"W":"V","L":"D","O":"DP"}[dec]
+            st=x.get("gamesStarted")
+            m.update({"sa":sa,"ga":ga,"sv":max(0,sa-ga),"dec":dec,"so":_i(x.get("shutouts")),"st":_i(st) if st is not None else (1 if _toi_s(x.get("toi"))>=1800 else 0)})
+        else:
+            m.update({"g":_i(x.get("goals")),"a":_i(x.get("assists")),"p":_i(x.get("points")) if x.get("points") is not None else _i(x.get("goals"))+_i(x.get("assists")),
+                      "sh":_i(x.get("shots")),"pm":_i(x.get("plusMinus")),"ppg":_i(x.get("powerPlayGoals")),"gwg":_i(x.get("gameWinningGoals"))})
+        M.append(m)
+    M.sort(key=lambda m:m["d"],reverse=True)
+    T={"gp":len(M),"w":sum(1 for m in M if m["res"]=="V"),"l":sum(1 for m in M if m["res"]=="D"),"otl":sum(1 for m in M if m["res"]=="DP"),"toi":sum(_toi_s(m["toi"]) for m in M)}
+    if G_:
+        D_=[m for m in M if m.get("dec") in ("W","L","O")]
+        T.update({"dw":sum(1 for m in D_ if m["dec"]=="W"),"dl":sum(1 for m in D_ if m["dec"]=="L"),"dot":sum(1 for m in D_ if m["dec"]=="O"),"nd":len(D_),
+                  "gs":sum(m["st"] for m in M),"sa":sum(m["sa"] for m in M),"ga":sum(m["ga"] for m in M),"so":sum(m["so"] for m in M)})
+    else:
+        for k_ in ("g","a","p","sh","ppg","gwg"): T[k_]=sum(m[k_] for m in M)
+        T.update({"ng":sum(1 for m in M if m["g"]>0),"np":sum(1 for m in M if m["p"]>0),"n2":sum(1 for m in M if m["p"]>=2)})
+    # reference pour comparer : cette saison (10 matchs ou +), sinon la carriere
+    cs=P.get("cur") or {}; ca=P.get("car") or {}
+    ref=None
+    for lab,st in (("cette saison",cs),("en carrière",ca)):
+        if _i(st.get("gamesPlayed"))>=10 or (lab=="en carrière" and _i(st.get("gamesPlayed"))>0):
+            ref={"lab":lab,"gp":_i(st.get("gamesPlayed"))}
+            if G_: ref.update({"svp":st.get("savePctg"),"gaa":st.get("goalsAgainstAvg"),"w":_i(st.get("wins"))})
+            else: ref.update({"g":_i(st.get("goals")),"a":_i(st.get("assists")),"p":_i(st.get("points"))})
+            break
+    return {"ok":True,"p":{"id":pid,"n":P.get("n"),"pos":P.get("pos"),"ph":P.get("ph"),"t":P.get("t")},"opp":opp,"G":G_,
+            "saisons":[int(s_) if s_.isdigit() else s_ for s_ in seas],"m":M[:24],"t":T,"ref":ref}
+def duel_cached(pid,opp):
+    k=(pid,opp); c=_duc.get(k)
+    if c and time.time()-c[0]<1800: return c[1]
+    with _dug:
+        lk=_dul.setdefault(k,threading.Lock())
+    with lk:
+        c=_duc.get(k)
+        if c and time.time()-c[0]<1800: return c[1]
+        if not _du_sem.acquire(timeout=25): return c[1] if c else None
+        try: d=duel(pid,opp)
+        except Exception as e:
+            print("face-a-face KO",pid,opp,e); d=None
+        finally: _du_sem.release()
+        if d is None: return c[1] if c else None
+        _duc[k]=(time.time(),d); _purge(_duc,400,100)
+        if len(_dul)>800:
+            with _dug: _dul.clear()
+        return d
 # ---- donnees d'equipe gardees 10 min (partagees par "Matchs" et "A venir") ----
 _clc={}; _clcl={}; _clcg=threading.Lock()
 def _kv_get(k):
@@ -3102,6 +3247,21 @@ def nhl_diag():
         rep["lignes"].append(("% final : correction automatique",("%d cas suivis"%nA)+(" · en apprentissage (pas encore de correction)" if dev<0.03 else " · active (jusqu'à %d %% de correction)"%int(round(dev*100)))))
     except Exception as e:
         rep["lignes"].append(("% final",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
+    try:      # face-a-face : journal d'une saison passee + calendrier de cette saison (scores)
+        cur_=_saison_nhl(); prv=str(int(cur_[:4])-1)+cur_[:4]
+        pid_=None
+        for x in ((cst or {}).get("skaters") or []) if isinstance(cst,dict) else []:
+            if isinstance(x,dict) and x.get("playerId"): pid_=str(x.get("playerId")); break
+        if pid_:
+            st,j=_pu("Face-à-face : journal d'une saison passée (joueur "+pid_+", "+prv+")",NHL+"/player/"+pid_+"/game-log/"+prv+"/2",headers=UA,essai=True); gl_=add(st,j,300)
+            L_=[x for x in ((gl_ or {}).get("gameLog") or []) if isinstance(x,dict)] if isinstance(gl_,dict) else []
+            st,j=_pu("Face-à-face : calendrier d'une saison passée ("+eq+", "+prv+")",NHL+"/club-schedule-season/"+eq+"/"+prv,headers=UA,essai=True); cp_=add(st,j,300)
+            G_=[g for g in ((cp_ or {}).get("games") or []) if isinstance(g,dict) and (g.get("homeTeam") or {}).get("score") is not None] if isinstance(cp_,dict) else []
+            rep["lignes"].append(("Face-à-face (anciens matchs)",("%d matchs lus en %s-%s"%(len(L_),prv[:4],prv[4:]))+(" (adversaire ✓"+(", numéro ✓" if any(x.get("gameId") for x in L_) else ", numéro absent → date")+")" if any(x.get("opponentAbbrev") for x in L_) else (" (adversaire absent !)" if L_ else ""))+" · scores : %d matchs de %s"%(len(G_),eq)))
+        else:
+            rep["lignes"].append(("Face-à-face (anciens matchs)","pas de joueur pour tester"))
+    except Exception as e:
+        rep["lignes"].append(("Face-à-face (anciens matchs)",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
     rep["note"]="Ce que fait le site : la pré-saison et les matchs spéciaux sont affichés avec une étiquette, mais ne comptent jamais dans la forme, les % ni les pronos. Les séries comptent, avec le tour et le score de la série."
     rep["ok"]=sum(1 for e in rep["etapes"] if e.get("ok") and not e.get("essai"))
     rep["total"]=sum(1 for e in rep["etapes"] if not e.get("essai"))
@@ -3321,6 +3481,14 @@ class H(http.server.BaseHTTPRequestHandler):
                 pid="".join([ch for ch in self.path.split("id=",1)[1].split("&")[0][:9] if ch.isdigit()])
             pdd=player_cached(pid) if len(pid)>=6 else None
             dd=json.dumps({"ok":pdd is not None,"p":pdd}, ensure_ascii=True).encode("utf-8")
+            self._out(dd,"application/json; charset=utf-8"); return
+        if self.path.startswith("/duel.json"):
+            qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
+            pid="".join(ch for ch in qs.get("id",[""])[0][:9] if ch.isdigit())
+            opp="".join(ch for ch in qs.get("opp",[""])[0][:4].upper() if ch.isalpha())
+            okq=len(pid)>=6 and (opp in ALL_TEAMS or opp in (((_cache.get("d") or {}).get("eq")) or {}))
+            ddu=duel_cached(pid,opp) if okq else None
+            dd=json.dumps(ddu or {"ok":False}, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/team"):
             ab=""
