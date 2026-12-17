@@ -4,13 +4,40 @@
 from design import CSS
 
 HTML = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0a0e14"><meta name="color-scheme" content="dark"><meta name="referrer" content="strict-origin-when-cross-origin"><title>NHL/KHL/Liiga Analyzer by xLeo62</title>
-__CSS__</head><body class="notabs"><div class="drwo" id="drwo"></div><aside class="drw" id="drw" aria-hidden="true"></aside><div class="wrap">
+__CSS__</head><body class="notabs"><div class="drwo" id="drwo"></div><aside class="drw" id="drw" aria-hidden="true"></aside><div class="gd" id="gd" aria-hidden="true" role="dialog" aria-label="Guide débutant"><div class="gd-p"><div class="gd-top"><b>&#127891; Guide débutant</b><button class="gd-x" id="gdx" aria-label="Fermer">&times;</button></div><div class="gd-b">
+<section><h3>1. Un % = une chance, pas une promesse</h3><p><b>27 %</b> veut dire environ <b>3 chances sur 10</b>. Sur 10 soirs comme celui-ci, le joueur marquerait à peu près 3 fois… et ne marquerait pas les 7 autres. Même un très bon % peut perdre un soir donné.</p></section>
+<section><h3>2. Pourquoi les % de but paraissent petits ?</h3><p>Au hockey, même les meilleurs buteurs marquent environ <b>1 match sur 2</b>. Un but à 35 % est donc déjà un <b>excellent</b> choix. Chaque type de pari a sa propre échelle :</p>
+<table class="gd-t"><tr><th></th><th class="n0">Top</th><th class="n1">Bon</th><th class="n2">Moyen</th><th class="n3">Faible</th></tr>
+<tr><td>But</td><td>40 %+</td><td>30-39</td><td>20-29</td><td>&lt; 20</td></tr>
+<tr><td>Passe</td><td>50 %+</td><td>38-49</td><td>25-37</td><td>&lt; 25</td></tr>
+<tr><td>Point</td><td>65 %+</td><td>55-64</td><td>40-54</td><td>&lt; 40</td></tr>
+<tr><td>2 pts ou +</td><td>30 %+</td><td>20-29</td><td>12-19</td><td>&lt; 12</td></tr></table>
+<p class="gd-s">Un <b>point</b> = un but OU une passe décisive. <b>2 pts ou +</b> = au moins deux (2 buts, 2 passes, ou 1 but + 1 passe).</p></section>
+<section><h3>3. Ce que regarde le % (NHL)</h3><ul class="gd-l">
+<li><span>&#128202;</span><span>Son niveau sur toute la saison, ajusté à l’adversaire du soir (et ses tirs : un joueur très chanceux ne le reste pas toujours)</span></li>
+<li><span>&#129349;</span><span>Le gardien adverse probable : le n°1 ou le remplaçant, 2e match en 2 soirs…</span></li>
+<li><span>&#9889;</span><span>Les supériorités numériques (quand l’adversaire a un joueur pénalisé)</span></li>
+<li><span>&#128293;</span><span>Ses 5 derniers matchs : sa forme et son temps de jeu</span></li>
+<li><span>&#129657;</span><span>Les blessures et les matchs qu’il vient de manquer</span></li>
+<li><span>&#129504;</span><span>Ce que le site a appris de ses propres erreurs, soir après soir</span></li></ul>
+<p class="gd-s">Le détail de chaque joueur est dans sa fiche : touche son nom.</p></section>
+<section><h3>4. La confiance <span class="cfd cf2"><i></i><i></i><i></i></span></h3><p>Elle ne dit <b>pas</b> si le joueur va marquer. Elle dit si on a <b>assez d’informations</b> pour croire au %.</p>
+<ul class="gd-l"><li><span class="cfd cf2"><i></i><i></i><i></i></span><span><b>Élevée</b> : beaucoup de matchs joués, situation claire.</span></li><li><span class="cfd cf1"><i></i><i></i><i></i></span><span><b>Moyenne</b> : une petite incertitude (temps de jeu qui change, blessure légère…).</span></li><li><span class="cfd cf0"><i></i><i></i><i></i></span><span><b>Faible</b> : peu de matchs joués, retour de blessure, gardien adverse inconnu…</span></li></ul>
+<p class="gd-s">Exemple : un 30 % avec une confiance élevée est souvent un meilleur choix qu’un 33 % avec une confiance faible.</p></section>
+<section><h3>5. Les pépites &#128142;</h3><p>Un joueur avec un <b>petit %</b>, mais une <b>vraie occasion</b> ce soir (gardien adverse en difficulté, match ouvert…). Plus risqué, mais c’est là que se cachent les belles surprises.</p></section>
+<section><h3>6. Attention aux combinés</h3><p>Chaque joueur ajouté <b>multiplie le risque</b> :</p><ul class="gd-l"><li><span>2&times;</span><span>2 joueurs à 50 % &rarr; <b>25 %</b> ensemble (1 chance sur 4)</span></li><li><span>3&times;</span><span>3 joueurs à 50 % &rarr; <b>12 %</b> (1 chance sur 8)</span></li><li><span>3&times;</span><span>3 buteurs à 30 % &rarr; <b>moins de 3 %</b></span></li></ul></section>
+<section><h3>7. La cote juste</h3><p><b>Cote juste = 100 &divide; le %</b>. Un joueur à 25 % &rarr; cote juste <b>4,00</b>. Si un site de paris propose plus (4,50), le pari est bien payé pour le risque ; moins (3,20), il ne l’est pas.</p></section>
+<section><h3>8. Le site se vérifie tout seul</h3><p>Chaque soir, il compare ses % aux vrais résultats (onglet <b>Fiabilité</b>). S’il voit que ses % d’un certain niveau sont trop hauts ou trop bas, il se <b>corrige automatiquement</b>.</p></section>
+<div class="gd-w"><b>À retenir</b>Aucun % n’est une certitude. Ne mise jamais plus que ce que tu peux te permettre de perdre. Les jeux d’argent sont interdits aux mineurs. Besoin d’aide ? Joueurs Info Service : 09 74 75 13 13 (appel non surtaxé).</div>
+</div></div></div>
+<div class="wrap">
 <div class="topbar" id="topbar"><button class="menub" id="menub" aria-label="Ouvrir le menu"><span class="hb"><i></i><i></i><i></i></span><b>Menu</b></button><div class="tb-loc" id="tbloc"></div><div class="search tb-sx"><input id="q" placeholder="Joueur, équipe ou question (ex : Suzuki)" autocomplete="off" enterkeyhint="search" aria-label="Rechercher"><button class="tb-lp" id="tbsearch" aria-label="Rechercher">&#128269;</button><div class="sx-dd" id="sxdd"></div></div><button class="accb" id="accb" aria-label="Mon compte (pronos)" title="Connexion">&#128100;</button></div>
 <header><h1><span class="lgn">NHL</span><span class="sl">/</span><span class="lgk">KHL</span><span class="sl">/</span><span class="lgl">Liiga</span> <span class="p">ANALYZER</span><small>by xLeo62</small></h1><div class="hbtns"><a class="refresh" href="/foot/" style="display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap">&#9917; Foot</a><button class="refresh" id="refresh" aria-label="Actualiser">&#8635; Actualiser</button></div></header>
 <div class="lsw"><button data-lg="nhl" class="on">NHL<small>Amérique du Nord</small></button><button data-lg="khl">KHL<small>Europe de l&#39;Est</small></button><button data-lg="liiga">Liiga<small>Finlande</small></button></div>
 <div class="sub nhlonly" id="sub"></div>
 <div class="chips nhlonly" id="chips"></div>
 <div id="rep" class="nhlonly"></div>
+<button class="gdbtn" data-guide="1"><span class="gd-ic">&#127891;</span><span><b>Débutant ?</b> Comprendre les % en 2 minutes</span></button>
 <button class="legbtn" id="legbtn"><span>&#9432; Que veulent dire les % ?</span><span class="ar" id="legar">+</span></button>
 <div class="leg hide" id="leg"><dl>
 <dt>Les pourcentages</dt>
@@ -18,7 +45,8 @@ __CSS__</head><body class="notabs"><div class="drwo" id="drwo"></div><aside clas
 <dd><span class="k">But 14%<sup class="m">*</sup></span> = chance que ce <b>joueur marque</b> au moins un but <b>dans le match</b>, selon ses stats de la saison, l adversaire et son gardien (onglets Matchs et A venir, case &laquo; Chances des joueurs &raquo;).</dd>
 <dd><span class="k">Passe 22%<sup class="m">***</sup></span> = chance qu il donne au moins une <b>passe decisive</b>.</dd>
 <dd><span class="k">Point 31%</span> = chance qu il fasse un <b>point</b> (un but OU une passe decisive).</dd>
-<dd><span class="k">% final</span> = en <b>NHL</b>, le % affiché réunit tous les calculs du site : vrai niveau du joueur (tirs, matchs joués), supériorité numérique, temps de jeu et forme des 5 derniers matchs, blessés, et ce que le suivi a appris (contexte, ligne, résultats passés). Le détail est dans la fiche du joueur ; les cartes montrent 4 favoris + 1 pépite par équipe.</dd>
+<dd><span class="k">% final</span> = en <b>NHL</b>, le % affiché réunit tous les calculs du site : vrai niveau du joueur (tirs, matchs joués), gardien adverse probable (n°1 ou remplaçant), supériorité numérique, temps de jeu et forme des 5 derniers matchs, blessés, ce que le suivi a appris (contexte, ligne, résultats passés) et la correction automatique. Le détail est dans la fiche du joueur ; les cartes montrent 4 favoris + 1 pépite par équipe.</dd>
+<dd><span class="k"><span class="cfd cf2"><i></i><i></i><i></i></span> confiance</span> = en <b>NHL</b>, à côté du % : est-ce qu&#39;on a assez d&#39;informations pour croire à ce % ? Vert (3 barres) = élevée, orange (2) = moyenne, rouge (1) = faible (peu de matchs joués, blessure incertaine, gardien adverse inconnu...).</dd>
 <dd><span class="k">2+ pts 8%</span> = chance qu il fasse <b>au moins 2 points</b> dans le match (2 buts, 2 passes, ou 1 but + 1 passe...).</dd>
 <dt>Les autres chiffres</dt>
 <dd><span class="k">BUTS PREVUS</span> = nombre de buts <b>estime</b> pour chaque equipe dans le match.</dd>
@@ -141,8 +169,44 @@ function chSoir(D,id){var r=chFind(D,id);if(!r)return '';var p=r.p,a=r.a;
 var T=[['But',p.but,40],['Passe',p.passe,40],['Point',p.point,50],['2 pts ou +',p.p2,25]];
 return '<div class="card chs"><div class="fi-t">'+(r.jour?'Ses chances au prochain match':'Ses chances ce soir')+'</div><div class="chs-m">'+esc(r.eq)+(r.dom?' vs ':' @ ')+esc(r.opp)+' &middot; '+(r.jour?esc(dlabel(r.jour))+' ':'')+esc(a.heure||'')+'</div><div class="chs-g">'+
 T.map(function(t){return '<div class="chs-t'+(t[1]!=null&&t[1]>=t[2]?' hi':'')+'"><b class="cnt" data-v="'+(t[1]==null?0:t[1])+'">'+(t[1]==null?'–':t[1])+'</b><i>%</i><span>'+t[0]+'</span></div>';}).join('')+
-'</div>'+(p.ab?'<div class="fx-ab">Absent : '+esc(p.bl||'blessé')+'. Il ne figure pas sur les cartes.</div>':'')+(p.b0?fxHtml(p):'<div class="small">Sa moyenne de la saison, ajustée au match : force de l&#39;adversaire, son gardien et le lieu. &laquo; 2 pts ou + &raquo; = au moins 2 points (buts + passes) dans le match.</div>')+'</div>';}
-var FXL={tal:'Son vrai niveau (tirs, matchs joués)',pp:'Supériorité numérique face à cet adversaire',role:'Temps de jeu sur ses 5 derniers matchs',forme:'Forme sur ses 5 derniers matchs',mq:'A manqué des matchs de son équipe',bl:'Blessure',niv:'Fiabilité de ce niveau de % (suivi)',sit:'Contexte du match (appris par le suivi)',ligne:'Place dans l&#39;alignement (suivi)',hist:'Ses résultats passés face à nos %'};
+'</div>'+(p.ab?'<div class="fx-ab">Absent : '+esc(p.bl||'blessé')+'. Il ne figure pas sur les cartes.</div>':clairHtml(p,a,r))+(p.b0?'<details class="fxd"><summary>Voir le calcul détaillé</summary>'+fxHtml(p)+'</details>':'<div class="small">Sa moyenne de la saison, ajustée au match : force de l&#39;adversaire, son gardien et le lieu. &laquo; 2 pts ou + &raquo; = au moins 2 points (buts + passes) dans le match.</div>')+'</div>';}
+/* ---------- EN CLAIR : le % explique simplement (debutants) ---------- */
+var NIV={but:[40,30,20,10],passe:[50,38,25,12],point:[65,55,40,25],p2:[30,20,12,6]},NIVL=['Top','Bon','Moyen','Faible','Très faible'];
+function nivDe(k,v){var t=NIV[k]||NIV.point,i=0;while(i<4&&v<t[i])i++;return i;}
+function surDix(v){if(v==null)return '';if(v<=0)return 'aucune chance';if(v>=30){var x=Math.round(v/10);return x+' chance'+(x>1?'s':'')+' sur 10';}return '1 chance sur '+Math.max(2,Math.round(100/v));}
+function coteJ(v){return v>0?fjN((100/v).toFixed(2)):'–';}
+var CFL=['faible','moyenne','élevée'],CFR={gp:'peu de matchs joués cette saison',bl:'blessure : pas sûr qu&#39;il joue',mq:'il vient de manquer des matchs',fo:'ses derniers matchs ne sont pas encore lus',role:'son temps de jeu change en ce moment',gar:'on ne sait pas encore quel gardien adverse jouera',ecart:'les calculs ne sont pas tous d&#39;accord'};
+function cfDots(c,sm){c=+c;return '<span class="cfd'+(sm?' sm':'')+' cf'+c+'"'+(sm?' title="Confiance du calcul : '+CFL[c]+'"':' aria-hidden="true"')+'><i></i><i></i><i></i></span>';}
+function mmss(s){s=Math.round(+s||0);return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2);}
+function plur(n,m){return n+' '+m+(n>1?'s':'');}
+function fxD(z){return Math.abs(z[1]-1)>Math.abs(z[3]-1)?z[1]:z[3];}
+function whyOne(p,z,nx){var k=z[0],up=fxD(z)>=1,g=(nx||{}).g,f=p.f5,t=p.ts;
+if(k==='tal'){if(t&&t[2]<10)return ['&#128202;','Seulement '+plur(t[2],'match')+' joué'+(t[2]>1?'s':'')+' cette saison : on reste prudent'];
+if(t&&t[1]>0&&Math.abs(z[1]-1)>=0.08)return up?['&#127919;','Il tire beaucoup mais marque peu ('+t[0]+' buts sur '+t[1]+' tirs) : ça devrait tourner en sa faveur']:['&#127808;','Il marque beaucoup par rapport à ses tirs ('+t[0]+' buts sur '+t[1]+' tirs) : ça risque de se calmer'];
+return up?['&#128200;','Son vrai niveau est un peu meilleur que ses stats de la saison']:['&#128202;','Ses stats de la saison sont un peu flatteuses : on reste prudent'];}
+if(k==='gar'){if(!g)return null;if(g.rp)return ['&#129349;','Gardien adverse probable : le remplaçant, '+esc(g.nom)+(g.b2b?' (le n°1 a joué la veille)':'')+(up?' : plus facile à battre':'')];
+return up?['&#129349;','Le gardien adverse ('+esc(g.nom)+') est moins imbattable que ses chiffres ne le laissent croire']:['&#129349;','Gardien adverse plus solide que d&#39;habitude pour son équipe ('+esc(g.nom)+')'];}
+if(k==='pp'){var pk=nx&&nx.pk!=null?' ('+fjN(nx.pk)+' % d&#39;infériorités tuées, moyenne '+fjN(nx.pkl)+' %)':'';
+return up?['&#9889;','L&#39;adversaire encaisse souvent quand il a un joueur pénalisé'+pk+(p.ppg?' et il a marqué '+plur(p.ppg,'but')+' en supériorité':'')]:['&#9889;','L&#39;adversaire défend très bien quand il a un joueur pénalisé'+pk];}
+if(k==='role'&&p.tm)return ['&#9201;','Il joue '+(up?'plus':'moins')+' que d&#39;habitude ces derniers matchs ('+mmss(p.tm[0])+' par match au lieu de '+mmss(p.tm[1])+')'];
+if(k==='forme'&&f)return up?['&#128293;','En forme : '+plur(f[3],'point')+' et '+plur(f[4],'tir')+' sur ses '+f[0]+' derniers matchs, mieux que d&#39;habitude']:['&#10052;','Un peu moins bien que d&#39;habitude : '+plur(f[3],'point')+' sur ses '+f[0]+' derniers matchs'];
+if(k==='mq')return ['&#9888;','Il a manqué '+plur(p.mq||1,'match')+' de son équipe : il revient peut-être de blessure'];
+if(k==='bl')return ['&#129657;','Blessure'+(p.bl?' ('+esc(p.bl)+')':'')+' : pas sûr qu&#39;il joue'];
+if(k==='niv')return ['&#128269;','Le suivi a vu que nos % de ce niveau passent un peu '+(up?'plus':'moins')+' souvent que prévu'];
+if(k==='sit')return ['&#129517;','Le contexte du match lui est '+(up?'favorable':'défavorable')+' (appris par le suivi)'];
+if(k==='ligne')return ['&#127954;','Sa place dans l&#39;alignement '+(up?'l&#39;avantage':'le désavantage')+' (appris par le suivi)'];
+if(k==='hist')return ['&#128203;','Avec nos %, il passe '+(up?'plus':'moins')+' souvent que prévu'];
+if(k==='auto')return ['&#9881;','Correction automatique : nos % de ce niveau étaient un peu trop '+(up?'bas':'hauts')];
+return null;}
+function whyList(p,a,r){var nx=((a&&a.nx)||{})[r&&r.dom?'d':'e'],out=[];(p.fx||[]).forEach(function(z){if(out.length>=4)return;var w=whyOne(p,z,nx);if(w){w.push(fxD(z)>=1);out.push(w);}});return out;}
+function clairHtml(p,a,r){var L=[['but','But',p.but],['passe','Passe',p.passe],['point','Point',p.point],['p2','2 pts ou +',p.p2]],h='<div class="clr"><div class="clr-h">En clair</div>';
+L.forEach(function(x){if(x[2]==null)return;var n=nivDe(x[0],x[2]);h+='<div class="clr-r"><span class="clr-t">'+x[1]+'</span><b class="clr-p">'+x[2]+' %</b><span class="clr-s">&asymp; '+surDix(x[2])+'</span><span class="niv n'+n+'">'+NIVL[n]+'</span></div>';});
+var v=p.point;if(v!=null){var fo=Math.round(v/10);h+='<div class="clr-ex">Sur 10 matchs comme celui-ci, il ferait au moins un point environ <b>'+fo+' fois</b>'+(fo<10?', et aucun point les '+(10-fo)+' autres.':'.')+'</div>';}
+if(p.cf!=null)h+='<div class="clr-cf">'+cfDots(p.cf)+'<span>Confiance du calcul : <b>'+CFL[p.cf]+'</b>'+((p.cfr||[]).length?' &middot; '+p.cfr.map(function(k){return CFR[k]||'';}).filter(Boolean).join(', '):(p.cf===2?' &middot; assez d&#39;informations pour croire à ce %':''))+'</span></div>';
+var W=whyList(p,a,r);if(W.length)h+='<div class="clr-w"><div class="clr-wh">Pourquoi ce % ?</div>'+W.map(function(w){return '<div class="clr-wi '+(w[2]?'up':'dn')+'"><span class="ic">'+w[0]+'</span><span>'+w[1]+'</span></div>';}).join('')+'</div>';
+h+='<div class="clr-cj">Cote juste : but <b>'+coteJ(p.but)+'</b> &middot; point <b>'+coteJ(p.point)+'</b><small>Si un site de paris propose plus, le pari est bien payé pour le risque ; moins, il ne l&#39;est pas. Aucun % n&#39;est une certitude.</small></div>';
+return h+'<button class="clr-g" data-guide="1">&#127891; Comprendre les % (guide débutant)</button></div>';}
+var FXL={tal:'Son vrai niveau (tirs, matchs joués)',pp:'Supériorité numérique face à cet adversaire',role:'Temps de jeu sur ses 5 derniers matchs',forme:'Forme sur ses 5 derniers matchs',mq:'A manqué des matchs de son équipe',bl:'Blessure',niv:'Fiabilité de ce niveau de % (suivi)',sit:'Contexte du match (appris par le suivi)',ligne:'Place dans l&#39;alignement (suivi)',hist:'Ses résultats passés face à nos %',gar:'Gardien adverse probable (n°1 ou remplaçant)',auto:'Correction automatique (le suivi compare nos % aux résultats)'};
 function fxM(z){if(z[0]==='bl'&&z[3]===0)return 'absent';var f=function(v){return '&times;'+fjN(v.toFixed(2));};return Math.abs(z[1]-z[3])<0.03?f(z[3]):'but '+f(z[1])+' &middot; pt '+f(z[3]);}
 function fxHtml(p){var h='<div class="fx"><div class="fx-h">Comment ce % final est calculé</div><div class="fx-b"><span>Départ : sa saison, ajustée au match</span><b>'+p.b0[0]+' &middot; '+p.b0[1]+' &middot; '+p.b0[2]+' %</b></div>';
 (p.fx||[]).forEach(function(z){var d=Math.abs(z[1]-1)>Math.abs(z[3]-1)?z[1]:z[3],up=d>=1;h+='<div class="fx-r '+(up?'up':'dn')+'"><span>'+(up?'&#9650; ':'&#9660; ')+(FXL[z[0]]||esc(z[0]))+(z[0]==='mq'&&p.mq?' ('+p.mq+')':'')+(z[0]==='bl'&&p.bl?' : '+esc(p.bl):'')+'</span><b>'+fxM(z)+'</b></div>';});
@@ -277,6 +341,7 @@ drwVues(lg).forEach(function(v){var sub=(v[0]==='matchs'||v[0]==='equipes'||v[0]
 var nb='';if(D&&v[0]==='matchs')nb=(D.an||[]).length;if(D&&v[0]==='equipes')nb=Object.keys(D.eq||{}).length;
 var lv=D&&v[0]==='live'&&(D.live||[]).some(function(m){return m.etat==='LIVE'||m.etat==='CRIT';});
 h+='<div class="drw-s'+(cur===v[0]?' cur':'')+(op?' op':'')+'"><div class="drw-r"><button class="drw-go" data-nav="'+lg+'|'+v[0]+'"><span class="drw-ic">'+v[1]+'</span>'+v[2]+(nb!==''?' <i class="drw-nb">'+nb+'</i>':'')+(lv?' <i class="drw-live"></i>':'')+'</button>'+(sub?'<button class="drw-ex" data-drwex="'+lg+v[0]+'" aria-label="Plus de choix">'+(op?'&#9662;':'&#9656;')+'</button>':'')+'</div>'+(sub&&op?'<div class="drw-sub">'+drwSub(lg,v[0],D)+'</div>':'')+'</div>';});
+h+='<div class="drw-s"><div class="drw-r"><button class="drw-go" data-nav="'+lg+'|guide"><span class="drw-ic">&#127891;</span>Guide débutant</button></div></div>';
 h+='<div class="drw-s"><div class="drw-r"><button class="drw-go" data-nav="'+lg+'|leg"><span class="drw-ic">&#9432;</span>Que veulent dire les % ?</button></div></div>';
 var cm=document.body.classList.contains('calme');h+='<button class="drw-calme'+(cm?' on':'')+'" id="calmeb" aria-pressed="'+(cm?'true':'false')+'"><span class="dc-t"><b>Mode fluide</b><small>moins d&#39;animations, pour les téléphones qui rament</small></span><span class="dc-s"><i></i></span></button>';
 h+='<div class="drw-f">NHL/KHL/LIIGA ANALYZER &middot; by xLeo62</div>';
@@ -286,6 +351,7 @@ var UTOUCH=0;['touchstart','wheel','keydown'].forEach(function(t){window.addEven
 /* attend qu'un element apparaisse ; abandonne si on touche l'ecran entre-temps (pas de saut de page surprise) */
 function whenEl(sel,fn,n,t0){n=n||0;t0=t0||Date.now();if(n&&UTOUCH>t0)return;var el=document.querySelector(sel);if(el){fn(el);return;}if(n<120)setTimeout(function(){whenEl(sel,fn,n+1,t0);},250);}
 function navGo(lg,v,k,x){drwShow(false);
+if(v==='guide'){gdShow(true);return;}
 if(v==='search'){if(lg!==LG)setLeague(lg);var q=document.getElementById('q');if(q)q.focus();return;}
 if(v==='leg'){if(lg!==LG)setLeague(lg);var lb=document.getElementById('leg');if(lb&&lb.classList.contains('hide')){var b=document.getElementById('legbtn');if(b)b.click();}whenEl('#legbtn',function(b){try{b.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}});return;}
 if(v==='fiab'&&k==='f'&&x!=='m'&&x!=='r')FJT=x;
@@ -305,6 +371,13 @@ var lb=t.closest('[data-drwlg]');if(lb){var l=lb.getAttribute('data-drwlg');if(l
 var ex=t.closest('[data-drwex]');if(ex){var k=ex.getAttribute('data-drwex');if(drwSec[k])delete drwSec[k];else drwSec[k]=1;drwBuild();return;}
 var n=t.closest('[data-nav]');if(n&&n.closest('#drw')){var p=n.getAttribute('data-nav').split('|');navGo(p[0],p[1],p[2],p.slice(3).join('|'));}});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&drwOpen)drwShow(false);});
+/* ---------- guide debutant (fenetre) ---------- */
+var gdFocus=null;
+function gdShow(op){var g=document.getElementById('gd');if(!g)return;g.classList.toggle('on',op);g.setAttribute('aria-hidden',op?'false':'true');document.body.classList.toggle('gdon',op);
+if(op){gdFocus=document.activeElement;var b=g.querySelector('.gd-b');if(b)b.scrollTop=0;var x=document.getElementById('gdx');if(x)try{x.focus({preventScroll:true});}catch(e){}}else if(gdFocus&&gdFocus.focus){try{gdFocus.focus({preventScroll:true});}catch(e){}gdFocus=null;}}
+document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;if(t.closest('[data-guide]')){e.preventDefault();gdShow(true);return;}
+var g=document.getElementById('gd');if(g&&g.classList.contains('on')&&(t.closest('#gdx')||t===g))gdShow(false);});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){var g=document.getElementById('gd');if(g&&g.classList.contains('on'))gdShow(false);}});
 (function(){var x0=null,y0=0;document.addEventListener('touchstart',function(e){var t=e.touches[0];x0=drwOpen?t.clientX:null;y0=t.clientY;},{passive:true});
 document.addEventListener('touchend',function(e){if(x0===null)return;var t=e.changedTouches[0];if(x0-t.clientX>60&&Math.abs(t.clientY-y0)<50)drwShow(false);x0=null;},{passive:true});})();
 function fatig(j){return j===1?'<span class="fat" title="Deuxième match en deux soirs : équipe fatiguée">&#9201; 2 soirs</span>':'';}
@@ -336,11 +409,11 @@ function bFaceHtml(m,i,A){A=A||anaOf(m);if(!A)return '';var et=m.etat,st=et==='F
 if(i===0){var bits=[],nb=0;[[1,'but','but'],[2,'pas','passe'],[3,'pts','point']].forEach(function(z){var c=bCount(m,z[1]),n=0;['e','d'].forEach(function(sd){bPick(A,sd,z[0]).forEach(function(x){if(c[String(x.p.id)])n++;});});if(n)bits.push(n+' &#10003; '+z[2]+(n>1?'s':''));});
 var npep=0;['e','d'].forEach(function(sd){[1,2,3].forEach(function(j){if(bPep(A,sd,j))npep++;});});
 var bg=st&&bits.length?'<div class="bc-badge">'+bits.join(' &middot; ')+'</div>':'';
-return '<div class="bc-frame"><div class="bc-shine"></div><div class="bc-logos">'+tlogo(m.ext)+'<span>VS</span>'+tlogo(m.dom,1)+'</div><div class="bc-title">Buteurs, passeurs &amp; points</div><div class="bc-sub">'+(A.nf?'4 favoris + 1 pépite &#128142; par équipe &middot; % final':'3 favoris + 1 pépite &#128142; par équipe')+'</div>'+(npep?'<div class="bc-pepn">'+npep+' pépite'+(npep>1?'s':'')+' repérée'+(npep>1?'s':'')+' sur ce match</div>':'')+bg+'<div class="bc-hint">&#8635; Touche : buteurs, passeurs, puis points</div>'+bDots(0)+'</div>';}
+return '<div class="bc-frame"><div class="bc-shine"></div><div class="bc-logos">'+tlogo(m.ext)+'<span>VS</span>'+tlogo(m.dom,1)+'</div><div class="bc-title">Buteurs, passeurs &amp; points</div><div class="bc-sub">'+(A.nf?'4 favoris + 1 pépite &#128142; par équipe &middot; % final':'3 favoris + 1 pépite &#128142; par équipe')+'</div>'+(A.nf?'<div class="bc-cfl">'+cfDots(2)+'<span>à côté du % = confiance du calcul</span></div>':'')+(npep?'<div class="bc-pepn">'+npep+' pépite'+(npep>1?'s':'')+' repérée'+(npep>1?'s':'')+' sur ce match</div>':'')+bg+'<div class="bc-hint">&#8635; Touche : buteurs, passeurs, puis points</div>'+bDots(0)+'</div>';}
 var k=BK[i],q=['','but','pas','pts'][i],cnt=bCount(m,q),hit=0,tot=0;
 function col(ab,side){var t=bPick(A,side,i),r='<div class="bc-col"><div class="bc-th">'+tlogo(ab)+'<b>'+esc(ab)+'</b></div>';
 t.forEach(function(x){var p=x.p;tot++;var n=cnt[String(p.id)]||0;if(n)hit++;
-r+='<div class="bc-r'+(n?' hit':'')+(x.pep?' pep':'')+'"><span class="bc-n">'+(x.pep?'<span class="gem">&#128142;</span>':'')+'<span class="pl" data-pid="'+esc(String(p.id))+'" title="'+esc(p.nom)+'">'+esc(shortN(p.nom))+'</span></span><span class="pch'+(i===1?'':' pa')+'"'+(p.b0?' title="% de base '+p.b0[i-1]+' % &rarr; % final '+p[k]+' %"':'')+'>'+p[k]+'%</span>'+(i===3?'<span class="pch pt" title="Chance de faire au moins 2 points dans le match">'+(p.p2!=null?p.p2:'-')+'</span>':'')+(n?'<span class="bc-ok" title="'+(i===1?'a marqué':(i===2?'a fait une passe':'a fait un point'))+'">&#10003;'+(n>1?' x'+n:'')+'</span>':'')+'</div>';});
+r+='<div class="bc-r'+(n?' hit':'')+(x.pep?' pep':'')+'"><span class="bc-n">'+(x.pep?'<span class="gem">&#128142;</span>':'')+'<span class="pl" data-pid="'+esc(String(p.id))+'" title="'+esc(p.nom)+'">'+esc(shortN(p.nom))+'</span></span><span class="pch'+(i===1?'':' pa')+'"'+(p.b0?' title="% de base '+p.b0[i-1]+' % &rarr; % final '+p[k]+' %"':'')+'>'+p[k]+'%</span>'+(p.cf!=null?cfDots(p.cf,1):'')+(i===3?'<span class="pch pt" title="Chance de faire au moins 2 points dans le match">'+(p.p2!=null?p.p2:'-')+'</span>':'')+(n?'<span class="bc-ok" title="'+(i===1?'a marqué':(i===2?'a fait une passe':'a fait un point'))+'">&#10003;'+(n>1?' x'+n:'')+'</span>':'')+'</div>';});
 if(!t.length)r+='<div class="bc-vide">Joueurs pas encore chargés : nouvel essai automatique dans quelques minutes.</div>';return r+'</div>';}
 var cols=col(m.ext,'e')+col(m.dom,'d');
 var T=[,'Qui va marquer ?','Qui va faire une passe ?','Qui va faire un point ?'][i],E=A.nf?[,'% final','% final','% final &middot; 2+ pts'][i]:[,'% avant match','% avant match','% point &middot; 2+ pts'][i];

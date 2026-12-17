@@ -76,6 +76,21 @@ def club_data(team):
             if gl is None or _n(go.get("gamesPlayed"))>_n(gl.get("gamesPlayed")): gl=go
         if gl is not None:
             res["g"]={"nom":(txt(gl.get("firstName"),"")+" "+txt(gl.get("lastName"),"")).strip(),"arret":gl.get("savePercentage") or gl.get("savePctg") or 0,"gaa":gl.get("goalsAgainstAverage") or gl.get("goalsAgainstAvg") or 0}
+        gk=[]     # tous les gardiens (sert a deviner le titulaire du soir : % final NHL)
+        for go in d.get("goalies") or []:
+            try:
+                gp=_n(go.get("gamesPlayed"))
+                if gp<=0: continue
+                gs_=_n(go.get("gamesStarted")) if go.get("gamesStarted") is not None else gp
+                sa=_n(go.get("shotsAgainst")); svs=_n(go.get("saves")); pc=_n(go.get("savePercentage") or go.get("savePctg"))
+                if pc>1: pc=pc/100.0
+                if sa<=0 and 0.5<pc<1: sa=gp*27.0; svs=pc*sa      # tirs inconnus : estimation (27 tirs par match)
+                elif sa>0 and svs<=0 and 0.5<pc<1: svs=pc*sa
+                if sa<=0 or not (0<svs<=sa): continue
+                gk.append({"id":go.get("playerId") or go.get("id"),"nom":(txt(go.get("firstName"),"")+" "+txt(go.get("lastName"),"")).strip(),"gp":int(gp),"gs":int(gs_),"sa":int(round(sa)),"sv":int(round(svs))})
+            except Exception:
+                continue
+        gk.sort(key=lambda z:(-z["gs"],-z["gp"])); res["gk"]=gk[:4]
     except Exception as e:
         print("stats equipe KO",team,type(e).__name__,str(e)[:120])
     try:
@@ -460,14 +475,14 @@ def club_cached(team):
         if r.get("ok"):
             _clc[team]=(time.time()+600,r)
             if time.time()-_clsave.get(team,0)>1800:
-                _clsave[team]=time.time(); _kv_set("club:"+team,{"sk":r["sk"],"g":r["g"],"last5":r["last5"]})
+                _clsave[team]=time.time(); _kv_set("club:"+team,{"sk":r["sk"],"g":r["g"],"last5":r["last5"],"gk":r.get("gk") or []})
             return r
         old=c[1] if c and c[1].get("sk") else None
         if old is None:
             kv=_kv_get("club:"+team)
             if kv and time.time()-kv[1]<4*86400: old=kv[0]
         if old:
-            r=dict(r); r["sk"]=old.get("sk") or []; r["g"]=r.get("g") or old.get("g"); r["last5"]=r.get("last5") or old.get("last5") or []; r["vieux"]=True
+            r=dict(r); r["sk"]=old.get("sk") or []; r["g"]=r.get("g") or old.get("g"); r["last5"]=r.get("last5") or old.get("last5") or []; r["gk"]=r.get("gk") or old.get("gk") or []; r["vieux"]=True
             print("stats equipe",team,": derniers joueurs connus repris en attendant")
         _clc[team]=(time.time()+60,r)
         return r
@@ -1419,7 +1434,7 @@ class Store:
                           "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)",
                           "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)"):
                     self._run(q)
-                for c_ in ("pep","fb","fa","fp"):     # fb, fa, fp : % final NHL (but, passe, point) affiche sur les cartes
+                for c_ in ("pep","fb","fa","fp","cb","ca","cp"):     # cb, ca, cp : % final avant la correction automatique     # fb, fa, fp : % final NHL (but, passe, point) affiche sur les cartes
                     try: self._run("ALTER TABLE pj ADD COLUMN IF NOT EXISTS "+c_+" INTEGER" if self.kind=="postgres" else "ALTER TABLE pj ADD COLUMN "+c_+" INTEGER")
                     except Exception: pass   # deja la
                 for t_ in ("prev","pj"):
@@ -1735,10 +1750,12 @@ def pj_enregistre(lg,an,eq,nuit):
                     b0=p.get("b0") if isinstance(p.get("b0"),list) and len(p.get("b0"))>=3 else None   # NHL : % de base + % final affiche
                     bs=(b0[0],b0[1],b0[2]) if b0 else (p.get("but"),p.get("passe"),p.get("point"))
                     fi=(int(p.get("but") or 0),int(p.get("passe") or 0),int(p.get("point") or 0)) if b0 else (None,None,None)
-                    DB.q("INSERT INTO pj(lg,gid,pid,night,mid,nom,eq,opp,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,jou,created,pep,fb,fa,fp) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                    c0=p.get("c0") if b0 and isinstance(p.get("c0"),list) and len(p.get("c0"))>=3 else fi
+                    DB.q("INSERT INTO pj(lg,gid,pid,night,mid,nom,eq,opp,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,jou,created,pep,fb,fa,fp,cb,ca,cp) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                          (lg,gid,str(p["id"]),a.get("night") or nuit,str(mid),(p.get("nom") or "")[:60],moi,lui,1 if cote=="d" else 0,"D" if poste.startswith("Def") else "F",_ligne(poste),
                           float(xg or 0),float((eq.get(lui) or {}).get("bcm") or 0),_sv01(gadv),rep if isinstance(rep,int) else None,orep if isinstance(orep,int) else None,
-                          int(round(pd_ if cote=="d" else 100-pd_)),int(bs[0] or 0),int(bs[1] or 0),int(bs[2] or 0),int(time.time()),pep_ or None,fi[0],fi[1],fi[2]))
+                          int(round(pd_ if cote=="d" else 100-pd_)),int(bs[0] or 0),int(bs[1] or 0),int(bs[2] or 0),int(time.time()),pep_ or None,fi[0],fi[1],fi[2],
+                          None if c0[0] is None else int(c0[0]),None if c0[1] is None else int(c0[1]),None if c0[2] is None else int(c0[2])))
                     n+=1
                 except Exception as e:
                     print("suivi joueurs KO",lg,e); return
@@ -2336,6 +2353,11 @@ def risque_joueurs(lg,r,eq,C,M):
         F2=T[2]["F"]
         kk=sorted(keys,key=lambda k:-abs(math.log(max(0.01,F2.get(k,RJ_PRIOR.get(k,1.0))))))
         out[cote]={"m":m,"k":[[k,round(F2.get(k,RJ_PRIOR.get(k,1.0)),2),T[2]["N"].get(k,0)] for k in kk]}
+        gk_=[1.0,1.0,1.0]
+        for i in range(3):
+            for k in keys:
+                if k in ("gfaible","gsolide"): gk_[i]*=T[i]["F"].get(k,RJ_PRIOR.get(k,1.0))
+        if any(abs(v-1)>=0.005 for v in gk_): out[cote]["gk"]=[round(v,3) for v in gk_]
     return out
 def risque_match(lg,r,eq):
     """% realiste du favori, niveau de risque et raisons (+ les % joueurs)."""
@@ -2428,7 +2450,8 @@ def _fo_worker():
             for x in (L or {}).get("last5Games") or []:
                 if isinstance(x,dict) and x.get("gameDate"):
                     g5.append({"d":str(x.get("gameDate"))[:10],"g":int(_n(x.get("goals"))),"a":int(_n(x.get("assists"))),"p":int(_n(x.get("points"))),
-                               "s":int(_n(x.get("shots"))),"toi":_toi_s(x.get("toi"))})
+                               "s":int(_n(x.get("shots"))),"toi":_toi_s(x.get("toi")),
+                               "st":int(_n(x.get("gamesStarted"))) if x.get("gamesStarted") is not None else (1 if (_toi_s(x.get("toi")) or 0)>=1800 else 0)})
             g5.sort(key=lambda x:x["d"],reverse=True)
             _fo[pid]=(time.time(),{"g5":g5[:5],"fd":datetime.now(ET).date().isoformat()}); _fo_st["ok"]+=1
         except Exception as e:
@@ -2495,23 +2518,117 @@ def _lst3(x,d=1.0):
         L=[float(v) for v in x][:3]
         return L if len(L)==3 else [d,d,d]
     except Exception: return [d,d,d]
+# ---- gardien adverse probable : titulaire ou remplacant, 2e match en 2 soirs, % d'arrets ramene vers la normale ----
+GK_SV=0.902      # % d'arrets moyen de la ligue (repere)
+GK_K=1000.0      # il faut environ 1000 tirs recus pour vraiment croire au % d'arrets d'un gardien
+def _sv_reg(g): return (g["sv"]+GK_SV*GK_K)/(g["sa"]+GK_K)
+def gardien_soir(team,cl,rep,BL,nuit=None):
+    """Le gardien probable d'une equipe pour ce match : nom, p (chance qu'il joue, en %), sv (son % d'arrets ramene vers
+    la normale), esv (% d'arrets attendu en tenant compte des 2 gardiens possibles), rp (1 = pas le n°1), b2b (2e soir de suite)."""
+    C=cl.get(team) or {}; G=[g for g in (C.get("gk") or []) if isinstance(g,dict) and g.get("id") and g.get("sa")]
+    if not G: return None
+    bl=(BL or {}).get(team) or {}
+    G2=[]
+    for g in G[:3]:
+        b=_bless_de(bl,g.get("nom"))
+        if b and any(_nom_cle(b.get("s")).startswith(x) for x in FIN_ABS): continue     # gardien blesse : il ne jouera pas
+        G2.append(g)
+    if not G2: return None
+    dts=sorted(x.get("d") for x in (C.get("last5") or []) if isinstance(x,dict) and x.get("d"))
+    rec={}
+    for g in G2:
+        Fo=forme_joueur(g["id"],True)
+        rec[str(g["id"])]=None if Fo is None else set(x.get("d") for x in (Fo.get("g5") or []) if x.get("st"))
+    connu=bool(dts) and all(v is not None for v in rec.values())
+    tot=sum(g["gs"] for g in G2); w={}
+    for g in G2:
+        s_=(g["gs"]+1.0)/(tot+len(G2))                    # sa part des departs sur la saison
+        if connu:                                          # et sur les 5 derniers matchs de l'equipe
+            n_=sum(1 for d_ in dts if d_ in rec[str(g["id"])])
+            s_=0.5*s_+0.5*(n_+0.5)/(len(dts)+0.5*len(G2))
+        w[str(g["id"])]=s_
+    b2b=1 if rep==1 else 0
+    if b2b:                                                # 2e match en 2 soirs : celui qui a joue la veille se repose souvent
+        try: hier=(datetime.fromisoformat(str(nuit)[:10])-timedelta(days=1)).date().isoformat() if nuit else (dts[-1] if dts else None)
+        except Exception: hier=dts[-1] if dts else None
+        qui=[str(g["id"]) for g in G2 if connu and hier in dts and hier in rec[str(g["id"])]]
+        if not qui: qui=[str(G2[0]["id"])]                # inconnu : le n°1 joue en general le premier des deux
+        for k in qui: w[k]*=0.3
+    t_=sum(w.values()) or 1.0
+    for k in w: w[k]/=t_
+    esv=sum(w[str(g["id"])]*_sv_reg(g) for g in G2)
+    best=max(G2,key=lambda g:w[str(g["id"])])
+    return {"nom":best.get("nom") or "","id":best["id"],"p":int(round(100*w[str(best["id"])])),"sv":round(_sv_reg(best),3),"esv":esv,
+            "rp":0 if str(best["id"])==str(G[0]["id"]) else 1,"b2b":b2b,"sur":1 if connu else 0}
+def _lam_m(v,k):
+    """Multiplie le rythme d'un joueur par k (et pas directement son %) : reste juste pour les gros %."""
+    v=max(0.0,min(0.95,v/100.0))
+    return ((1-(1-v)**k)/v) if v>0 else 1.0
+# ---- correction automatique : chaque soir, le suivi compare nos % finals aux resultats, tranche par tranche ----
+AUTO_K=25.0      # en "reussites attendues" : il faut de vrais volumes avant que la correction s'eloigne de 1
+_fau={"t":0.0,"d":None}
+def fin_auto():
+    if _fau["d"] is not None and time.time()-_fau["t"]<1800: return _fau["d"]
+    o=[[0.0]*6 for _ in range(3)]; e=[[0.0]*6 for _ in range(3)]; nb=[[0]*6 for _ in range(3)]; n=0
+    try:
+        debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
+        for cb,ca,cp,g,a in DB.q("SELECT cb,ca,cp,g,a FROM pj WHERE lg=? AND jou=1 AND cp IS NOT NULL AND night>=? LIMIT 60000",("nhl",debut),"all") or []:
+            if cb is None or ca is None: continue
+            g,a=int(g or 0),int(a or 0); n+=1
+            for i,(v,ok) in enumerate(((cb,g>0),(ca,a>0),(cp,g+a>0))):
+                j=_bande_j(_n(v)); o[i][j]+=1 if ok else 0; e[i][j]+=min(0.95,_n(v)/100.0); nb[i][j]+=1
+    except Exception as ex:
+        print("correction automatique KO",ex)
+        if _fau["d"] is not None:
+            _fau["t"]=time.time()-1500; return _fau["d"]
+    A=[[round(max(0.8,min(1.2,(o[i][j]+AUTO_K)/(e[i][j]+AUTO_K))),3) for j in range(6)] for i in range(3)]
+    _fau.update(d={"A":A,"n":n,"nb":nb},t=time.time())
+    return _fau["d"]
+def _proche(r,h=30):
+    try:
+        dep=datetime.fromisoformat(str(r.get("utc") or "").replace("Z","+00:00"))
+        if dep.tzinfo is None: dep=dep.replace(tzinfo=timezone.utc)
+        return dep-datetime.now(timezone.utc)<timedelta(hours=h)
+    except Exception: return True
 def nhl_final(r,eq,cl):
-    """Remplace les % but / passe / point / 2+ de chaque joueur par le % final. Garde le % de base dans b0 et les raisons dans fx."""
+    """Remplace les % but / passe / point / 2+ de chaque joueur par le % final. Garde le % de base dans b0, les raisons dans fx,
+    la confiance du calcul dans cf (2 elevee, 1 moyenne, 0 faible) et de quoi l'expliquer simplement (f5, tm, ts, ppg, nx)."""
     J=(r.get("rq") or {}).get("j") or {}
     try: ST=st_equipes(eq)
     except Exception as e:
         print("superiorite numerique KO",e); ST=None
     BL=_blesses_nhl(); H=pj_hist("nhl")
+    try: AU=fin_auto()
+    except Exception as e:
+        print("correction automatique KO",e); AU=None
     pk_lg=(sum(x["pk"] for x in ST.values())/len(ST)) if ST else None
-    attente=tot=0
+    GS={}
+    for t_,rep_ in ((r["dom"],r.get("rd")),(r["ext"],r.get("re"))):
+        try: GS[t_]=gardien_soir(t_,cl,rep_,BL,r.get("night"))
+        except Exception as e:
+            print("gardien probable KO",t_,type(e).__name__,e); GS[t_]=None
+    tous=_proche(r)      # match proche : on lit la forme de tous les joueurs (sinon le haut de l'alignement seulement)
+    NX={}; attente=tot=0
     for cote in ("d","e"):
         moi,lui=(r["dom"],r["ext"]) if cote=="d" else (r["ext"],r["dom"])
         X=J.get(cote) or {}; L=r.get("jd" if cote=="d" else "je") or []
         dts=sorted(x.get("d") for x in ((cl.get(moi) or {}).get("last5") or []) if isinstance(x,dict) and x.get("d"))
-        rpk=None
+        rpk=None; nx={}
         if ST and pk_lg and ST.get(lui):
             o=ST[lui]; n_=o.get("n") or 0; pk=(o["pk"]*n_+pk_lg*10.0)/(n_+10.0)      # prudence en debut de saison
             rpk=max(0.75,min(1.35,(1-pk)/max(0.05,1-pk_lg)))
+            nx["pk"]=round(o["pk"]*100,1); nx["pkl"]=round(pk_lg*100,1)
+        gar=None; G_=GS.get(lui)
+        if G_:
+            # Le % de base compte le gardien adverse 2 fois : dans les buts encaisses par son equipe (cx) ET par le % d'arrets
+            # brut du n°1 (gfactor). Ici : gardiennage attendu ce soir (titulaire probable, % ramene vers la normale)
+            # rapporte au gardiennage habituel de l'equipe (celui qui a produit ses buts encaisses).
+            Gt=(cl.get(lui) or {}).get("gk") or []; tsa=sum(_n(g.get("sa")) for g in Gt); tsv=sum(_n(g.get("sv")) for g in Gt)
+            svt=(tsv/tsa) if tsa>0 else GK_SV
+            gf_new=(1-G_["esv"])/max(0.04,1-svt)
+            gar=max(0.8,min(1.25,gf_new/gfactor(r.get("ge" if cote=="d" else "gd"))))
+            nx["g"]={k:G_[k] for k in ("nom","p","sv","rp","b2b","sur")}; nx["g"]["k"]=round(gar,3)
+        if nx: NX[cote]=nx
         bl=(BL or {}).get(moi) or {}
         top8={str(p.get("id")) for p in sorted([p for p in L if p.get("_r")],key=lambda p:-(p.get("point") or 0))[:8]}
         for p in L:
@@ -2519,15 +2636,18 @@ def nhl_final(r,eq,cl):
             if not R: continue
             pid=str(p.get("id") or ""); poste=p.get("poste") or ""; ln=_fin_ln(poste)
             base=[int(p.get("but") or 0),int(p.get("passe") or 0),int(p.get("point") or 0)]
-            M={}
+            M={}; cfm=3.0; cfr=[]
             pos="D" if R.get("pos")=="D" or poste.startswith("Def") else "F"; gp=max(1.0,_n(R.get("gp"))); f=_n(R.get("f")) or 1.0
             g_,a_,pts_=_n(R.get("g")),_n(R.get("a")),_n(R.get("p"))
+            if gp<10: cfm-=1.0; cfr.append("gp")
+            elif gp<20: cfm-=0.5; cfr.append("gp")
             # 1) talent : prudence sur peu de matchs, reussite au tir ramenee vers la normale
             pg,pa,pp_=FIN_PRI[pos]; K=4.0
             rg=(g_+pg*K)/(gp+K); ra=(a_+pa*K)/(gp+K); rp=(pts_+pp_*K)/(gp+K); sh=_n(R.get("sh"))
             if sh>0:
                 rg2=0.5*rg+0.5*((g_+FIN_SH[pos]*80.0)/(sh+80.0))*sh/gp
                 rp+=rg2-rg; rg=rg2
+                p["ts"]=[int(g_),int(sh),int(gp)]
             rp=max(rp,rg,ra)
             p0=[100.0*(1-math.exp(-x*f)) for x in (rg,ra,rp)]
             M["tal"]=[min(3.0,p0[i]/base[i]) if base[i]>0 else 1.0 for i in range(3)]
@@ -2536,8 +2656,13 @@ def nhl_final(r,eq,cl):
                 sg=min(0.6,_n(R.get("ppg"))/(g_+2.0)) if R.get("ppg") is not None else 0.0
                 sp=0.18 if ln in ("l1","l2") else 0.06
                 M["pp"]=[1+sg*(rpk-1),1+sp*(rpk-1),1+max(sp,sg*0.6)*(rpk-1)]
+                if R.get("ppg") is not None: p["ppg"]=int(_n(R.get("ppg")))
+            # 2b) le gardien adverse probable (titulaire, remplacant, 2e soir de suite)
+            if gar is not None:
+                M["gar"]=[_lam_m(base[i],gar) for i in range(3)]
+                if G_.get("p",100)<65: cfm-=0.5; cfr.append("gar")
             # 3) temps de jeu et forme sur les 5 derniers matchs
-            Fo=forme_joueur(pid,pid in top8) if pid else None
+            Fo=forme_joueur(pid,tous or pid in top8) if pid else None
             if pid in top8:
                 tot+=1
                 if Fo is None: attente+=1
@@ -2546,15 +2671,21 @@ def nhl_final(r,eq,cl):
                 n5=len(g5); toi5=[x["toi"] for x in g5 if x.get("toi")]; tS=_n(R.get("toi"))
                 if tS>0 and len(toi5)>=3:
                     rr=max(0.85,min(1.2,((sum(toi5)/len(toi5))/tS)**0.6)); M["role"]=[rr,rr,rr]
+                    p["tm"]=[int(round(sum(toi5)/len(toi5))),int(round(tS))]
+                    if abs(rr-1)>=0.1: cfm-=0.5; cfr.append("role")
                 def fm(obs,rate):
                     return max(0.9,min(1.12,((obs+rate*10.0)/(n5+10.0))/rate)) if rate>0 else 1.0
                 fg=fm(sum(x["s"] for x in g5),sh/gp) if sh>0 else fm(sum(x["g"] for x in g5),g_/gp)
                 M["forme"]=[fg,fm(sum(x["a"] for x in g5),a_/gp),fm(sum(x["p"] for x in g5),pts_/gp)]
+                p["f5"]=[n5,sum(x["g"] for x in g5),sum(x["a"] for x in g5),sum(x["p"] for x in g5),sum(x["s"] for x in g5)]
+            elif pid:
+                cfm-=0.5; cfr.append("fo")
             if g5 and dts:
                 der=g5[0]["d"]; fd=(Fo or {}).get("fd") or ""
                 mq=sum(1 for d_ in dts if der<d_<fd)
                 if mq>=2: M["mq"]=[0.4,0.4,0.4]; p["mq"]=mq
                 elif mq==1: M["mq"]=[0.85,0.85,0.85]; p["mq"]=1
+                if mq>=1: cfm-=1.0; cfr.append("mq")
             # 4) blesses connus
             b=_bless_de(bl,p.get("nom"))
             if b:
@@ -2562,11 +2693,14 @@ def nhl_final(r,eq,cl):
                 if any(stt.startswith(x) for x in FIN_ABS): M["bl"]=[0.0,0.0,0.0]; p["ab"]=1
                 else:
                     m_=FIN_DOUTE.get(stt,0.75); M["bl"]=[m_,m_,m_]
+                    if m_<0.9: cfm-=1.0; cfr.append("bl")
             # 5) ce que le suivi a appris (memes chiffres que l'analyse des risques)
             if J and X:
                 CAL=J.get("cal") or []
                 M["niv"]=[_n((list(CAL[i])+[1.0]*6)[_bande_j(base[i])]) or 1.0 if i<len(CAL) and isinstance(CAL[i],list) else 1.0 for i in range(3)]
                 M["sit"]=_lst3(X.get("m"))
+                if gar is not None and X.get("gk"):      # le gardien est deja traite ci-dessus : on retire sa part du contexte appris
+                    gk3=_lst3(X.get("gk")); M["sit"]=[M["sit"][i]/max(0.5,gk3[i]) for i in range(3)]
                 LN=J.get("ln") or {}; ml=[1.0,1.0,1.0]
                 if ln in ("l1","l34"): ml=[ml[i]*_lst3(LN.get(ln))[i] for i in range(3)]
                 if poste.startswith("Def"): ml=[ml[i]*_lst3(LN.get("D"))[i] for i in range(3)]
@@ -2574,20 +2708,35 @@ def nhl_final(r,eq,cl):
             # 6) ses resultats passes face a nos %
             h=H.get(pid)
             if h and h[3]>=5: M["hist"]=[max(0.8,min(1.25,(h[i][0]+3.0)/(h[i][1]+3.0))) for i in range(3)]
-            fin=[]
+            fin=[]; ec=0.0
             for i in range(3):
                 v=base[i]; x=p0[i]
                 for k,m in M.items():
                     if k not in ("tal","mq","bl"): x*=m[i]
                 x=max(v*0.5,min(min(95.0,max(v*1.8,v+8.0)),x))
+                if v>=5: ec=max(ec,abs(x/(v*(M["gar"][i] if "gar" in M else 1.0))-1))   # (le gardien corrige un biais connu : pas un doute)
                 for k in ("mq","bl"):
                     if k in M: x*=M[k][i]
                 fin.append(x)
+            if ec>=0.35: cfm-=0.5; cfr.append("ecart")       # les calculs se contredisent beaucoup : moins sur
+            # 7) correction automatique (le suivi compare nos % finals aux resultats, tranche par tranche)
+            c0=list(fin)
+            if AU and isinstance(AU.get("A"),list) and len(AU["A"])>=3:
+                am=[]
+                for i in range(3):
+                    a_=_n((list(AU["A"][i])+[1.0]*6)[_bande_j(fin[i])]) or 1.0
+                    fin[i]=min(95.0,fin[i]*a_); am.append(a_)
+                M["auto"]=am
             b_,a2,pt=fin; pt=min(max(pt,b_,a2),b_+a2,95.0)
             fb,fa,fp=int(round(b_)),int(round(a2)),int(round(pt)); fp=max(fb,fa,min(fp,fb+fa))   # les arrondis restent coherents
             lam=-math.log(1-fp/100.0) if fp>0 else 0.0
             p["b0"]=base+[int(p.get("p2") or 0)]
             p["but"],p["passe"],p["point"]=fb,fa,fp; p["p2"]=int(round((1-math.exp(-lam)*(1+lam))*100))
+            if any(abs(c0[i]-fin[i])>=0.5 for i in range(3)):    # % avant la correction automatique (garde par le suivi)
+                cb_,ca_=int(round(c0[0])),int(round(c0[1])); cp_=int(round(min(max(c0[2],c0[0],c0[1]),c0[0]+c0[1],95.0)))
+                p["c0"]=[cb_,ca_,max(cb_,ca_,min(cp_,cb_+ca_))]
+            p["cf"]=2 if cfm>=2.5 else (1 if cfm>=1.5 else 0)
+            if cfr: p["cfr"]=cfr
             fx=[]
             for k,m in M.items():
                 mm=[round(min(3.0,max(0.0,x)),2) for x in m]
@@ -2595,6 +2744,7 @@ def nhl_final(r,eq,cl):
             fx.sort(key=lambda z:-max(abs(z[1]-1),abs(z[3]-1)))
             if fx: p["fx"]=fx
     r["nf"]=1
+    if NX: r["nx"]=NX
     if tot and attente>tot*0.3: r["fz"]=1      # formes pas encore toutes lues : le suivi attend un peu
 # ---- rattrapage : les anciennes soirees NHL n'avaient pas de contexte -> classement de la veille ----
 _rattr={"t":0.0,"vu":set()}
@@ -2936,6 +3086,10 @@ def nhl_diag():
         CH=[("tirs","shots"),("buts en supériorité","powerPlayGoals"),("temps de jeu","avgTimeOnIcePerGame")]
         vus_=[lab for lab,k in CH if any(x.get(k) is not None for x in sk0)]; manq_=[lab for lab,k in CH if lab not in vus_]
         rep["lignes"].append(("% final : données joueurs",("lues : "+", ".join(vus_) if vus_ else "aucune")+(" · absentes : "+", ".join(manq_)+" (simplement ignorées)" if manq_ else "")))
+        gk0=[x for x in (cst.get("goalies") or []) if isinstance(x,dict)]
+        CHg=[("titularisations","gamesStarted"),("tirs reçus","shotsAgainst"),("arrêts","saves")]
+        vg_=[lab for lab,k in CHg if any(x.get(k) is not None for x in gk0)]; mg_=[lab for lab,k in CHg if lab not in vg_]
+        rep["lignes"].append(("% final : gardiens",("%d gardien(s) · lus : "%len(gk0)+", ".join(vg_) if vg_ else "aucune donnée gardien")+(" · absents : "+", ".join(mg_)+" (estimés)" if mg_ else "")))
     try:
         st,j=_pu("Supériorité numérique (stats NHL)",NHLS+"?cayenneExp=seasonId="+_saison_nhl()+"%20and%20gameTypeId=2",headers=UA,essai=True); add(st,j)
         STq=st_equipes((get_data_cached() or {}).get("eq") or {})
@@ -2943,6 +3097,9 @@ def nhl_diag():
         rep["lignes"].append(("% final : forme des joueurs","%d joueurs lus · %d en attente · %d échec(s)"%(sum(1 for v in list(_fo.values()) if v[1] is not None),len(_foq),_fo_st["ko"])))
         blz=_blesses_nhl()
         rep["lignes"].append(("% final : blessés",("%d joueurs dans la liste"%sum(len(v) for v in blz.values())) if blz else "liste pas encore lue (nouvel essai automatique)"))
+        AUq=fin_auto() or {}; nA=AUq.get("n",0)
+        dev=max([abs(x-1) for L_ in (AUq.get("A") or []) for x in L_] or [0])
+        rep["lignes"].append(("% final : correction automatique",("%d cas suivis"%nA)+(" · en apprentissage (pas encore de correction)" if dev<0.03 else " · active (jusqu'à %d %% de correction)"%int(round(dev*100)))))
     except Exception as e:
         rep["lignes"].append(("% final",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
     rep["note"]="Ce que fait le site : la pré-saison et les matchs spéciaux sont affichés avec une étiquette, mais ne comptent jamais dans la forme, les % ni les pronos. Les séries comptent, avec le tour et le score de la série."
