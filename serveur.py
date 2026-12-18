@@ -3272,15 +3272,48 @@ def _pr_ecrit(night,res,fige):
     js=json.dumps(res,separators=(",",":"),ensure_ascii=True); now=int(time.time())
     n=DB.q("UPDATE prono SET data=?,fige=?,maj=? WHERE lg=? AND night=? AND fige=0",(js,int(fige),now,"nhl",night))
     if not n: DB.q("INSERT INTO prono(lg,night,data,fige,regle,created,maj) VALUES(?,?,?,?,0,?,?) ON CONFLICT DO NOTHING",("nhl",night,js,int(fige),now,now))
+def _pr_reste(an,now):
+    """Vrai s'il reste au moins un match officiel qui ne commence pas dans les 5 minutes."""
+    for a in an or []:
+        if a.get("gt") not in (None,3) or not a.get("id"): continue
+        try:
+            dep=datetime.fromisoformat(str(a.get("utc") or "").replace("Z","+00:00"))
+            if dep.tzinfo is None: dep=dep.replace(tzinfo=timezone.utc)
+        except Exception: continue
+        if now<dep-timedelta(minutes=5): return True
+    return False
+_pr_av={"t":0.0,"d":None}
+def _pr_soiree():
+    """La soiree des pronos : celle de l'onglet Matchs tant qu'un de ses matchs n'a pas commence.
+    Sinon (le matin et l'apres-midi en France, la NHL garde encore la nuit passee) : la prochaine soiree du programme,
+    deja analysee pour l'onglet A venir, pour avoir les pronos toute la journee."""
+    d=get_data_cached() or {}
+    now=datetime.now(timezone.utc)
+    if _pr_reste(d.get("an"),now): return d
+    if time.time()-_pr_av["t"]<120: av=_pr_av["d"] or []      # lu il y a moins de 2 min (meme en cas d'echec : pas de relance a chaque visite)
+    else:
+        try: av=avenir_cached() or []
+        except Exception as e:
+            print("pronostics soiree suivante KO",e); av=[]
+        _pr_av.update(t=time.time(),d=av)
+    cur=d.get("night") or ""
+    for day in av:
+        n=str(day.get("date") or "")
+        if NIGHT_RE.match(n) and n>cur and _pr_reste(day.get("games"),now):
+            return {"night":n,"an":day.get("games") or [],"suiv":1,"avant":cur}
+    return d
 def pr_du_soir():
     """Les pronos de la soiree : recalcules jusqu'au debut du 1er match, puis figes (ce sont eux qui comptent dans le bilan)."""
-    d=get_data_cached() or {}
+    d=_pr_soiree()
     night=d.get("night") or ""
     if not NIGHT_RE.match(night): return None
-    k=(night,_cache.get("t"))
+    k=(night,_cache.get("t"),_av.get("t"))
     if _prx["k"]==k and time.time()-_prx["t"]<120: return _prx["d"]
     with _pr_lk:
         if _prx["k"]==k and time.time()-_prx["t"]<120: return _prx["d"]
+        if d.get("suiv") and NIGHT_RE.match(d.get("avant") or ""):
+            try: DB.q("UPDATE prono SET fige=1 WHERE lg=? AND night=? AND fige=0",("nhl",d["avant"]))   # la nuit en cours a commence : figee
+            except Exception as e: print("pronostics fige KO",e)
         try: row=DB.q("SELECT data,fige FROM prono WHERE lg=? AND night=?",("nhl",night),"one")
         except Exception as e:
             print("pronostics lecture KO",e); row=None
@@ -3798,7 +3831,8 @@ def nhl_diag():
         npk=sum(len(x.get("p") or []) for x in pr_.get("sec") or [])
         ngc=sum(len(x.get("p") or []) for x in pr_.get("sec") or [] if x.get("g")=="cotes")
         cc=" · ".join("combiné ~%d : %s"%(T_,("cote %.2f"%pr_[k_]["c"]).replace(".",",") if isinstance(pr_.get(k_),dict) else "aucun") for k_,T_ in PR_CIBLES)
-        rep["lignes"].append(("Pronostics du site",(("ce soir : %d pronos (dont %d grosses cotes en simple) · %s%s"%(npk,ngc,cc," · figés" if pr_.get("fige") else "")) if pr_ else "pas encore calculés (ouvre l'onglet Pronostics)")+
+        rep["lignes"].append(("Pronostics du site",(("ce soir : %d pronos (dont %d grosses cotes en simple) · %s%s%s"%(npk,ngc,cc," · figés" if pr_.get("fige") else "",
+                                  (" · nuit du %s/%s"%(str(pr_.get("night"))[8:10],str(pr_.get("night"))[5:7])) if NIGHT_RE.match(str(pr_.get("night") or "")) else "")) if pr_ else "pas encore calculés (ouvre l'onglet Pronostics)")+
                               " · régularité des joueurs : %d lue(s), %d ratée(s), %d en attente"%(_prg_st["ok"],_prg_st["ko"],len(_prg_q))+" · bilan : %d soirée(s)"%int(B_.get("nuits") or 0)))
     except Exception as e:
         rep["lignes"].append(("Pronostics du site",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))

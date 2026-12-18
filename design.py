@@ -887,6 +887,7 @@ body.gdon{overflow:hidden}
 .pr-hk{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--acc2)}
 .pr-ht{margin:4px 0 6px;font-size:21px;font-weight:800;line-height:1.2}
 .pr-hs{font-size:13px;line-height:1.5;color:var(--fg2)}
+.pr-nt{margin-top:12px;font-size:13px;font-weight:700;color:var(--fg)}
 .pr-st{margin-top:10px;padding:7px 10px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-size:12px;color:var(--fg2)}
 .pr-st.fg{border-color:rgba(246,198,74,.4);background:rgba(246,198,74,.08)}
 .pr-warn{margin-top:10px;font-size:12px;color:var(--muted)}

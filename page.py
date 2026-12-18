@@ -954,6 +954,8 @@ var PRO=null,PROT=0,proEnCours=false,PROW={};
 var PRML={b:'Buteur',p:'1 point ou +',a:'1 passe ou +','2':'2 points ou +'};
 function loadPro(force){if(proEnCours)return;if(!force&&PRO&&Date.now()-PROT<120000)return;proEnCours=true;
 jget('pronos.json?t='+Date.now(),30000).then(function(d){proEnCours=false;PROT=Date.now();PRO=d||{ok:false};if(LG==='nhl'&&(vue==='tips'||vue==='accueil'))render();}).catch(function(){proEnCours=false;PROT=Date.now()-90000;if(!PRO){PRO={ok:false};if(LG==='nhl'&&vue==='tips')render();}});}
+function prNuit(n){var m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(n||'');if(!m)return '';var J=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'],a=new Date(Date.UTC(+m[1],+m[2]-1,+m[3])),b=new Date(a.getTime()+864e5),p=function(x){return ('0'+x).slice(-2);};
+return J[a.getUTCDay()]+' '+p(a.getUTCDate())+(a.getUTCMonth()!==b.getUTCMonth()?'/'+p(a.getUTCMonth()+1):'')+' au '+J[b.getUTCDay()]+' '+p(b.getUTCDate())+'/'+p(b.getUTCMonth()+1);}
 function prC(c){return (+c||0).toFixed(2).replace('.',',');}
 function prE(v){v=+v||0;return (Math.abs(v)>=100?v.toFixed(0):v.toFixed(2)).replace('.',',');}
 function prP(v){v=+v||0;return (v>=10?String(Math.round(v)):v.toFixed(1).replace('.',','));}
@@ -992,6 +994,7 @@ return h+'<div class="small">Gains <b>fictifs</b>, calculés avec nos cotes esti
 function rTips(){loadPro();var P=PRO;
 var h='<div class="pr"><div class="card pr-hero"><div class="pr-hk">Pronostics du site &middot; NHL</div><div class="pr-ht">Les joueurs à tenter ce soir</div>'+
 '<div class="pr-hs">Le site ne prend pas juste les plus gros % : il regarde aussi la <b>régularité</b> de chaque joueur cette saison et <b>ce que nos % ont vraiment donné</b> dans le passé, puis choisit le meilleur rapport chance / cote.</div>';
+if(P&&P.ok&&P.night&&prNuit(P.night))h+='<div class="pr-nt">&#128197; Matchs de la nuit du '+prNuit(P.night)+'</div>';
 if(P&&P.ok&&P.night)h+='<div class="pr-st'+(P.fige?' fg':'')+'">'+(P.fige?'&#128274; Figés depuis le début du 1er match'+(P.h0?' ('+esc(P.h0)+')':'')+' : ce sont eux qui comptent dans le bilan.':'&#8635; Mis à jour jusqu&#39;au 1er match'+(P.h0?' ('+esc(P.h0)+')':'')+', puis figés.')+(P.tard?' Publiés après le début des premiers matchs : seulement ceux qui n&#39;avaient pas commencé.':'')+'</div>';
 if(P&&P.ok&&P.att>0&&!P.fige)h+='<div class="pr-st">Lecture de la régularité de '+P.att+' joueur'+(P.att>1?'s':'')+' en cours&hellip; les pronos s&#39;affinent tout seuls.</div>';
 h+='<div class="pr-warn">&#9888;&#65039; Cotes <b>estimées</b>, marge des sites comprise : vérifie toujours la vraie cote sur ton site de paris.</div></div>';
