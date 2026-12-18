@@ -968,28 +968,50 @@ return '<div class="pr-pk'+(x.r?' res-'+x.r:'')+'"><div class="pr-top"><span cla
 '<div class="pr-mid"><span class="pr-mk mk'+esc(x.k)+'">'+esc(PRML[x.k]||x.k)+'</span><span class="pr-ch"><b>'+prP(x.pe)+'&nbsp;%</b> de chances</span>'+prRes(x.r)+'</div>'+
 '<div class="pr-bar"><span style="width:'+Math.max(2,Math.min(100,+x.pe||0))+'%"></span></div>'+(gc===true?prVal(x):'')+
 (w.length?'<div class="pr-why">'+esc(w[0])+'</div>'+(op&&w.length>1?'<ul class="pr-wl">'+w.slice(1).map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ul>':'')+(w.length>1?'<button class="pr-more" data-prw="'+esc(k)+'">'+(op?'Moins de détails':'+ '+(w.length-1)+' autre'+(w.length>2?'s':'')+' raison'+(w.length>2?'s':''))+'</button>':''):'')+'</div>';}
-function prCombo(c,T){
-if(!c)return '<div class="card pr-cb vide"><div class="pr-cbh"><span>Combiné &middot; cote visée '+T+'</span></div><div class="pr-e">Pas de combiné raisonnable ce soir : il faut au moins 2 matchs pas encore commencés avec des joueurs fiables.</div></div>';
-var cr=c.cr||c.c;
-return '<div class="card pr-cb t'+T+(c.r?' res-'+c.r:'')+'"><div class="pr-cbh"><span>Combiné &middot; cote visée '+T+'</span>'+prRes(c.r,1)+'</div>'+
-'<div class="pr-cbm"><div class="pr-cbc"><b>'+prC(c.c)+'</b><small>cote totale estimée</small></div><div class="pr-cbp"><b>1 chance sur '+(c.n||'?')+'</b><small>soit environ '+prP(c.pe)+'&nbsp;%</small></div></div>'+
+/* les tickets du site : ~50, ~100, ~250, ~500 ; plusieurs tickets par cote, on touche la carte pour passer au suivant (comme les fiches des matchs) */
+var PRCIB=[['c50',50],['c100',100],['c250',250],['c500',500]],PRTK={k:'c50',i:0,st:0},PRTKT=null;
+function prTks(P,k){return P&&P[k]?[P[k]].concat(((P.alt||{})[k])||[]):[];}
+function prTkT(k){for(var j=0;j<PRCIB.length;j++)if(PRCIB[j][0]===k)return PRCIB[j][1];return 50;}
+function prTkN(P){var n=0;PRCIB.forEach(function(z){n+=prTks(P,z[0]).length;});return n;}
+function prTkBody(c,T){var cr=c.cr||c.c,L=c.legs||[];
+return '<div class="pr-cbm"><div class="pr-cbc"><b>'+prC(c.c)+'</b><small>cote totale estimée</small></div><div class="pr-cbp"><b>1 chance sur '+(c.n||'?')+'</b><small>soit environ '+prP(c.pe)+'&nbsp;%</small></div></div>'+
 '<div class="pr-cbg">1&nbsp;€ misé &rarr; <b>'+prC(cr)+'&nbsp;€</b> si tout passe &middot; 5&nbsp;€ &rarr; <b>'+prE(5*cr)+'&nbsp;€</b></div>'+
-'<ol class="pr-legs">'+(c.legs||[]).map(function(x){return '<li class="'+(x.r?'res-'+x.r:'')+'"><span class="pr-lg">'+accLogo(x.eq)+'</span><div class="pr-lw"><b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b><small><em class="mk'+esc(x.k)+'">'+esc(PRML[x.k]||x.k)+'</em> &middot; '+prMatch(x)+'</small></div><span class="pr-lc">'+prC(x.c)+'</span>'+(x.r?'<i class="pr-ri '+x.r+'">'+(x.r==='g'?'&#10003;':(x.r==='p'?'&#10007;':'&#8634;'))+'</i>':'')+'</li>';}).join('')+'</ol>'+
-'<div class="small">'+(c.legs||[]).length+' joueurs, chacun dans un match différent (les sites de paris refusent souvent 2 paris du même match dans un combiné). <b>Tous</b> doivent passer'+(c.r?'.':' : d&#39;après le site, ce combiné passe environ 1 fois sur '+(c.n||'?')+'. C&#39;est une estimation : en vrai, c&#39;est souvent un peu moins.')+'</div></div>';}
+'<ol class="pr-legs">'+L.map(function(x){return '<li class="'+(x.r?'res-'+x.r:'')+'"><span class="pr-lg">'+accLogo(x.eq)+'</span><div class="pr-lw"><b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b><small><em class="mk'+esc(x.k)+'">'+esc(PRML[x.k]||x.k)+'</em> &middot; '+prMatch(x)+'</small></div><span class="pr-lc">'+prC(x.c)+'</span>'+(x.r?'<i class="pr-ri '+x.r+'">'+(x.r==='g'?'&#10003;':(x.r==='p'?'&#10007;':'&#8634;'))+'</i>':'')+'</li>';}).join('')+'</ol>'+
+'<div class="small">'+L.length+' joueurs, chacun dans un match différent (les sites de paris refusent souvent 2 paris du même match sur un ticket). <b>Tous</b> doivent passer'+(c.r?'.':' : d&#39;après le site, ce ticket passe environ 1 fois sur '+(c.n||'?')+'. C&#39;est une estimation : en vrai, c&#39;est souvent un peu moins.')+(T>=250&&!c.r?' <b>Très risqué</b> : si tu le joues, mise seulement une toute petite somme.':'')+'</div>';}
+function prTkDots(n,i){var h='<div class="bc-dots">';for(var j=0;j<n;j++)h+='<i'+(j===i?' class="on"':'')+'></i>';return h+'</div>';}
+function prTkFace(P,b,vide){var cl='pr-tkf'+(b?' b':'');if(vide)return '<div class="'+cl+' off"></div>';
+var k=PRTK.k,T=prTkT(k),L=prTks(P,k),n=L.length;if(PRTK.i>=n)PRTK.i=0;var c=L[PRTK.i];
+if(!c)return '<div class="'+cl+' t'+T+' vide"><div class="pr-cbh"><span>Ticket &middot; cote visée ~'+T+'</span></div><div class="pr-e" style="margin-top:8px">Pas de ticket raisonnable à cette cote ce soir : il faut assez de matchs pas encore commencés avec des joueurs fiables.</div>'+(PRCIB.some(function(z){return z[0]!==k&&prTks(P,z[0]).length;})?'<div class="pr-tkh">Choisis une autre cote juste au-dessus</div>':'')+'</div>';
+return '<div class="'+cl+' t'+T+(c.r?' res-'+c.r:'')+'"><div class="pr-cbh"><span>Ticket '+(PRTK.i+1)+' sur '+n+' &middot; cote visée ~'+T+'</span>'+prRes(c.r,1)+'</div>'+prTkBody(c,T)+
+'<div class="pr-tkh">'+(n>1?'&#8635; Touche le ticket pour voir le suivant':'Un seul ticket raisonnable à cette cote ce soir')+'</div>'+(n>1?prTkDots(n,PRTK.i):'')+'</div>';}
+function prTkChips(P){return '<div class="pr-tkt" role="group" aria-label="Cote visée">'+PRCIB.map(function(z){var n=prTks(P,z[0]).length,on=PRTK.k===z[0];
+return '<button data-prtk="'+z[0]+'" class="t'+z[1]+(on?' on':'')+'" aria-pressed="'+on+'"><b>~'+z[1]+'</b><small>'+(n?n+' ticket'+(n>1?'s':''):'aucun')+'</small></button>';}).join('')+'</div>';}
+function prTkCard(P){var st=PRTK.st,pair=st%2===0;
+return '<div class="pr-tkc" tabindex="0" role="button" aria-label="Voir le ticket suivant"><div class="pr-tki" style="transform:rotateY(-'+(st*180)+'deg)">'+(pair?prTkFace(P,0)+prTkFace(P,1,1):prTkFace(P,0,1)+prTkFace(P,1))+'</div></div>';}
+function prTkShow(c){var P=PRO,inner=c&&c.querySelector('.pr-tki');if(!P||!inner)return;var fs=inner.children;if(fs.length<2)return;
+PRTK.st++;var st=PRTK.st,pair=st%2===0,tgt=pair?fs[0]:fs[1],tmp=document.createElement('div');tmp.innerHTML=prTkFace(P,!pair);
+inner.replaceChild(tmp.firstChild,tgt);inner.style.transform='rotateY(-'+(st*180)+'deg)';
+clearTimeout(PRTKT);PRTKT=setTimeout(function(){var f=inner.children,h=f[PRTK.st%2===0?1:0];if(h&&h.className.indexOf(' off')<0){h.className+=' off';h.innerHTML='';}},650);}
+function prTkNext(c){var n=prTks(PRO,PRTK.k).length;if(n<2)return;PRTK.i=(PRTK.i+1)%n;prTkShow(c);}
+function prTkGo(k){if(!PRO||(k===PRTK.k&&!PRTK.i))return;PRTK.k=k;PRTK.i=0;var bs=document.querySelectorAll('[data-prtk]');
+for(var j=0;j<bs.length;j++){var on=bs[j].getAttribute('data-prtk')===k;bs[j].classList.toggle('on',on);bs[j].setAttribute('aria-pressed',String(on));}
+var c=document.querySelector('.pr-tkc');if(c)prTkShow(c);}
+function prTkBloc(P){return '<h2 id="pr-tk">Les tickets du site</h2><div class="pr-gi">Plusieurs joueurs sur <b>un seul ticket</b> (un combiné). Choisis la cote visée, puis <b>touche le ticket</b> pour passer au suivant : les tickets d&#39;une même cote n&#39;ont aucun joueur en commun.</div><div class="card pr-tkw">'+prTkChips(P)+prTkCard(P)+'</div>';}
 function prTb(P){var tb=P.tb||{},ks=['b','p','a','2'].filter(function(k){return tb[k]&&tb[k].length;});
 var h='<h2>Ce que nos % donnent vraiment</h2><div class="card pr-tb"><div class="small" style="margin-top:0">Pour chaque type de pari : ce qu&#39;ont vraiment donné les joueurs annoncés dans chaque tranche de %. C&#39;est ce qui permet au site de préférer les % qui passent le plus souvent.</div>';
 if(!ks.length)return h+'<div class="pr-e">Le suivi démarre : il faut au moins 30 cas par tranche. Ce tableau se remplit tout seul, soir après soir.</div></div>';
 ks.forEach(function(k){h+='<div class="pr-tbk"><div class="pr-tbt"><span class="pr-mk mk'+k+'">'+esc(PRML[k])+'</span></div>'+tb[k].map(function(r){var d=r[3]-r[2],cl=d>=3?'up':(d<=-3?'dn':'eq');
 return '<div class="pr-tbr"><span class="pr-tba">'+r[0]+'&ndash;'+r[1]+'&nbsp;% annoncés</span><span class="pr-tbv '+cl+'"><b>'+prP(r[3])+'&nbsp;%</b> réels</span><small>'+r[4]+' cas</small></div>';}).join('')+'</div>';});
 return h+'<div class="small">En vert : la tranche passe plus souvent qu&#39;annoncé. En rouge : moins souvent. Le site en tient compte tout seul.</div></div>';}
+function prTkDc(t){var w=t[0]||0,r=t[1]||0,p=t[2]||0;return '<i class="pr-dc '+(w?'g':(r>=p?'p':'a'))+'">&#127903; '+w+'/'+p+' ticket'+(p>1?'s':'')+(r<p?' &hellip;':'')+'</i>';}
 function prBil(B){var h='<h2>Bilan des pronos du site</h2>';
 if(!B||!B.nuits)return h+'<div class="card pr-bil"><div class="pr-e">Le bilan démarre avec la première soirée : les pronos sont figés au début du 1er match, puis vérifiés automatiquement après les matchs (passé, raté, ou remboursé si le joueur n&#39;a pas joué).</div></div>';
 var s=B.s||{n:0,g:0,gain:0},tx=s.n?Math.round(100*s.g/s.n):0;
 h+='<div class="card pr-bil"><div class="pr-bg"><div><b>'+s.g+'/'+s.n+'</b><small>pronos passés ('+tx+'&nbsp;%)</small></div><div><b>'+prP(s.att)+'&nbsp;%</b><small>chance annoncée en moyenne</small></div><div class="'+(s.gain>=0?'up':'dn')+'"><b>'+(s.gain>=0?'+':'&minus;')+prE(Math.abs(s.gain))+'&nbsp;€</b><small>gain fictif (1&nbsp;€ par prono)</small></div></div>';
 var S_=B.sec||{},OR=['surs','buteurs','c2','c3','c4','risques'];Object.keys(S_).forEach(function(k){if(OR.indexOf(k)<0)OR.push(k);});h+='<div class="pr-bs">'+OR.filter(function(k){return S_[k]&&S_[k].n;}).map(function(k){var o=S_[k];return '<div class="pr-bsr"><span>'+esc(o.t||k)+'</span><b>'+o.g+'/'+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>';}).join('');
-[['c50','Combiné ~50'],['c100','Combiné ~100']].forEach(function(z){var o=B[z[0]]||{n:0};if(!o.n)return;h+='<div class="pr-bsr"><span>'+z[1]+'</span><b>'+o.g+' gagné'+(o.g>1?'s':'')+' sur '+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>';});
+PRCIB.forEach(function(z){var o=B[z[0]]||{n:0};if(!o.n)return;h+='<div class="pr-bsr"><span>Tickets ~'+z[1]+'</span><b>'+o.g+' gagné'+(o.g>1?'s':'')+' sur '+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>';});
 h+='</div>';
-if((B.der||[]).length){h+='<div class="pr-der">'+B.der.map(function(n){var p=String(n.d||'').split('-');return '<div class="pr-dr"><span>'+(p.length===3?p[2]+'/'+p[1]:esc(n.d))+'</span><b>'+n.g+'/'+n.n+' passés</b>'+[['c50','~50'],['c100','~100']].map(function(z){var c=n[z[0]];if(!c)return '';var r=c[1];return '<i class="pr-dc '+(r||'a')+'">'+z[1]+' '+(r==='g'?'&#10003;':(r==='p'?'&#10007;':(r==='r'?'&#8634;':'&hellip;')))+'</i>';}).join('')+'</div>';}).join('')+'</div>';}
+if((B.der||[]).length){h+='<div class="pr-der">'+B.der.map(function(n){var p=String(n.d||'').split('-');return '<div class="pr-dr"><span>'+(p.length===3?p[2]+'/'+p[1]:esc(n.d))+'</span><b>'+n.g+'/'+n.n+' passés</b>'+(n.tk?prTkDc(n.tk):[['c50','~50'],['c100','~100']].map(function(z){var c=n[z[0]];if(!c)return '';var r=c[1];return '<i class="pr-dc '+(r||'a')+'">'+z[1]+' '+(r==='g'?'&#10003;':(r==='p'?'&#10007;':(r==='r'?'&#8634;':'&hellip;')))+'</i>';}).join(''))+'</div>';}).join('')+'</div>';}
 return h+'<div class="small">Gains <b>fictifs</b>, calculés avec nos cotes estimées : ton vrai résultat dépend des cotes de ton site. '+B.nuits+' soirée'+(B.nuits>1?'s':'')+' suivie'+(B.nuits>1?'s':'')+'.</div></div>';}
 function rTips(){loadPro();var P=PRO;
 var h='<div class="pr"><div class="card pr-hero"><div class="pr-hk">Pronostics du site &middot; NHL</div><div class="pr-ht">Les joueurs à tenter ce soir</div>'+
@@ -1001,18 +1023,19 @@ h+='<div class="pr-warn">&#9888;&#65039; Cotes <b>estimées</b>, marge des sites
 if(!P)return h+'<div class="status ld">Calcul des pronostics&hellip;</div></div>';
 if(!P.ok)return h+'<div class="status">Pronostics indisponibles pour le moment. Réessaie dans un instant.</div></div>';
 var npk=0,ngc=0,agc=false;(P.sec||[]).forEach(function(s){if(s.g==='cotes'){agc=true;ngc+=(s.p||[]).length;}else npk+=(s.p||[]).length;});
-if(npk||ngc||P.c50||P.c100){
-h+='<div class="pr-sum'+(agc?' q4':'')+'"><button data-prgo="pr-sel"><b>'+npk+'</b><small>joueurs à tenter</small></button>'+(agc?'<button data-prgo="pr-gc"><b>'+ngc+'</b><small>grosses cotes en simple</small></button>':'')+'<button data-prgo="pr-c50"><b>'+(P.c50?prC(P.c50.c):'&mdash;')+'</b><small>combiné ~50</small></button><button data-prgo="pr-c100"><b>'+(P.c100?prC(P.c100.c):'&mdash;')+'</b><small>combiné ~100</small></button></div>';
+var ntk=prTkN(P);
+if(npk||ngc||ntk){
+h+='<div class="pr-sum'+(agc?'':' q2')+'"><button data-prgo="pr-sel"><b>'+npk+'</b><small>joueurs à tenter</small></button>'+(agc?'<button data-prgo="pr-gc"><b>'+ngc+'</b><small>grosses cotes en simple</small></button>':'')+'<button data-prgo="pr-tk"><b>'+ntk+'</b><small>tickets de ~50 à ~500</small></button></div>';
 h+='<h2 id="pr-sel">Sélection du jour</h2>';
 var gcv=false,gcT='<h2 id="pr-gc">Grosses cotes en simple</h2><div class="pr-gi">Un <b>seul pari</b> à la fois, pas de combiné. Une cote suppose une chance (100 ÷ la cote : 2,00 &rarr; 50&nbsp;%, 3,00 &rarr; 33&nbsp;%). Dans chaque palier, le site choisit les joueurs où <b>il voit le plus de chances par rapport à ce que suppose la cote</b>.</div>';
 (P.sec||[]).forEach(function(s){if(!s.p||!s.p.length)return;
 if(s.g==='cotes'&&!gcv){gcv=true;h+=gcT;}
 h+='<div class="card pr-sec s-'+esc(s.k)+'">'+(s.b?'<div class="pr-sh pr-sht"><span class="pr-tier"><small>cote</small>'+esc(s.b)+'</span><span class="pr-shx"><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></span></div>':'<div class="pr-sh"><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></div>')+s.p.map(function(x){return prPick(x,!!s.b);}).join('')+'</div>';});
 if(agc&&!gcv)h+=gcT+'<div class="card"><div class="pr-e">Pas de grosse cote intéressante ce soir : aucun joueur n&#39;a assez de chances pour sa cote.</div></div>';
-h+='<h2>Les combinés</h2><div class="pr-cbs"><div id="pr-c50">'+prCombo(P.c50,50)+'</div><div id="pr-c100">'+prCombo(P.c100,100)+'</div></div>';}
+h+=prTkBloc(P);}
 else h+='<div class="card"><div class="pr-e">Pas de prono pour l&#39;instant : aucun match NHL pas encore commencé ce soir. Les pronos de la prochaine soirée arrivent dès que ses matchs sont au programme.</div></div>';
 h+=prTb(P)+prBil(P.bil);
-h+='<div class="card pr-rg"><b>Jouer doit rester un plaisir</b><div class="small">Un prono n&#39;est jamais une certitude : même à 70&nbsp;%, ça rate 3 fois sur 10, et un combiné à cote 50 ne passe qu&#39;une fois sur plusieurs dizaines. Ne mise que ce que tu peux te permettre de perdre. Les paris sont interdits aux moins de 18 ans. Besoin d&#39;aide&nbsp;? Joueurs Info Service : 09&nbsp;74&nbsp;75&nbsp;13&nbsp;13 (appel non surtaxé).</div></div>';
+h+='<div class="card pr-rg"><b>Jouer doit rester un plaisir</b><div class="small">Un prono n&#39;est jamais une certitude : même à 70&nbsp;%, ça rate 3 fois sur 10, et un ticket à cote 50 ne passe qu&#39;une fois sur plusieurs dizaines, et un ticket à 500 presque jamais : sur ceux-là, mise toujours très petit. Ne mise que ce que tu peux te permettre de perdre. Les paris sont interdits aux moins de 18 ans. Besoin d&#39;aide&nbsp;? Joueurs Info Service : 09&nbsp;74&nbsp;75&nbsp;13&nbsp;13 (appel non surtaxé).</div></div>';
 return h+'</div>';}
 function accPro(){var P=PRO;if(!P)loadPro();
 if(!P)return accTile('acc-wide acc-pr','Le prono du site','tips','<div class="acc-e">calcul en cours&hellip;</div>');
@@ -1022,11 +1045,14 @@ var c='';
 if(x)c+='<div class="acc-prp"><span class="pr-lg">'+accLogo(x.eq)+'</span><div class="pr-who"><b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b><small><em class="mk'+esc(x.k)+'">'+esc(PRML[x.k]||x.k)+'</em> &middot; '+prP(x.pe)+'&nbsp;% de chances</small></div><div class="pr-cote"><b>'+prC(x.c)+'</b><small>cote estimée</small></div></div>';
 else c+='<div class="acc-e">Pas de prono pour l&#39;instant : aucun match pas encore commencé.</div>';
 var gx=null;['c3','c2','c4'].forEach(function(k){(P.sec||[]).forEach(function(s){if(!gx&&s.k===k&&s.p&&s.p.length)gx=s.p[0];});});
-if(P.c50||P.c100||gx)c+='<div class="acc-prc">'+(gx?'<span class="gc">Grosse cote <b>'+prC(gx.c)+'</b> <small>'+esc(gx.n)+' &middot; '+esc(PRML[gx.k]||gx.k)+'</small></span>':'')+[['c50','~50'],['c100','~100']].map(function(z){var o=P[z[0]];return o?'<span>Combiné '+z[1]+' <b>'+prC(o.c)+'</b> <small>1 chance sur '+o.n+'</small></span>':'';}).join('')+'</div>';
+if(prTkN(P)||gx)c+='<div class="acc-prc">'+(gx?'<span class="gc">Grosse cote <b>'+prC(gx.c)+'</b> <small>'+esc(gx.n)+' &middot; '+esc(PRML[gx.k]||gx.k)+'</small></span>':'')+PRCIB.map(function(z){var o=P[z[0]];return o?'<span class="tk t'+z[1]+'">Ticket ~'+z[1]+' <b>'+prC(o.c)+'</b></span>':'';}).join('')+'</div>';
 return accTile('acc-wide acc-pr','Le prono du site'+(P.fige?' &middot; figé':''),'tips',c);}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
 var b=t.closest('[data-prw]');if(b){var k=b.getAttribute('data-prw');if(PROW[k])delete PROW[k];else PROW[k]=1;render();return;}
+var tk=t.closest('[data-prtk]');if(tk){prTkGo(tk.getAttribute('data-prtk'));return;}
+var tc=t.closest('.pr-tkc');if(tc){if(!t.closest('[data-pid]'))prTkNext(tc);return;}
 var g=t.closest('[data-prgo]');if(g){var el=document.getElementById(g.getAttribute('data-prgo'));if(el){try{el.scrollIntoView({block:'start',behavior:'smooth'});}catch(er){el.scrollIntoView();}}}});
+document.addEventListener('keydown',function(e){var t=e.target;if((e.key==='Enter'||e.key===' ')&&t&&t.classList&&t.classList.contains('pr-tkc')){e.preventDefault();prTkNext(t);}});
 function rAccueil(w){var an=S.an||[],L=S.live||[],h='<div class="acc">';
 var lg=w==='n'?'NHL':ligNom();
 // 1) le match a suivre : un match en direct, sinon le plus serre du jour

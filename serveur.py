@@ -3038,7 +3038,18 @@ PR_KB=40.0        # suivi par tranche : il faut ~40 reussites attendues avant de
 PR_KR=12.0        # regularite : prudence sur peu de matchs
 PR_KM=30.0        # bilan des pronos par type de pari
 PR_BANDES=((0,10),(10,20),(20,30),(30,40),(40,50),(50,60),(60,70),(70,101))
-PR_CIBLES=(("c50",50.0),("c100",100.0))
+PR_CIBLES=(("c50",50.0),("c100",100.0),("c250",250.0),("c500",500.0))
+PR_NTK=3          # tickets proposes pour chaque cote visee (des joueurs differents d'un ticket a l'autre)
+PR_MAXJ={"c50":7,"c100":7,"c250":8,"c500":9}     # nombre de matchs maximum dans un ticket
+PR_LEGK=("pid","n","eq","opp","dom","mid","h","utc","k","pf","pe","p0","c","cf")
+def _pr_leg(x): return {k:x[k] for k in PR_LEGK if k in x}
+def _pr_tks(D):
+    """Tous les tickets d'une soiree : (cote visee, ticket). Le 1er de chaque cote est D[ck], les suivants dans D["alt"][ck]."""
+    for ck,_T in PR_CIBLES:
+        c=D.get(ck)
+        if isinstance(c,dict): yield ck,c
+        for t in ((D.get("alt") or {}).get(ck) or []):
+            if isinstance(t,dict): yield ck,t
 PR_SECTIONS=(("surs","Les plus sûrs","de grosses chances, une petite cote : l'idéal pour débuter",lambda x:x["pe"]>=55 and x["c"]>=1.25,4),
              ("buteurs","Buteurs à tenter","marque un but pendant le match",lambda x:x["k"]=="b" and x["pe"]>=28,4),
              # grosses cotes en simple (1 seul pari, pas de combine) : dans chaque palier, les joueurs ou le site voit le plus de chances
@@ -3239,6 +3250,15 @@ def pr_combine(cands,T,lo=0.88,hi=1.2,maxj=7):
     if not best: return None
     ch=sorted(best[1],key=lambda x:x["utc"]); P=math.exp(sum(math.log(x["pe"]/100.0) for x in ch))
     return {"T":int(T),"legs":[dict(x) for x in ch],"c":round(best[2],2),"pe":round(100*P,2),"n":max(1,int(round(1/P))) if P>0 else None}
+def pr_tickets(cands,ck,T):
+    """Jusqu'a PR_NTK tickets autour de la cote T : le meilleur, puis le meilleur sans les joueurs deja pris, etc."""
+    out=[]; pris=set()
+    for i in range(PR_NTK):
+        t=pr_combine([x for x in cands if x["pid"] not in pris],T,maxj=PR_MAXJ.get(ck,7))
+        if not t: break
+        t["legs"]=[_pr_leg(x) for x in t["legs"]]; t["i"]=i+1
+        out.append(t); pris|={x["pid"] for x in t["legs"]}
+    return out
 def _pr_t0(d):
     t0=None
     for a in (d or {}).get("an") or []:
@@ -3262,7 +3282,11 @@ def pr_calcul(d):
             o={"k":key,"t":titre,"s":sous,"p":[dict(x) for x in L]}
         sec.append(o)
     out={"night":d.get("night") or "","maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M"),"sec":sec,"nm":nm,"nc":len(cands),"att":att}
-    for k,T in PR_CIBLES: out[k]=pr_combine(cands,T)
+    out["alt"]={}
+    for k,T in PR_CIBLES:
+        L=pr_tickets(cands,k,T)
+        out[k]=L[0] if L else None
+        if len(L)>1: out["alt"][k]=L[1:]
     t0=_pr_t0(d)
     if t0: out["t0"]=t0.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"); out["h0"]=t0.astimezone(FUSEAU).strftime("%H:%M")
     return out
@@ -3333,8 +3357,8 @@ def pr_du_soir():
             res=pr_calcul(d)
             if commence:
                 res["fige"]=1; res["tard"]=1      # publies apres le debut du 1er match : seulement les matchs pas encore commences
-            h=hashlib.sha256(json.dumps([res.get("sec"),res.get("c50"),res.get("c100")],sort_keys=True).encode("utf-8")).hexdigest()
-            if (res["sec"] and any(s["p"] for s in res["sec"])) or res.get("c50") or res.get("c100"):
+            h=hashlib.sha256(json.dumps([res.get("sec"),res.get("alt")]+[res.get(k_) for k_,_T in PR_CIBLES],sort_keys=True).encode("utf-8")).hexdigest()
+            if (res["sec"] and any(s["p"] for s in res["sec"])) or any(res.get(k_) for k_,_T in PR_CIBLES):
                 if commence or _pr_sv["k"]!=night or _pr_sv["h"]!=h or time.time()-_pr_sv["t"]>600:
                     try:
                         _pr_ecrit(night,res,1 if commence else 0); _pr_sv.update(k=night,h=h,t=time.time())
@@ -3344,9 +3368,7 @@ def pr_du_soir():
 def _pr_jambes(D):
     L=[]
     for s in D.get("sec") or []: L+=[x for x in s.get("p") or [] if isinstance(x,dict)]
-    for ck,_T in PR_CIBLES:
-        c=D.get(ck)
-        if isinstance(c,dict): L+=[x for x in c.get("legs") or [] if isinstance(x,dict)]
+    for _ck,c in _pr_tks(D): L+=[x for x in c.get("legs") or [] if isinstance(x,dict)]
     return L
 _pr_fe={}
 def pr_regle():
@@ -3382,9 +3404,8 @@ def pr_regle():
                     gg=fe.get(str(x.get("pid"))); x["r"]="r" if gg is None else ("g" if _pr_ok(x.get("k"),int(gg[0]),int(gg[1])) else "p"); change=True
                 else: att+=1
             else: att+=1
-        for ck,_T in PR_CIBLES:
-            c=D.get(ck)
-            if not isinstance(c,dict) or c.get("r"): continue
+        for _ck,c in _pr_tks(D):
+            if c.get("r"): continue
             R_=[x.get("r") for x in c.get("legs") or []]
             if "p" in R_: c["r"]="p"; change=True
             elif R_ and all(R_):
@@ -3405,7 +3426,8 @@ _prb={"t":0.0,"d":None}
 def pr_bilan():
     """Bilan honnete des pronos du site (cotes estimees, mise fictive de 1 EUR par prono)."""
     if _prb["d"] is not None and time.time()-_prb["t"]<600: return _prb["d"]
-    B={"nuits":0,"s":{"n":0,"g":0,"r":0,"att":0.0,"gain":0.0},"sec":{},"mk":{},"c50":{"n":0,"g":0,"gain":0.0},"c100":{"n":0,"g":0,"gain":0.0},"der":[]}
+    B={"nuits":0,"s":{"n":0,"g":0,"r":0,"att":0.0,"gain":0.0},"sec":{},"mk":{},"der":[]}
+    for ck,_T in PR_CIBLES: B[ck]={"n":0,"g":0,"gain":0.0}
     try: rows=DB.q("SELECT night,data FROM prono WHERE lg=? AND fige=1 ORDER BY night DESC LIMIT 120",("nhl",),"all") or []
     except Exception as e:
         print("pronostics bilan KO",e)
@@ -3434,17 +3456,20 @@ def pr_bilan():
             m[0]+=1 if x["r"]=="g" else 0; m[1]+=float(x.get("p0") or x.get("pe") or 0)/100.0; m[2]+=1
         for ck,_T in PR_CIBLES:
             c=D.get(ck)
-            if isinstance(c,dict):
-                ln[ck]=[c.get("c"),c.get("r") or ""]
-                if c.get("r") in ("g","p"):
-                    joue=True; Bc=B[ck]; Bc["n"]+=1
-                    if c["r"]=="g": Bc["g"]+=1; Bc["gain"]+=float(c.get("cr") or c.get("c") or 1)-1
-                    else: Bc["gain"]-=1
+            if isinstance(c,dict): ln[ck]=[c.get("c"),c.get("r") or ""]
+        tk=[0,0,0]       # tickets de la soiree : gagnes, regles, proposes
+        for ck,c in _pr_tks(D):
+            tk[2]+=1
+            if c.get("r") in ("g","p"):
+                joue=True; Bc=B[ck]; Bc["n"]+=1; tk[1]+=1
+                if c["r"]=="g": Bc["g"]+=1; tk[0]+=1; Bc["gain"]+=float(c.get("cr") or c.get("c") or 1)-1
+                else: Bc["gain"]-=1
+        if tk[2]: ln["tk"]=tk
         if joue:
             B["nuits"]+=1
             if len(B["der"])<10: B["der"].append(ln)
     B["s"]["att"]=round(B["s"]["att"]/B["s"]["n"],1) if B["s"]["n"] else 0
-    for o in [B["s"],B["c50"],B["c100"]]+list(B["sec"].values()): o["gain"]=round(o["gain"],2)
+    for o in [B["s"]]+[B[ck] for ck,_T in PR_CIBLES]+list(B["sec"].values()): o["gain"]=round(o["gain"],2)
     _prb.update(d=B,t=time.time())
     return B
 def pr_payload():
@@ -3830,7 +3855,7 @@ def nhl_diag():
         pr_=_prx.get("d") or {}; B_=_prb.get("d") or {}
         npk=sum(len(x.get("p") or []) for x in pr_.get("sec") or [])
         ngc=sum(len(x.get("p") or []) for x in pr_.get("sec") or [] if x.get("g")=="cotes")
-        cc=" · ".join("combiné ~%d : %s"%(T_,("cote %.2f"%pr_[k_]["c"]).replace(".",",") if isinstance(pr_.get(k_),dict) else "aucun") for k_,T_ in PR_CIBLES)
+        cc=" · ".join("ticket ~%d : %s"%(T_,(("cote %.2f"%pr_[k_]["c"]).replace(".",",")+" (%d ticket%s)"%(1+len((pr_.get("alt") or {}).get(k_) or []),"s" if (pr_.get("alt") or {}).get(k_) else "")) if isinstance(pr_.get(k_),dict) else "aucun") for k_,T_ in PR_CIBLES)
         rep["lignes"].append(("Pronostics du site",(("ce soir : %d pronos (dont %d grosses cotes en simple) · %s%s%s"%(npk,ngc,cc," · figés" if pr_.get("fige") else "",
                                   (" · nuit du %s/%s"%(str(pr_.get("night"))[8:10],str(pr_.get("night"))[5:7])) if NIGHT_RE.match(str(pr_.get("night") or "")) else "")) if pr_ else "pas encore calculés (ouvre l'onglet Pronostics)")+
                               " · régularité des joueurs : %d lue(s), %d ratée(s), %d en attente"%(_prg_st["ok"],_prg_st["ko"],len(_prg_q))+" · bilan : %d soirée(s)"%int(B_.get("nuits") or 0)))
