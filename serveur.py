@@ -1577,7 +1577,8 @@ class Store:
                           "CREATE INDEX IF NOT EXISTS prev_night ON prev(night)",
                           "CREATE TABLE IF NOT EXISTS pj(lg TEXT NOT NULL,gid TEXT NOT NULL,pid TEXT NOT NULL,night TEXT NOT NULL,mid TEXT,nom TEXT,eq TEXT,opp TEXT,dom INTEGER,pos TEXT,ln INTEGER,xg REAL,obcm REAL,osv REAL,rep INTEGER,orep INTEGER,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,g INTEGER,a INTEGER,jou INTEGER,created BIGINT NOT NULL,PRIMARY KEY(lg,gid,pid))",
                           "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)",
-                          "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)"):
+                          "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)",
+                          "CREATE TABLE IF NOT EXISTS prono(lg TEXT NOT NULL,night TEXT NOT NULL,data TEXT NOT NULL,fige INTEGER NOT NULL DEFAULT 0,regle INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,maj BIGINT NOT NULL,PRIMARY KEY(lg,night))"):
                     self._run(q)
                 for c_ in ("pep","fb","fa","fp","cb","ca","cp"):     # cb, ca, cp : % final avant la correction automatique     # fb, fa, fp : % final NHL (but, passe, point) affiche sur les cartes
                     try: self._run("ALTER TABLE pj ADD COLUMN IF NOT EXISTS "+c_+" INTEGER" if self.kind=="postgres" else "ALTER TABLE pj ADD COLUMN "+c_+" INTEGER")
@@ -1823,6 +1824,9 @@ def suivi():
     except Exception as e: print("suivi Liiga KO",e)
     try: pj_regle()
     except Exception as e: print("suivi joueurs KO",e)
+    try:
+        pr_du_soir(); pr_regle()      # pronos du site : enregistres avant le 1er match, regles apres
+    except Exception as e: print("pronostics du site KO",type(e).__name__,e)
     try: cx_rattrapage()
     except Exception as e: print("rattrapage KO",e)
 TRANCHES=((50,60),(60,70),(70,80),(80,101))
@@ -3016,6 +3020,408 @@ def nhl_final(r,eq,cl):
     r["nf"]=1
     if NX: r["nx"]=NX
     if tot and attente>tot*0.3: r["fz"]=1      # formes pas encore toutes lues : le suivi attend un peu
+# ---- PRONOSTICS DU SITE (NHL) : les joueurs a tenter ce soir + un combine autour de la cote 50 et un autour de 100 ----
+# Le choix ne se fait PAS seulement sur le % le plus haut. Pour chaque pari possible (buteur, 1 point ou +, 1 passe ou +,
+# 2 points ou +), la « chance estimee » part du % final du joueur puis tient compte de :
+#  1) sa REGULARITE cette saison : sur ses matchs, combien de fois il a vraiment marque / fait un point..., compare a ce
+#     que donnerait le hasard avec la meme moyenne (un joueur regulier passe plus souvent qu'un joueur « tout ou rien ») ;
+#  2) le SUIVI : ce que nos % de la meme tranche ont vraiment donne, pour ce type de pari ;
+#  3) le BILAN des pronos du site eux-memes, type de pari par type de pari ;
+#  4) la confiance du calcul (absents, retour de blessure, matchs manques, donnees faibles : ecartes).
+# Les cotes sont ESTIMEES comme sur un site de paris francais (marge du site comprise) : a verifier sur son site.
+PR_M=(("b","but",0,"Buteur"),("p","point",2,"1 point ou +"),("a","passe",1,"1 passe ou +"),("2","p2",3,"2 points ou +"))
+PR_LAB={k:l for k,_f,_i,l in PR_M}
+PR_MIN={"b":18,"p":35,"a":22,"2":10}      # % final minimum pour etre propose
+PR_GAMMA=0.88     # marge des sites : la chance « cachee » dans la cote = p puissance 0,88 (plus forte sur les petites chances, comme en vrai)
+PR_BK=0.25        # un site de paris voit presque tout ce que voit le % final (gardien, forme...) : sa chance = 1/4 % de base, 3/4 % final
+PR_KB=40.0        # suivi par tranche : il faut ~40 reussites attendues avant de beaucoup corriger
+PR_KR=12.0        # regularite : prudence sur peu de matchs
+PR_KM=30.0        # bilan des pronos par type de pari
+PR_BANDES=((0,10),(10,20),(20,30),(30,40),(40,50),(50,60),(60,70),(70,101))
+PR_CIBLES=(("c50",50.0),("c100",100.0))
+PR_SECTIONS=(("surs","Les plus sûrs","de grosses chances, une petite cote : l'idéal pour débuter",lambda x:x["pe"]>=55 and x["c"]>=1.25,4),
+             ("buteurs","Buteurs à tenter","marque un but pendant le match",lambda x:x["k"]=="b" and x["pe"]>=28,4),
+             # grosses cotes en simple (1 seul pari, pas de combine) : dans chaque palier, les joueurs ou le site voit le plus de chances
+             # par rapport a ce que suppose la cote (avantage), au plus pres de la cote visee
+             ("c2","Cote autour de 2","un seul pari, cote de 1,75 à 2,40 : ça passe à peu près 1 fois sur 2",lambda x:1.75<=x["c"]<2.45 and x["pe"]>=33,3,"≈ 2",2.0),
+             ("c3","Cote autour de 3","un seul pari, cote de 2,55 à 3,70 : ça passe à peu près 1 fois sur 3",lambda x:2.55<=x["c"]<3.75 and x["pe"]>=22,3,"≈ 3",3.0),
+             ("c4","Cote 4 et plus","plus risqué, plus gros gain : ça passe 1 fois sur 4 ou moins",lambda x:3.75<=x["c"]<=10 and x["pe"]>=10,3,"4 +",5.0))
+PR_GROUPE={"c2":"cotes","c3":"cotes","c4":"cotes"}
+PR_LAMBDA=0.4     # grosses cotes : petite preference pour la cote visee (2, 3 ou 5)
+def _pr_avantage(x,T):
+    """Chance vue par le site / chance que suppose le site de paris (sans sa marge), moins un petit ecart a la cote visee."""
+    return x["pe"]/max(0.5,float(x.get("pb") or x["pe"]))-PR_LAMBDA*abs(math.log(max(1.01,x["c"])/T))
+PR_VERBE={"b":"a marqué","p":"au moins 1 point","a":"au moins 1 passe","2":"2 points ou +"}
+def _pr_bande(v):
+    for j,(a_,b_) in enumerate(PR_BANDES):
+        if a_<=v<b_: return j
+    return len(PR_BANDES)-1
+def pr_arrondi(c):
+    s=0.01 if c<2 else (0.05 if c<4 else (0.1 if c<10 else (0.5 if c<20 else 1.0)))
+    return round(round(c/s)*s,2)
+def pr_cote(pb):
+    """Cote qu'afficherait a peu pres un site de paris pour une chance pb (entre 0 et 1), marge comprise."""
+    q=max(0.012,min(0.97,float(pb)))**PR_GAMMA
+    return max(1.05,min(50.0,pr_arrondi(1.0/q)))
+def _pr_ok(k,g,a):
+    return g>0 if k=="b" else (a>0 if k=="a" else (g+a>0 if k=="p" else g+a>=2))
+# -- regularite de la saison (journal de matchs, lu en arriere-plan, garde 6 h) --
+_prg={}; _prg_q=[]; _prg_lk=threading.Lock(); _prg_st={"th":None,"ok":0,"ko":0}
+def pr_regul(pid,lire=True):
+    pid=str(pid); c=_prg.get(pid)
+    if c and time.time()-c[0]<6*3600: return c[1]
+    if lire:
+        with _prg_lk:
+            if pid not in _prg_q and len(_prg_q)<400: _prg_q.append(pid)
+            th=_prg_st["th"]
+            if th is None or not th.is_alive():
+                th=threading.Thread(target=_prg_worker,daemon=True); _prg_st["th"]=th; th.start()
+    return c[1] if c else None
+def _prg_calc(L):
+    G=sorted([x for x in L or [] if isinstance(x,dict) and x.get("gameDate")],key=lambda x:str(x.get("gameDate")),reverse=True)
+    def v(x,k): return int(_n(x.get(k)))
+    def hits(S_): return [sum(1 for x in S_ if v(x,"goals")>0),sum(1 for x in S_ if v(x,"assists")>0),sum(1 for x in S_ if v(x,"points")>0),sum(1 for x in S_ if v(x,"points")>=2)]
+    return {"n":len(G),"h":hits(G),"t":[sum(v(x,"goals") for x in G),sum(v(x,"assists") for x in G),sum(v(x,"points") for x in G)],"n10":min(10,len(G)),"h10":hits(G[:10])}
+def _prg_worker():
+    while True:
+        with _prg_lk:
+            if not _prg_q:
+                _prg_st["th"]=None; return
+            pid=_prg_q.pop(0)
+        c=_prg.get(pid)
+        if c and time.time()-c[0]<6*3600: continue
+        try:
+            L,_ps=_glog(pid,_saison_nhl(),2)
+            r=_prg_calc(L)
+            if r["n"]: _prg[pid]=(time.time(),r); _prg_st["ok"]+=1
+            else:
+                _prg[pid]=(time.time()-5*3600,c[1] if c else None); _prg_st["ko"]+=1     # nouvel essai dans 1 h
+        except Exception as e:
+            _prg_st["ko"]+=1; print("regularite joueur KO",pid,type(e).__name__,str(e)[:80])
+            _prg[pid]=(time.time()-5*3600,c[1] if c else None)
+        _purge(_prg,1500,300)
+        time.sleep(0.4)
+def _pr_freg(R,i):
+    """Regularite : reussites reelles / reussites qu'aurait donnees le hasard avec la meme moyenne (avec prudence)."""
+    if not R or (R.get("n") or 0)<5: return 1.0
+    n=float(R["n"]); h=R["h"][i]; t=R["t"]
+    lam=(t[0],t[1],t[2],t[2])[i]/n
+    e=n*((1-math.exp(-lam)) if i<3 else (1-math.exp(-lam)*(1+lam)))
+    return max(0.88,min(1.12,(h+PR_KR)/(e+PR_KR)))
+# -- ce que nos % finals de chaque tranche ont vraiment donne (par type de pari) --
+_prc={"t":0.0,"d":None}
+def pr_calib():
+    if _prc["d"] is not None and time.time()-_prc["t"]<1800: return _prc["d"]
+    C={k:[[0,0.0,0] for _ in PR_BANDES] for k,_f,_i,_l in PR_M}
+    try:
+        debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
+        for fb,fa,fp,g,a in DB.q("SELECT fb,fa,fp,g,a FROM pj WHERE lg=? AND jou=1 AND fb IS NOT NULL AND fa IS NOT NULL AND fp IS NOT NULL AND night>=? LIMIT 60000",("nhl",debut),"all") or []:
+            g,a=int(g or 0),int(a or 0)
+            for k,v,ok in (("b",fb,g>0),("a",fa,a>0),("p",fp,g+a>0),("2",_p2(fp),g+a>=2)):
+                v=int(v or 0); c=C[k][_pr_bande(v)]; c[0]+=1 if ok else 0; c[1]+=min(0.97,v/100.0); c[2]+=1
+    except Exception as e:
+        print("pronostics : suivi par tranche KO",e)
+        if _prc["d"] is not None:
+            _prc["t"]=time.time()-1500; return _prc["d"]
+    _prc.update(d=C,t=time.time()); return C
+def pr_tranches():
+    """Pour la page : par type de pari, ce que nos % de chaque tranche ont vraiment donne (30 cas suivis au moins)."""
+    C=pr_calib(); out={}
+    for k,_f,_i,lab in PR_M:
+        L=[]
+        for j,(a_,b_) in enumerate(PR_BANDES):
+            o,e,n=C[k][j]
+            if n>=30: L.append([a_,min(b_,100),round(100.0*e/n,1),round(100.0*o/n,1),n])
+        if L: out[k]=L
+    return out
+# -- pourquoi ce joueur (phrases simples) --
+def _pr_why(p,k,i,R,cb,a_b):
+    w=[]
+    if R and (R.get("n") or 0)>=5:
+        n=R["n"]; h=R["h"][i]
+        s="Cette saison : %s dans %d de ses %d matchs (%d\u00a0%%)"%(PR_VERBE[k],h,n,int(round(100.0*h/n)))
+        if R.get("n10",0)>=5: s+=" · %d sur ses %d derniers"%(R["h10"][i],R["n10"])
+        w.append(s)
+    if cb and cb[2]>=30:
+        w.append("Nos %% de %d à %d\u00a0%% en « %s » ont passé %d\u00a0%% du temps (%d cas suivis)"%(a_b[0],min(a_b[1],100),PR_LAB[k],int(round(100.0*cb[0]/cb[2])),cb[2]))
+    j_=min(i,2); FX={z[0]:z[1:] for z in (p.get("fx") or []) if isinstance(z,list) and len(z)>=4}
+    for key,seuil,txt_ in (("gar",1.05,"Gardien adverse prenable ce soir"),("pp",1.04,"Bon jeu de puissance face à une équipe qui encaisse en infériorité"),
+                           ("forme",1.04,"En forme sur ses derniers matchs"),("role",1.05,"Temps de jeu en hausse"),("sit",1.05,"Le contexte du match l'avantage"),
+                           ("hist",1.05,"Fait souvent mieux que nos % (suivi)")):
+        try:
+            if key in FX and float(FX[key][j_])>=seuil: w.append(txt_)
+        except Exception: pass
+    if p.get("cf")==2: w.append("Calcul très fiable (confiance élevée)")
+    return w[:5]
+def pr_candidats(d,now=None):
+    """Tous les paris possibles ce soir (matchs pas encore commences), avec chance estimee et cote estimee."""
+    now=now or datetime.now(timezone.utc)
+    C=pr_calib()
+    try: MK=pr_bilan().get("mk") or {}
+    except Exception as e:
+        print("pronostics bilan KO",e); MK={}
+    out=[]; nm=0; att=0
+    for a in (d or {}).get("an") or []:
+        if a.get("gt") not in (None,3) or not a.get("id"): continue
+        try:
+            dep=datetime.fromisoformat(str(a.get("utc") or "").replace("Z","+00:00"))
+            if dep.tzinfo is None: dep=dep.replace(tzinfo=timezone.utc)
+        except Exception: continue
+        if now>=dep-timedelta(minutes=5): continue
+        nm+=1
+        for cote,L in (("d",a.get("jd")),("e",a.get("je"))):
+            moi,lui=(a.get("dom"),a.get("ext")) if cote=="d" else (a.get("ext"),a.get("dom"))
+            for p in L or []:
+                pid=str(p.get("id") or "")
+                if not pid or p.get("cf") is None or p.get("cf")==0 or p.get("ab") or p.get("mq") or p.get("bl"): continue
+                if not any(int(p.get(f) or 0)>=PR_MIN[k] for k,f,_i,_l in PR_M): continue
+                R=pr_regul(pid)
+                if R is None: att+=1
+                b0=p.get("b0") if isinstance(p.get("b0"),list) and len(p.get("b0"))>=4 else None
+                for k,f,i,lab in PR_M:
+                    pf=int(p.get(f) or 0)
+                    if pf<PR_MIN[k]: continue
+                    pbase=int(_n(b0[i])) if b0 else pf
+                    fr=_pr_freg(R,i)
+                    j=_pr_bande(pf); cb=C[k][j]; fbd=max(0.8,min(1.2,(cb[0]+PR_KB)/(cb[1]+PR_KB)))
+                    mk=MK.get(k) or [0,0.0,0]; fm=max(0.85,min(1.15,(mk[0]+PR_KM)/(mk[1]+PR_KM)))
+                    fc=1.0 if p.get("cf")==2 else 0.97
+                    lo,hi=pf/100.0*0.75,pf/100.0*1.25          # toutes corrections reunies : jamais plus de 25 % d'ecart avec le % final
+                    p0=min(0.95,max(lo,min(hi,pf/100.0*fr*fbd*fc)))
+                    pe=min(0.95,max(lo,min(hi,p0*fm)))
+                    # le site de paris connait aussi les vraies chances (la correction du suivi s'applique a sa cote) ;
+                    # la regularite du joueur et le bilan de nos pronos restent l'avantage propre du site
+                    pb=min(0.95,(PR_BK*pbase+(1-PR_BK)*pf)/100.0*fbd); c=pr_cote(pb)
+                    x={"pid":pid,"n":(p.get("nom") or "")[:40],"eq":moi,"opp":lui,"dom":cote=="d","mid":a.get("id"),"h":a.get("heure") or "","utc":a.get("utc") or "",
+                       "k":k,"pf":pf,"pe":round(pe*100,1),"p0":round(p0*100,1),"pb":round(pb*100,1),"c":c,"ev":round(pe*c,3),"cf":p.get("cf"),"po":"D" if str(p.get("poste") or "").startswith("Def") else "F",
+                       "why":_pr_why(p,k,i,R,cb,PR_BANDES[j])}
+                    if R and (R.get("n") or 0)>=5: x["reg"]=[R["h"][i],R["n"],R["h10"][i],R["n10"]]
+                    if abs(fr-1)>=0.005: x["fr"]=round(fr,3)
+                    if abs(fbd-1)>=0.005: x["fb"]=round(fbd,3)
+                    if cb[2]>=30: x["tb"]=[PR_BANDES[j][0],min(PR_BANDES[j][1],100),round(100.0*cb[0]/cb[2],1),cb[2]]
+                    out.append(x)
+    return out,nm,att
+def _pr_choisir(cands,flt,nmax,deja,par_match=2,cle=None):
+    out=[]; pm={}
+    for x in sorted([x for x in cands if flt(x)],key=cle or (lambda x:(-x["ev"],-x["pe"]))):
+        if x["pid"] in deja or pm.get(x["mid"],0)>=par_match: continue
+        out.append(x); deja.add(x["pid"]); pm[x["mid"]]=pm.get(x["mid"],0)+1
+        if len(out)>=nmax: break
+    return out
+def pr_combine(cands,T,lo=0.88,hi=1.2,maxj=7):
+    """Combine autour de la cote T : un seul joueur par match (regle des sites de paris), la plus grosse chance de passer
+    pour cette cote (= le meilleur rapport chance / cote). Petit bonus aux combines courts : moins de choses qui peuvent rater."""
+    by={}
+    for x in cands:
+        if x["pe"]>=18 and x["c"]>=1.15: by.setdefault(x["mid"],[]).append(x)
+    opts=[sorted(L,key=lambda x:(-x["ev"],-x["pe"]))[:8] for L in by.values()]
+    if len(opts)<2: return None
+    STEP=0.025; NB=int(math.log(T*hi)/STEP)+2
+    E={(0,0):(0.0,())}
+    for L in opts:
+        N=dict(E)
+        for (nj,b),(sp,ch) in E.items():
+            if nj>=maxj: continue
+            for x in L:
+                b2=b+int(round(math.log(x["c"])/STEP))
+                if b2>NB: continue
+                s2=sp+math.log(x["pe"]/100.0); k2=(nj+1,b2)
+                if k2 not in N or N[k2][0]<s2: N[k2]=(s2,ch+(x,))
+        E=N
+    best=None
+    for (nj,b),(sp,ch) in E.items():
+        if nj<2: continue
+        tot=1.0
+        for x in ch: tot*=x["c"]
+        if not (T*lo<=tot<=T*hi): continue
+        sc=sp-0.05*nj-1.5*abs(math.log(tot/T))      # au plus pres de la cote visee
+        if best is None or sc>best[0]: best=(sc,ch,tot)
+    if not best: return None
+    ch=sorted(best[1],key=lambda x:x["utc"]); P=math.exp(sum(math.log(x["pe"]/100.0) for x in ch))
+    return {"T":int(T),"legs":[dict(x) for x in ch],"c":round(best[2],2),"pe":round(100*P,2),"n":max(1,int(round(1/P))) if P>0 else None}
+def _pr_t0(d):
+    t0=None
+    for a in (d or {}).get("an") or []:
+        if a.get("gt") not in (None,3): continue
+        try:
+            dep=datetime.fromisoformat(str(a.get("utc") or "").replace("Z","+00:00"))
+            if dep.tzinfo is None: dep=dep.replace(tzinfo=timezone.utc)
+        except Exception: continue
+        if t0 is None or dep<t0: t0=dep
+    return t0
+def pr_calcul(d):
+    cands,nm,att=pr_candidats(d)
+    sec=[]; deja=set()
+    for S_ in PR_SECTIONS:
+        key,titre,sous,flt,nmax=S_[:5]
+        if key in PR_GROUPE:
+            T_=S_[6]; L=_pr_choisir(cands,flt,nmax,deja,cle=lambda x,T_=T_:(-_pr_avantage(x,T_),-x["pe"]))
+            o={"k":key,"t":titre,"s":sous,"p":[dict(x,va=round(_pr_avantage(x,T_),3)) for x in L],"g":PR_GROUPE[key],"b":S_[5],"T":T_}
+        else:
+            L=_pr_choisir(cands,flt,nmax,deja)
+            o={"k":key,"t":titre,"s":sous,"p":[dict(x) for x in L]}
+        sec.append(o)
+    out={"night":d.get("night") or "","maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M"),"sec":sec,"nm":nm,"nc":len(cands),"att":att}
+    for k,T in PR_CIBLES: out[k]=pr_combine(cands,T)
+    t0=_pr_t0(d)
+    if t0: out["t0"]=t0.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"); out["h0"]=t0.astimezone(FUSEAU).strftime("%H:%M")
+    return out
+# -- enregistrement (fige au debut du 1er match), reglement et bilan --
+_prx={"t":0.0,"k":None,"d":None}; _pr_lk=threading.Lock(); _pr_sv={"k":None,"h":None,"t":0.0}
+def _pr_ecrit(night,res,fige):
+    js=json.dumps(res,separators=(",",":"),ensure_ascii=True); now=int(time.time())
+    n=DB.q("UPDATE prono SET data=?,fige=?,maj=? WHERE lg=? AND night=? AND fige=0",(js,int(fige),now,"nhl",night))
+    if not n: DB.q("INSERT INTO prono(lg,night,data,fige,regle,created,maj) VALUES(?,?,?,?,0,?,?) ON CONFLICT DO NOTHING",("nhl",night,js,int(fige),now,now))
+def pr_du_soir():
+    """Les pronos de la soiree : recalcules jusqu'au debut du 1er match, puis figes (ce sont eux qui comptent dans le bilan)."""
+    d=get_data_cached() or {}
+    night=d.get("night") or ""
+    if not NIGHT_RE.match(night): return None
+    k=(night,_cache.get("t"))
+    if _prx["k"]==k and time.time()-_prx["t"]<120: return _prx["d"]
+    with _pr_lk:
+        if _prx["k"]==k and time.time()-_prx["t"]<120: return _prx["d"]
+        try: row=DB.q("SELECT data,fige FROM prono WHERE lg=? AND night=?",("nhl",night),"one")
+        except Exception as e:
+            print("pronostics lecture KO",e); row=None
+        t0=_pr_t0(d); now=datetime.now(timezone.utc)
+        commence=t0 is not None and now>=t0-timedelta(minutes=5)
+        res=None
+        if row and int(row[1] or 0)==1:
+            res=_jl(row[0]) or None
+            if res: res["fige"]=1
+        elif commence and row:
+            res=_jl(row[0]) or None
+            if res:
+                res["fige"]=1
+                try: DB.q("UPDATE prono SET fige=1 WHERE lg=? AND night=?",("nhl",night))
+                except Exception as e: print("pronostics fige KO",e)
+        if res is None:
+            res=pr_calcul(d)
+            if commence:
+                res["fige"]=1; res["tard"]=1      # publies apres le debut du 1er match : seulement les matchs pas encore commences
+            h=hashlib.sha256(json.dumps([res.get("sec"),res.get("c50"),res.get("c100")],sort_keys=True).encode("utf-8")).hexdigest()
+            if (res["sec"] and any(s["p"] for s in res["sec"])) or res.get("c50") or res.get("c100"):
+                if commence or _pr_sv["k"]!=night or _pr_sv["h"]!=h or time.time()-_pr_sv["t"]>600:
+                    try:
+                        _pr_ecrit(night,res,1 if commence else 0); _pr_sv.update(k=night,h=h,t=time.time())
+                    except Exception as e: print("pronostics enregistrement KO",e)
+        _prx.update(k=k,d=res,t=time.time())
+        return res
+def _pr_jambes(D):
+    L=[]
+    for s in D.get("sec") or []: L+=[x for x in s.get("p") or [] if isinstance(x,dict)]
+    for ck,_T in PR_CIBLES:
+        c=D.get(ck)
+        if isinstance(c,dict): L+=[x for x in c.get("legs") or [] if isinstance(x,dict)]
+    return L
+_pr_fe={}
+def pr_regle():
+    """Apres les matchs : chaque prono passe (g), rate (p) ou rembourse (r : le joueur n'a pas joue). Lu dans le suivi des joueurs."""
+    J=datetime.now(FUSEAU); debut=(J-timedelta(days=8)).strftime("%Y-%m-%d"); vieux=(J-timedelta(days=2)).strftime("%Y-%m-%d"); abandon=(J-timedelta(days=6)).strftime("%Y-%m-%d")
+    try: rows=DB.q("SELECT night,data,fige FROM prono WHERE lg=? AND regle=0 AND night>=?",("nhl",debut),"all") or []
+    except Exception as e:
+        print("pronostics reglement lecture KO",e); return 0
+    cur=((_cache.get("d") or {}).get("night")) or ""; fait=0
+    for night,js,fige in rows:
+        D=_jl(js)
+        if not D: continue
+        fige=fige0=int(fige or 0)
+        if not fige:
+            if cur and night<cur: fige=1
+            else: continue
+        legs=_pr_jambes(D); RES={}; change=False; att=0
+        for mid in {str(x.get("mid")) for x in legs}:
+            try:
+                for pid,g,a,jou in DB.q("SELECT pid,g,a,jou FROM pj WHERE lg=? AND mid=?",("nhl",mid),"all") or []: RES[(mid,str(pid))]=(g,a,jou)
+            except Exception as e: print("pronostics reglement KO",e)
+        for x in legs:
+            if x.get("r"): continue
+            mid=str(x.get("mid")); r=RES.get((mid,str(x.get("pid"))))
+            if r and r[2] is not None:
+                x["r"]="r" if int(r[2])==0 else ("g" if _pr_ok(x.get("k"),int(r[0] or 0),int(r[1] or 0)) else "p"); change=True
+            elif night<=vieux and not r:          # pas dans le suivi (rare) : on lit la feuille de match
+                if mid not in _pr_fe or time.time()-_pr_fe[mid][0]>1800:
+                    try: _pr_fe[mid]=(time.time(),pj_resultat("nhl",mid))
+                    except Exception as e: _pr_fe[mid]=(time.time(),None); print("pronostics feuille KO",mid,e)
+                fe=_pr_fe[mid][1]
+                if fe:
+                    gg=fe.get(str(x.get("pid"))); x["r"]="r" if gg is None else ("g" if _pr_ok(x.get("k"),int(gg[0]),int(gg[1])) else "p"); change=True
+                else: att+=1
+            else: att+=1
+        for ck,_T in PR_CIBLES:
+            c=D.get(ck)
+            if not isinstance(c,dict) or c.get("r"): continue
+            R_=[x.get("r") for x in c.get("legs") or []]
+            if "p" in R_: c["r"]="p"; change=True
+            elif R_ and all(R_):
+                cr=1.0
+                for x in c["legs"]:
+                    if x.get("r")=="g": cr*=float(x.get("c") or 1)
+                c["cr"]=round(cr,2); c["r"]="r" if all(z=="r" for z in R_) else "g"; change=True
+        regle=1 if att==0 or night<abandon else 0      # au bout de 6 jours sans resultat (match reporte...) : on laisse tomber
+        if change or regle or fige!=fige0:
+            try:
+                DB.q("UPDATE prono SET data=?,fige=?,regle=?,maj=? WHERE lg=? AND night=?",(json.dumps(D,separators=(",",":"),ensure_ascii=True),fige,regle,int(time.time()),"nhl",night))
+                fait+=1
+            except Exception as e: print("pronostics reglement ecriture KO",e)
+    if fait:
+        _prb["t"]=0.0; _prx["k"]=None
+    return fait
+_prb={"t":0.0,"d":None}
+def pr_bilan():
+    """Bilan honnete des pronos du site (cotes estimees, mise fictive de 1 EUR par prono)."""
+    if _prb["d"] is not None and time.time()-_prb["t"]<600: return _prb["d"]
+    B={"nuits":0,"s":{"n":0,"g":0,"r":0,"att":0.0,"gain":0.0},"sec":{},"mk":{},"c50":{"n":0,"g":0,"gain":0.0},"c100":{"n":0,"g":0,"gain":0.0},"der":[]}
+    try: rows=DB.q("SELECT night,data FROM prono WHERE lg=? AND fige=1 ORDER BY night DESC LIMIT 120",("nhl",),"all") or []
+    except Exception as e:
+        print("pronostics bilan KO",e)
+        if _prb["d"] is not None:
+            _prb["t"]=time.time()-500; return _prb["d"]
+        rows=[]
+    for night,js in rows:
+        D=_jl(js)
+        if not D: continue
+        vus=set(); ln={"d":night,"g":0,"n":0}; joue=False
+        for s in D.get("sec") or []:
+            S_=B["sec"].setdefault(s.get("k"),{"t":s.get("t"),"n":0,"g":0,"gain":0.0})
+            for x in s.get("p") or []:
+                r=x.get("r")
+                if r=="r": B["s"]["r"]+=1; continue
+                if r not in ("g","p"): continue
+                joue=True; ok=r=="g"; c=float(x.get("c") or 1)
+                B["s"]["n"]+=1; B["s"]["g"]+=1 if ok else 0; B["s"]["att"]+=float(x.get("pe") or 0); B["s"]["gain"]+=(c-1) if ok else -1
+                S_["n"]+=1; S_["g"]+=1 if ok else 0; S_["gain"]+=(c-1) if ok else -1
+                ln["n"]+=1; ln["g"]+=1 if ok else 0
+        for x in _pr_jambes(D):
+            if x.get("r") not in ("g","p"): continue
+            kk=(str(x.get("mid")),str(x.get("pid")),x.get("k"))
+            if kk in vus: continue
+            vus.add(kk); m=B["mk"].setdefault(x.get("k"),[0,0.0,0])
+            m[0]+=1 if x["r"]=="g" else 0; m[1]+=float(x.get("p0") or x.get("pe") or 0)/100.0; m[2]+=1
+        for ck,_T in PR_CIBLES:
+            c=D.get(ck)
+            if isinstance(c,dict):
+                ln[ck]=[c.get("c"),c.get("r") or ""]
+                if c.get("r") in ("g","p"):
+                    joue=True; Bc=B[ck]; Bc["n"]+=1
+                    if c["r"]=="g": Bc["g"]+=1; Bc["gain"]+=float(c.get("cr") or c.get("c") or 1)-1
+                    else: Bc["gain"]-=1
+        if joue:
+            B["nuits"]+=1
+            if len(B["der"])<10: B["der"].append(ln)
+    B["s"]["att"]=round(B["s"]["att"]/B["s"]["n"],1) if B["s"]["n"] else 0
+    for o in [B["s"],B["c50"],B["c100"]]+list(B["sec"].values()): o["gain"]=round(o["gain"],2)
+    _prb.update(d=B,t=time.time())
+    return B
+def pr_payload():
+    res=pr_du_soir()
+    try: B=pr_bilan()
+    except Exception as e:
+        print("pronostics bilan KO",e); B=None
+    out={"ok":res is not None,"bil":{k:v for k,v in (B or {}).items() if k!="mk"},"tb":pr_tranches(),"lab":PR_LAB}
+    if res: out.update({k:v for k,v in res.items()})
+    return out
 # ---- rattrapage : les anciennes soirees NHL n'avaient pas de contexte -> classement de la veille ----
 _rattr={"t":0.0,"vu":set()}
 def cx_rattrapage(maxi=2):
@@ -3387,6 +3793,15 @@ def nhl_diag():
             rep["lignes"].append(("Face-à-face (anciens matchs)","pas de joueur pour tester"))
     except Exception as e:
         rep["lignes"].append(("Face-à-face (anciens matchs)",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
+    try:      # pronostics du site : ce soir, regularite des joueurs, bilan
+        pr_=_prx.get("d") or {}; B_=_prb.get("d") or {}
+        npk=sum(len(x.get("p") or []) for x in pr_.get("sec") or [])
+        ngc=sum(len(x.get("p") or []) for x in pr_.get("sec") or [] if x.get("g")=="cotes")
+        cc=" · ".join("combiné ~%d : %s"%(T_,("cote %.2f"%pr_[k_]["c"]).replace(".",",") if isinstance(pr_.get(k_),dict) else "aucun") for k_,T_ in PR_CIBLES)
+        rep["lignes"].append(("Pronostics du site",(("ce soir : %d pronos (dont %d grosses cotes en simple) · %s%s"%(npk,ngc,cc," · figés" if pr_.get("fige") else "")) if pr_ else "pas encore calculés (ouvre l'onglet Pronostics)")+
+                              " · régularité des joueurs : %d lue(s), %d ratée(s), %d en attente"%(_prg_st["ok"],_prg_st["ko"],len(_prg_q))+" · bilan : %d soirée(s)"%int(B_.get("nuits") or 0)))
+    except Exception as e:
+        rep["lignes"].append(("Pronostics du site",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
     rep["note"]="Ce que fait le site : la pré-saison et les matchs spéciaux sont affichés avec une étiquette, mais ne comptent jamais dans la forme, les % ni les pronos. Les séries comptent, avec le tour et le score de la série."
     rep["ok"]=sum(1 for e in rep["etapes"] if e.get("ok") and not e.get("essai"))
     rep["total"]=sum(1 for e in rep["etapes"] if not e.get("essai"))
@@ -3633,6 +4048,12 @@ class H(http.server.BaseHTTPRequestHandler):
                 try: L=compos.blesses_equipe(lg,ab) if compos is not None else None
                 except Exception as e: print("blesses KO",e); L=None
                 obj={"ok":L is not None,"b":L or [],"publie":lg!="khl"}
+            dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
+            self._out(dd,"application/json; charset=utf-8"); return
+        if self.path.startswith("/pronos.json"):
+            try: obj=pr_payload()
+            except Exception as e:
+                print("pronostics KO",type(e).__name__,e); obj={"ok":False}
             dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/fiabj.json"):

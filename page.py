@@ -62,12 +62,12 @@ __CSS__</head><body class="notabs"><div class="drwo" id="drwo"></div><aside clas
 <dt>A retenir</dt>
 <dd>Tout est une <b>estimation</b> calculee a partir des stats de la ligue (NHL, KHL ou Liiga), pas une certitude. Le gardien affiche est le gardien <b>probable</b>, pas confirme.</dd>
 </dl></div>
-<div class="tabs nhlonly"><button data-v="accueil" class="on" aria-label="Accueil">&#8962;</button><button data-v="matchs">Matchs</button><button data-v="avenir">À venir</button><button data-v="paris">Pronos</button><button data-v="live">Live</button><button data-v="equipes">Equipes</button><button data-v="fiches">Joueurs</button><button data-v="classement">Classt</button><button data-v="fiab">Fiabilité</button></div>
+<div class="tabs nhlonly"><button data-v="accueil" class="on" aria-label="Accueil">&#8962;</button><button data-v="matchs">Matchs</button><button data-v="avenir">À venir</button><button data-v="tips">Pronos du site</button><button data-v="paris">Pronos</button><button data-v="live">Live</button><button data-v="equipes">Equipes</button><button data-v="fiches">Joueurs</button><button data-v="classement">Classt</button><button data-v="fiab">Fiabilité</button></div>
 <div id="content" class="nhlonly"></div>
 <div id="khlv"></div>
 <div class="foot nhlonly">Estimations &middot; gardien probable, pas confirme &middot; Donnees : NHL.</div>
 </div>
-<nav class="bnav" id="bnav" aria-label="Navigation"><button data-bn="accueil" class="on"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Accueil</span></button><button data-bn="matchs"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 4v16"/></svg><span>Matchs</span></button><button data-bn="avenir"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>À venir</span></button><button data-bn="live"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/></svg><span>Live</span></button><button data-bn="menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button></nav>
+<nav class="bnav" id="bnav" aria-label="Navigation"><button data-bn="accueil" class="on"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Accueil</span></button><button data-bn="matchs"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 4v16"/></svg><span>Matchs</span></button><button data-bn="tips"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.8"/></svg><span>Pronos</span></button><button data-bn="avenir"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>À venir</span></button><button data-bn="live"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/></svg><span>Live</span></button><button data-bn="menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button></nav>
 __DATA__
 __JS__
 </body></html>'''
@@ -316,8 +316,8 @@ document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)r
 /* ---------- MENU LATERAL ---------- */
 var drwOpen=false,drwSec={};
 function drwData(lg){return lg==='nhl'?S:KCACHE[lg];}
-function drwVues(lg){return lg==='nhl'?[['accueil','&#8962;','Accueil'],['matchs','&#127954;','Matchs du jour'],['avenir','&#128197;','À venir'],['live','&#9679;','Live'],['paris','&#127942;','Pronos entre amis'],['equipes','&#128737;','Équipes'],['fiches','&#128100;','Joueurs'],['classement','&#128202;','Classement'],['fiab','&#9673;','Fiabilité']]:
-[['accueil','&#8962;','Accueil'],['matchs','&#127954;','Matchs du jour'],['avenir','&#128197;','À venir'],['live','&#9679;','Live'],['equipes','&#128737;','Équipes'],['joueurs','&#128100;','Joueurs'],['class','&#128202;','Classement'],['fiab','&#9673;','Fiabilité']];}
+function drwVues(lg){return lg==='nhl'?[['accueil','&#8962;','Accueil'],['tips','&#127919;','Pronostics du site'],['matchs','&#127954;','Matchs du jour'],['avenir','&#128197;','À venir'],['live','&#9679;','Live'],['paris','&#127942;','Pronos entre amis'],['equipes','&#128737;','Équipes'],['fiches','&#128100;','Joueurs'],['classement','&#128202;','Classement'],['fiab','&#9673;','Fiabilité']]:
+[['accueil','&#8962;','Accueil'],['tips','&#127919;','Pronostics du site (NHL)'],['matchs','&#127954;','Matchs du jour'],['avenir','&#128197;','À venir'],['live','&#9679;','Live'],['equipes','&#128737;','Équipes'],['joueurs','&#128100;','Joueurs'],['class','&#128202;','Classement'],['fiab','&#9673;','Fiabilité']];}
 function drwCur(){return LG==='nhl'?vue:kvue;}
 function drwLogo(D,c){var t=D&&D.eq&&D.eq[c];return t&&t.logo?'<img src="'+esc(t.logo)+'" alt="">':'<i class="drw-nl">'+esc(String(c).slice(0,3))+'</i>';}
 function drwSub(lg,v,D){var h='';if(!D)return '<div class="drw-e">Chargement de la ligue&hellip;</div>';
@@ -351,6 +351,7 @@ var UTOUCH=0;['touchstart','wheel','keydown'].forEach(function(t){window.addEven
 /* attend qu'un element apparaisse ; abandonne si on touche l'ecran entre-temps (pas de saut de page surprise) */
 function whenEl(sel,fn,n,t0){n=n||0;t0=t0||Date.now();if(n&&UTOUCH>t0)return;var el=document.querySelector(sel);if(el){fn(el);return;}if(n<120)setTimeout(function(){whenEl(sel,fn,n+1,t0);},250);}
 function navGo(lg,v,k,x){drwShow(false);
+if(v==='tips'){vue='tips';setTab('tips');if(LG!=='nhl'){setLeague('nhl');return;}render(true);try{window.scrollTo(0,0);}catch(e){}return;}
 if(v==='guide'){gdShow(true);return;}
 if(v==='search'){if(lg!==LG)setLeague(lg);var q=document.getElementById('q');if(q)q.focus();return;}
 if(v==='leg'){if(lg!==LG)setLeague(lg);var lb=document.getElementById('leg');if(lb&&lb.classList.contains('hide')){var b=document.getElementById('legbtn');if(b)b.click();}whenEl('#legbtn',function(b){try{b.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}});return;}
@@ -481,10 +482,10 @@ function rLive(){if(!S.live||!S.live.length)return '<div class="status">Aucun ma
 function liveDot(){try{bnSync();}catch(e){}var any=false;(S.live||[]).forEach(function(m){if(m.etat==='LIVE'||m.etat==='CRIT')any=true;});var btn=document.querySelector('.tabs button[data-v="live"]');if(btn)btn.innerHTML='Live'+(any?' <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);vertical-align:middle;animation:pulse 1.3s infinite"></span>':'');}
 function animNumbers(c){return;var els=c.querySelectorAll('.cnt');for(var i=0;i<els.length;i++){(function(el){var raw=el.getAttribute('data-v');var tgt=parseFloat(raw);if(isNaN(tgt))return;var dec=raw.indexOf('.')>=0?1:0;var t0=Date.now();function st(){var p=Math.min(1,(Date.now()-t0)/550);var v=tgt*p;el.textContent=dec?v.toFixed(1):Math.round(v);if(p<1)requestAnimationFrame(st);}st();})(els[i]);}}
 function render(anim){try{render0(anim);}catch(e){var ec=document.getElementById('content');if(ec&&!ec.innerHTML.length)ec.innerHTML='<div class="status ld">Chargement des donnees...</div>';}}
-var SAMEV=['accueil','matchs','live','fiab','joueurs','class'];
+var SAMEV=['accueil','matchs','live','fiab','joueurs','class','tips'];
 /* quand une liste est redessinee toute seule (donnees rafraichies), la carte qu'on est en train de lire reste a la meme place a l'ecran */
 function keepY(c,fn){var a=null;if(c&&(window.pageYOffset||0)>0){var L=c.querySelectorAll('.card');for(var i=0;i<L.length;i++){var r=L[i].getBoundingClientRect();if(r.bottom>80){a={i:i,t:r.top,n:L.length};break;}}}fn();if(!a)return;var M=c.querySelectorAll('.card');if(M.length!==a.n||!M[a.i])return;var d=M[a.i].getBoundingClientRect().top-a.t;if(Math.abs(d)>=1)window.scrollBy(0,d);}
-function render0(anim){liveDot();var c=document.getElementById('content');if(vue==='equipes'){var ek='E'+selTeam;if(!anim&&eqKey===ek)return;eqKey=ek;}else{eqKey=null;}if(vue==='fiches'){var fk='F'+selPlayer;if(!anim&&fiKey===fk)return;fiKey=fk;}else{fiKey=null;}if(vue==='avenir'){if(!anim&&avKey==='A')return;avKey='A';}else{avKey=null;}if(vue==='paris'){if(!anim&&pzKey==='P')return;pzKey='P';}else{pzKey=null;}var hh=vue==='accueil'?rAccueil('n'):vue==='matchs'?rMatchs():vue==='joueurs'?rJoueurs():vue==='live'?rLive():vue==='equipes'?rEquipes():vue==='fiches'?rFiches():vue==='avenir'?rAvenir():vue==='paris'?rParis():vue==='fiab'?rFiab():rClass();
+function render0(anim){liveDot();var c=document.getElementById('content');if(vue==='equipes'){var ek='E'+selTeam;if(!anim&&eqKey===ek)return;eqKey=ek;}else{eqKey=null;}if(vue==='fiches'){var fk='F'+selPlayer;if(!anim&&fiKey===fk)return;fiKey=fk;}else{fiKey=null;}if(vue==='avenir'){if(!anim&&avKey==='A')return;avKey='A';}else{avKey=null;}if(vue==='paris'){if(!anim&&pzKey==='P')return;pzKey='P';}else{pzKey=null;}var hh=vue==='accueil'?rAccueil('n'):vue==='matchs'?rMatchs():vue==='joueurs'?rJoueurs():vue==='live'?rLive():vue==='equipes'?rEquipes():vue==='fiches'?rFiches():vue==='avenir'?rAvenir():vue==='paris'?rParis():vue==='tips'?rTips():vue==='fiab'?rFiab():rClass();
 var same=!anim&&SAMEV.indexOf(vue)>=0&&c._v===vue&&c._h===hh&&c.firstChild;if(!same){c.classList.toggle('deal',!!anim);if(anim)c.innerHTML=hh;else keepY(c,function(){c.innerHTML=hh;});c._h=hh;c._v=vue;}if(vue==='equipes')wireEq();if(vue==='fiches')wireFiches();if(vue==='avenir')wireAvenir();if(vue==='paris')wireParis();if(anim){c.classList.remove('anim');void c.offsetWidth;c.classList.add('anim');animNumbers(c);var bs=c.querySelectorAll('.bar span');for(var i=0;i<bs.length;i++){var b=bs[i],w=b.style.width;b.style.transition='none';b.style.width='0';void b.offsetWidth;b.style.transition='width .7s ease';b.style.width=w;}}}
 function cites(qn){var t=[];for(var ab in S.eq){norm(S.eq[ab].nom).split(' ').forEach(function(w){if(w.length>=4&&qn.indexOf(w)>=0&&t.indexOf(ab)<0)t.push(ab);});}return t;}
 function carte(ab){var t=S.eq[ab],a=null;S.an.forEach(function(x){if(x.dom===ab||x.ext===ab)a=x;});var h='<b>'+esc(t.nom)+'</b>';if(a){var p,adv,li;if(a.dom===ab){p=Math.round(a.pd);adv=S.eq[a.ext].nom;li='domicile';}else{p=Math.round(100-a.pd);adv=S.eq[a.dom].nom;li='exterieur';}h+=' ('+li+' vs '+adv+', '+esc(a.heure)+')<br>Forme 10 der : '+t.l10v+'V-'+t.l10d+'D, serie '+t.serie+'<br>Attaque '+(t.bpm||0).toFixed(2)+' | Defense '+(t.bcm||0).toFixed(2)+'<br><b style="color:var(--ice)">Proba victoire : '+p+'%<sup class="m">**</sup></b>';}else{h+=' ne joue pas aujourd hui.';}if(t.last5&&t.last5.length){h+='<div style="margin-top:8px;font-size:12px;color:var(--muted)">5 derniers matchs :</div><div class="g5">';t.last5.forEach(function(r){h+='<div class="r '+(r.win?'W':'L')+'" title="'+r.ts+'-'+r.os+' vs '+esc(r.opp)+'">'+(r.win?'V':'D')+'</div>';});h+='</div><div style="font-size:11px;color:var(--muted);margin-top:4px">';var pp=[];t.last5.forEach(function(r){pp.push((r.win?'V':'D')+' '+r.ts+'-'+r.os+' '+r.opp);});h+=pp.join(' &middot; ')+'</div>';}return h;}
@@ -948,6 +949,81 @@ return h+blSection(lgP,c);}
 function accLiveOf(a){var L=S.live||[];for(var i=0;i<L.length;i++){if(L[i].ext===a.ext&&L[i].dom===a.dom)return L[i];}return null;}
 function accLogo(c){var t=S.eq[c];return t&&t.logo?'<img src="'+esc(t.logo)+'" alt="">':'<i>'+esc(c)+'</i>';}
 function accTile(cls,titre,go,corps){return '<div class="card acc-t '+cls+'"'+(go?' data-go="'+go+'"':'')+'><div class="acc-h"><span>'+titre+'</span>'+(go?'<em>&#8250;</em>':'')+'</div>'+corps+'</div>';}
+/* ---------- PRONOSTICS DU SITE (NHL) : joueurs a tenter, combines ~50 et ~100, bilan ---------- */
+var PRO=null,PROT=0,proEnCours=false,PROW={};
+var PRML={b:'Buteur',p:'1 point ou +',a:'1 passe ou +','2':'2 points ou +'};
+function loadPro(force){if(proEnCours)return;if(!force&&PRO&&Date.now()-PROT<120000)return;proEnCours=true;
+jget('pronos.json?t='+Date.now(),30000).then(function(d){proEnCours=false;PROT=Date.now();PRO=d||{ok:false};if(LG==='nhl'&&(vue==='tips'||vue==='accueil'))render();}).catch(function(){proEnCours=false;PROT=Date.now()-90000;if(!PRO){PRO={ok:false};if(LG==='nhl'&&vue==='tips')render();}});}
+function prC(c){return (+c||0).toFixed(2).replace('.',',');}
+function prE(v){v=+v||0;return (Math.abs(v)>=100?v.toFixed(0):v.toFixed(2)).replace('.',',');}
+function prP(v){v=+v||0;return (v>=10?String(Math.round(v)):v.toFixed(1).replace('.',','));}
+function prMatch(x){return esc(x.eq)+' <i>'+(x.dom?'vs':'@')+'</i> '+esc(x.opp)+' &middot; '+esc(x.h||'');}
+function prRes(r,lab){return r==='g'?'<span class="pr-r g">&#10003; '+(lab?'Gagné':'Passé')+'</span>':(r==='p'?'<span class="pr-r p">&#10007; '+(lab?'Perdu':'Raté')+'</span>':(r==='r'?'<span class="pr-r v">&#8634; Remboursé</span>':''));}
+function prVal(x){var c=+x.c||0;if(c<=1)return '';var im=100/c,pe=+x.pe||0;
+return '<div class="pr-val"><span>La cote <b>'+prC(c)+'</b> suppose <b>'+prP(im)+'&nbsp;%</b> de chances</span><span class="'+(pe>=im+0.5?'up':'eq')+'">le site en voit <b>'+prP(pe)+'&nbsp;%</b></span></div>';}
+function prPick(x,gc){var k=x.pid+'|'+x.k,op=!!PROW[k],w=x.why||[];
+return '<div class="pr-pk'+(x.r?' res-'+x.r:'')+'"><div class="pr-top"><span class="pr-lg">'+accLogo(x.eq)+'</span><div class="pr-who"><b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b><small>'+prMatch(x)+'</small></div><div class="pr-cote"><b>'+prC(x.c)+'</b><small>cote estimée</small></div></div>'+
+'<div class="pr-mid"><span class="pr-mk mk'+esc(x.k)+'">'+esc(PRML[x.k]||x.k)+'</span><span class="pr-ch"><b>'+prP(x.pe)+'&nbsp;%</b> de chances</span>'+prRes(x.r)+'</div>'+
+'<div class="pr-bar"><span style="width:'+Math.max(2,Math.min(100,+x.pe||0))+'%"></span></div>'+(gc===true?prVal(x):'')+
+(w.length?'<div class="pr-why">'+esc(w[0])+'</div>'+(op&&w.length>1?'<ul class="pr-wl">'+w.slice(1).map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ul>':'')+(w.length>1?'<button class="pr-more" data-prw="'+esc(k)+'">'+(op?'Moins de détails':'+ '+(w.length-1)+' autre'+(w.length>2?'s':'')+' raison'+(w.length>2?'s':''))+'</button>':''):'')+'</div>';}
+function prCombo(c,T){
+if(!c)return '<div class="card pr-cb vide"><div class="pr-cbh"><span>Combiné &middot; cote visée '+T+'</span></div><div class="pr-e">Pas de combiné raisonnable ce soir : il faut au moins 2 matchs pas encore commencés avec des joueurs fiables.</div></div>';
+var cr=c.cr||c.c;
+return '<div class="card pr-cb t'+T+(c.r?' res-'+c.r:'')+'"><div class="pr-cbh"><span>Combiné &middot; cote visée '+T+'</span>'+prRes(c.r,1)+'</div>'+
+'<div class="pr-cbm"><div class="pr-cbc"><b>'+prC(c.c)+'</b><small>cote totale estimée</small></div><div class="pr-cbp"><b>1 chance sur '+(c.n||'?')+'</b><small>soit environ '+prP(c.pe)+'&nbsp;%</small></div></div>'+
+'<div class="pr-cbg">1&nbsp;€ misé &rarr; <b>'+prC(cr)+'&nbsp;€</b> si tout passe &middot; 5&nbsp;€ &rarr; <b>'+prE(5*cr)+'&nbsp;€</b></div>'+
+'<ol class="pr-legs">'+(c.legs||[]).map(function(x){return '<li class="'+(x.r?'res-'+x.r:'')+'"><span class="pr-lg">'+accLogo(x.eq)+'</span><div class="pr-lw"><b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b><small><em class="mk'+esc(x.k)+'">'+esc(PRML[x.k]||x.k)+'</em> &middot; '+prMatch(x)+'</small></div><span class="pr-lc">'+prC(x.c)+'</span>'+(x.r?'<i class="pr-ri '+x.r+'">'+(x.r==='g'?'&#10003;':(x.r==='p'?'&#10007;':'&#8634;'))+'</i>':'')+'</li>';}).join('')+'</ol>'+
+'<div class="small">'+(c.legs||[]).length+' joueurs, chacun dans un match différent (les sites de paris refusent souvent 2 paris du même match dans un combiné). <b>Tous</b> doivent passer'+(c.r?'.':' : d&#39;après le site, ce combiné passe environ 1 fois sur '+(c.n||'?')+'. C&#39;est une estimation : en vrai, c&#39;est souvent un peu moins.')+'</div></div>';}
+function prTb(P){var tb=P.tb||{},ks=['b','p','a','2'].filter(function(k){return tb[k]&&tb[k].length;});
+var h='<h2>Ce que nos % donnent vraiment</h2><div class="card pr-tb"><div class="small" style="margin-top:0">Pour chaque type de pari : ce qu&#39;ont vraiment donné les joueurs annoncés dans chaque tranche de %. C&#39;est ce qui permet au site de préférer les % qui passent le plus souvent.</div>';
+if(!ks.length)return h+'<div class="pr-e">Le suivi démarre : il faut au moins 30 cas par tranche. Ce tableau se remplit tout seul, soir après soir.</div></div>';
+ks.forEach(function(k){h+='<div class="pr-tbk"><div class="pr-tbt"><span class="pr-mk mk'+k+'">'+esc(PRML[k])+'</span></div>'+tb[k].map(function(r){var d=r[3]-r[2],cl=d>=3?'up':(d<=-3?'dn':'eq');
+return '<div class="pr-tbr"><span class="pr-tba">'+r[0]+'&ndash;'+r[1]+'&nbsp;% annoncés</span><span class="pr-tbv '+cl+'"><b>'+prP(r[3])+'&nbsp;%</b> réels</span><small>'+r[4]+' cas</small></div>';}).join('')+'</div>';});
+return h+'<div class="small">En vert : la tranche passe plus souvent qu&#39;annoncé. En rouge : moins souvent. Le site en tient compte tout seul.</div></div>';}
+function prBil(B){var h='<h2>Bilan des pronos du site</h2>';
+if(!B||!B.nuits)return h+'<div class="card pr-bil"><div class="pr-e">Le bilan démarre avec la première soirée : les pronos sont figés au début du 1er match, puis vérifiés automatiquement après les matchs (passé, raté, ou remboursé si le joueur n&#39;a pas joué).</div></div>';
+var s=B.s||{n:0,g:0,gain:0},tx=s.n?Math.round(100*s.g/s.n):0;
+h+='<div class="card pr-bil"><div class="pr-bg"><div><b>'+s.g+'/'+s.n+'</b><small>pronos passés ('+tx+'&nbsp;%)</small></div><div><b>'+prP(s.att)+'&nbsp;%</b><small>chance annoncée en moyenne</small></div><div class="'+(s.gain>=0?'up':'dn')+'"><b>'+(s.gain>=0?'+':'&minus;')+prE(Math.abs(s.gain))+'&nbsp;€</b><small>gain fictif (1&nbsp;€ par prono)</small></div></div>';
+var S_=B.sec||{},OR=['surs','buteurs','c2','c3','c4','risques'];Object.keys(S_).forEach(function(k){if(OR.indexOf(k)<0)OR.push(k);});h+='<div class="pr-bs">'+OR.filter(function(k){return S_[k]&&S_[k].n;}).map(function(k){var o=S_[k];return '<div class="pr-bsr"><span>'+esc(o.t||k)+'</span><b>'+o.g+'/'+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>';}).join('');
+[['c50','Combiné ~50'],['c100','Combiné ~100']].forEach(function(z){var o=B[z[0]]||{n:0};if(!o.n)return;h+='<div class="pr-bsr"><span>'+z[1]+'</span><b>'+o.g+' gagné'+(o.g>1?'s':'')+' sur '+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>';});
+h+='</div>';
+if((B.der||[]).length){h+='<div class="pr-der">'+B.der.map(function(n){var p=String(n.d||'').split('-');return '<div class="pr-dr"><span>'+(p.length===3?p[2]+'/'+p[1]:esc(n.d))+'</span><b>'+n.g+'/'+n.n+' passés</b>'+[['c50','~50'],['c100','~100']].map(function(z){var c=n[z[0]];if(!c)return '';var r=c[1];return '<i class="pr-dc '+(r||'a')+'">'+z[1]+' '+(r==='g'?'&#10003;':(r==='p'?'&#10007;':(r==='r'?'&#8634;':'&hellip;')))+'</i>';}).join('')+'</div>';}).join('')+'</div>';}
+return h+'<div class="small">Gains <b>fictifs</b>, calculés avec nos cotes estimées : ton vrai résultat dépend des cotes de ton site. '+B.nuits+' soirée'+(B.nuits>1?'s':'')+' suivie'+(B.nuits>1?'s':'')+'.</div></div>';}
+function rTips(){loadPro();var P=PRO;
+var h='<div class="pr"><div class="card pr-hero"><div class="pr-hk">Pronostics du site &middot; NHL</div><div class="pr-ht">Les joueurs à tenter ce soir</div>'+
+'<div class="pr-hs">Le site ne prend pas juste les plus gros % : il regarde aussi la <b>régularité</b> de chaque joueur cette saison et <b>ce que nos % ont vraiment donné</b> dans le passé, puis choisit le meilleur rapport chance / cote.</div>';
+if(P&&P.ok&&P.night)h+='<div class="pr-st'+(P.fige?' fg':'')+'">'+(P.fige?'&#128274; Figés depuis le début du 1er match'+(P.h0?' ('+esc(P.h0)+')':'')+' : ce sont eux qui comptent dans le bilan.':'&#8635; Mis à jour jusqu&#39;au 1er match'+(P.h0?' ('+esc(P.h0)+')':'')+', puis figés.')+(P.tard?' Publiés après le début des premiers matchs : seulement ceux qui n&#39;avaient pas commencé.':'')+'</div>';
+if(P&&P.ok&&P.att>0&&!P.fige)h+='<div class="pr-st">Lecture de la régularité de '+P.att+' joueur'+(P.att>1?'s':'')+' en cours&hellip; les pronos s&#39;affinent tout seuls.</div>';
+h+='<div class="pr-warn">&#9888;&#65039; Cotes <b>estimées</b>, marge des sites comprise : vérifie toujours la vraie cote sur ton site de paris.</div></div>';
+if(!P)return h+'<div class="status ld">Calcul des pronostics&hellip;</div></div>';
+if(!P.ok)return h+'<div class="status">Pronostics indisponibles pour le moment. Réessaie dans un instant.</div></div>';
+var npk=0,ngc=0,agc=false;(P.sec||[]).forEach(function(s){if(s.g==='cotes'){agc=true;ngc+=(s.p||[]).length;}else npk+=(s.p||[]).length;});
+if(npk||ngc||P.c50||P.c100){
+h+='<div class="pr-sum'+(agc?' q4':'')+'"><button data-prgo="pr-sel"><b>'+npk+'</b><small>joueurs à tenter</small></button>'+(agc?'<button data-prgo="pr-gc"><b>'+ngc+'</b><small>grosses cotes en simple</small></button>':'')+'<button data-prgo="pr-c50"><b>'+(P.c50?prC(P.c50.c):'&mdash;')+'</b><small>combiné ~50</small></button><button data-prgo="pr-c100"><b>'+(P.c100?prC(P.c100.c):'&mdash;')+'</b><small>combiné ~100</small></button></div>';
+h+='<h2 id="pr-sel">Sélection du jour</h2>';
+var gcv=false,gcT='<h2 id="pr-gc">Grosses cotes en simple</h2><div class="pr-gi">Un <b>seul pari</b> à la fois, pas de combiné. Une cote suppose une chance (100 ÷ la cote : 2,00 &rarr; 50&nbsp;%, 3,00 &rarr; 33&nbsp;%). Dans chaque palier, le site choisit les joueurs où <b>il voit le plus de chances par rapport à ce que suppose la cote</b>.</div>';
+(P.sec||[]).forEach(function(s){if(!s.p||!s.p.length)return;
+if(s.g==='cotes'&&!gcv){gcv=true;h+=gcT;}
+h+='<div class="card pr-sec s-'+esc(s.k)+'">'+(s.b?'<div class="pr-sh pr-sht"><span class="pr-tier"><small>cote</small>'+esc(s.b)+'</span><span class="pr-shx"><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></span></div>':'<div class="pr-sh"><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></div>')+s.p.map(function(x){return prPick(x,!!s.b);}).join('')+'</div>';});
+if(agc&&!gcv)h+=gcT+'<div class="card"><div class="pr-e">Pas de grosse cote intéressante ce soir : aucun joueur n&#39;a assez de chances pour sa cote.</div></div>';
+h+='<h2>Les combinés</h2><div class="pr-cbs"><div id="pr-c50">'+prCombo(P.c50,50)+'</div><div id="pr-c100">'+prCombo(P.c100,100)+'</div></div>';}
+else h+='<div class="card"><div class="pr-e">Pas de prono pour l&#39;instant : aucun match NHL pas encore commencé ce soir. Les pronos de la prochaine soirée arrivent dès que ses matchs sont au programme.</div></div>';
+h+=prTb(P)+prBil(P.bil);
+h+='<div class="card pr-rg"><b>Jouer doit rester un plaisir</b><div class="small">Un prono n&#39;est jamais une certitude : même à 70&nbsp;%, ça rate 3 fois sur 10, et un combiné à cote 50 ne passe qu&#39;une fois sur plusieurs dizaines. Ne mise que ce que tu peux te permettre de perdre. Les paris sont interdits aux moins de 18 ans. Besoin d&#39;aide&nbsp;? Joueurs Info Service : 09&nbsp;74&nbsp;75&nbsp;13&nbsp;13 (appel non surtaxé).</div></div>';
+return h+'</div>';}
+function accPro(){var P=PRO;if(!P)loadPro();
+if(!P)return accTile('acc-wide acc-pr','Le prono du site','tips','<div class="acc-e">calcul en cours&hellip;</div>');
+if(!P.ok)return accTile('acc-wide acc-pr','Le prono du site','tips','<div class="acc-e">indisponible pour le moment</div>');
+var x=null;(P.sec||[]).forEach(function(s){(s.p||[]).forEach(function(y){if(!x)x=y;});});
+var c='';
+if(x)c+='<div class="acc-prp"><span class="pr-lg">'+accLogo(x.eq)+'</span><div class="pr-who"><b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b><small><em class="mk'+esc(x.k)+'">'+esc(PRML[x.k]||x.k)+'</em> &middot; '+prP(x.pe)+'&nbsp;% de chances</small></div><div class="pr-cote"><b>'+prC(x.c)+'</b><small>cote estimée</small></div></div>';
+else c+='<div class="acc-e">Pas de prono pour l&#39;instant : aucun match pas encore commencé.</div>';
+var gx=null;['c3','c2','c4'].forEach(function(k){(P.sec||[]).forEach(function(s){if(!gx&&s.k===k&&s.p&&s.p.length)gx=s.p[0];});});
+if(P.c50||P.c100||gx)c+='<div class="acc-prc">'+(gx?'<span class="gc">Grosse cote <b>'+prC(gx.c)+'</b> <small>'+esc(gx.n)+' &middot; '+esc(PRML[gx.k]||gx.k)+'</small></span>':'')+[['c50','~50'],['c100','~100']].map(function(z){var o=P[z[0]];return o?'<span>Combiné '+z[1]+' <b>'+prC(o.c)+'</b> <small>1 chance sur '+o.n+'</small></span>':'';}).join('')+'</div>';
+return accTile('acc-wide acc-pr','Le prono du site'+(P.fige?' &middot; figé':''),'tips',c);}
+document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
+var b=t.closest('[data-prw]');if(b){var k=b.getAttribute('data-prw');if(PROW[k])delete PROW[k];else PROW[k]=1;render();return;}
+var g=t.closest('[data-prgo]');if(g){var el=document.getElementById(g.getAttribute('data-prgo'));if(el){try{el.scrollIntoView({block:'start',behavior:'smooth'});}catch(er){el.scrollIntoView();}}}});
 function rAccueil(w){var an=S.an||[],L=S.live||[],h='<div class="acc">';
 var lg=w==='n'?'NHL':ligNom();
 // 1) le match a suivre : un match en direct, sinon le plus serre du jour
@@ -964,6 +1040,7 @@ h+='<div class="card acc-t acc-hero'+(en?' islive':'')+'" data-go="'+(en?'live':
 '<div class="bar"><span class="e" style="width:'+(100-pd)+'%"></span><span class="d" style="width:'+pd+'%"></span></div>'+
 '<div class="acc-pc"><span>'+esc(a.ext)+' '+(100-pd)+'%</span><span class="acc-lab">'+(en?'chances en direct':'chances de victoire')+(s0&&!en&&!fin?' &middot; score probable <b>'+s0.e+'-'+s0.d+'</b>':'')+'</span><span>'+esc(a.dom)+' '+pd+'%</span></div></div>';}
 else h+=accTile('acc-wide','Aujourd&#39;hui','avenir','<div class="acc-e">Pas de match '+esc(lg)+' aujourd&#39;hui. Regarde les prochains jours.</div>');
+if(w==='n')h+=accPro();
 // 2) les scores du jour
 var rows='';L.slice(0,6).forEach(function(m){var en=m.etat==='LIVE'||m.etat==='CRIT',fin=m.etat==='FINAL'||m.etat==='OFF';
 rows+='<div class="acc-r'+(en?' on':'')+'"><span class="acc-rt">'+accLogo(m.ext)+esc(m.ext)+'</span><span class="acc-rs">'+(en||fin?m.se+' - '+m.sd:'vs')+'</span><span class="acc-rt r">'+esc(m.dom)+accLogo(m.dom)+'</span><span class="acc-re">'+(en?'<b class="live">P'+(m.per||1)+'</b>':(fin?'FIN':''))+'</span></div>';});
@@ -1032,7 +1109,7 @@ window.addEventListener("focus",function(){pullScores();});
 window.addEventListener("online",function(){pullScores();pullStandings();});
 
 /* ---------- barre du haut + version PC ---------- */
-var VNOMS={accueil:'Accueil',matchs:'Matchs du jour',avenir:'À venir',live:'Live',paris:'Pronos entre amis',equipes:'Équipes',fiches:'Joueurs',joueurs:'Joueurs',classement:'Classement',class:'Classement',fiab:'Fiabilité',diag:'Diagnostic'};
+var VNOMS={accueil:'Accueil',tips:'Pronostics du site',matchs:'Matchs du jour',avenir:'À venir',live:'Live',paris:'Pronos entre amis',equipes:'Équipes',fiches:'Joueurs',joueurs:'Joueurs',classement:'Classement',class:'Classement',fiab:'Fiabilité',diag:'Diagnostic'};
 function isDesk(){try{return window.matchMedia('(min-width: 1024px)').matches;}catch(e){return false;}}
 function vClass(el,v){if(!el)return;var cs=(el.className||'').split(' ').filter(function(c){return c&&c.indexOf('v-')!==0;});cs.push('v-'+v);el.className=cs.join(' ');}
 var IO=null;
@@ -1041,7 +1118,7 @@ try{if(localStorage.getItem('calme')==='1')document.body.classList.add('calme');
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('#calmeb');if(!b)return;var on=!document.body.classList.contains('calme');document.body.classList.toggle('calme',on);try{localStorage.setItem('calme',on?'1':'0');}catch(er){}b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');});
 function ioWatch(){if(!('IntersectionObserver' in window))return;if(!IO)IO=new IntersectionObserver(function(es){es.forEach(function(e){e.target.classList.toggle('offv',!e.isIntersecting);});},{rootMargin:'120px 0px'});
 IO.disconnect();var L=document.querySelectorAll('#content .card,#kc .card,#avc .card,header,.lsw');for(var i=0;i<L.length;i++)IO.observe(L[i]);}
-function bnSync(){var v=drwCur(),D=drwData(LG),lv=!!(D&&(D.live||[]).some(function(m){return m.etat==='LIVE'||m.etat==='CRIT';}));var B=document.querySelectorAll('#bnav [data-bn]');for(var i=0;i<B.length;i++){var k=B[i].getAttribute('data-bn');B[i].classList.toggle('on',k===v||(k==='menu'&&['accueil','matchs','avenir','live'].indexOf(v)<0));B[i].classList.toggle('lv',k==='live'&&lv);}}
+function bnSync(){var v=drwCur(),D=drwData(LG),lv=!!(D&&(D.live||[]).some(function(m){return m.etat==='LIVE'||m.etat==='CRIT';}));var B=document.querySelectorAll('#bnav [data-bn]');for(var i=0;i<B.length;i++){var k=B[i].getAttribute('data-bn');B[i].classList.toggle('on',k===v||(k==='menu'&&['accueil','matchs','avenir','live','tips'].indexOf(v)<0));B[i].classList.toggle('lv',k==='live'&&lv);}}
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('#bnav [data-bn]');if(!b)return;var v=b.getAttribute('data-bn');if(v==='menu'){drwShow(!drwOpen);return;}navGo(LG,v);});
 function navSync(){setTimeout(ioWatch,0);bnSync();var v=drwCur(),lg=LG,el=document.getElementById('tbloc');
 if(el)el.innerHTML='<b>'+(lg==='nhl'?'NHL':ligNom())+'</b><i>&#8250;</i><span>'+esc(VNOMS[v]||v)+'</span>';
