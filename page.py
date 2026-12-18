@@ -160,11 +160,12 @@ return '<div class="card fiab fj" id="fj_'+lg+'">'+(FJ[lg]?fjTxt(FJ[lg].f):'<div
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;var b=t.closest('[data-fjt]');if(!b)return;FJT=b.getAttribute('data-fjt');
 var c=b.closest('.fj');if(c){var lg=c.id.replace('fj_','');fjIns(lg);}});
 /* ---------- chances d'un joueur pour son prochain match (fiche) ---------- */
-function chFind(D,id){if(!D)return null;var r=null;id=String(id);
+function chVieux(a){var t=Date.parse((a&&a.utc)||'');return !isNaN(t)&&Date.now()-t>5*3600000;}
+function chFind(D,id){if(!D)return null;var r=null,r0=null;id=String(id);
 function scan(a,jour){if(r)return;[['jd',a.dom,a.ext,1],['je',a.ext,a.dom,0]].forEach(function(t){if(r)return;(a[t[0]]||[]).forEach(function(p){if(!r&&String(p.id)===id)r={p:p,a:a,eq:t[1],opp:t[2],dom:t[3],jour:jour};});});}
-(D.an||[]).forEach(function(a){scan(a,'');});
+(D.an||[]).forEach(function(a){if(chVieux(a)){if(!r&&!r0){scan(a,'');r0=r;r=null;if(r0)r0.vx=1;}return;}scan(a,'');});
 if(!r){var av=D.av||(D===S&&typeof AV!=='undefined'&&AV?AV:null);(av||[]).forEach(function(d){(d.games||[]).forEach(function(a){scan(a,d.date||a.jour||'');});});}
-return r;}
+return r||r0;}
 function chSoir(D,id){var r=chFind(D,id);if(!r)return '';var p=r.p,a=r.a;
 var T=[['But',p.but,40],['Passe',p.passe,40],['Point',p.point,50],['2 pts ou +',p.p2,25]];
 return '<div class="card chs"><div class="fi-t">'+(r.jour?'Ses chances au prochain match':'Ses chances ce soir')+'</div><div class="chs-m">'+esc(r.eq)+(r.dom?' vs ':' @ ')+esc(r.opp)+' &middot; '+(r.jour?esc(dlabel(r.jour))+' ':'')+esc(a.heure||'')+'</div><div class="chs-g">'+
@@ -458,7 +459,7 @@ function dlabel(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+
 function dlong(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+'T12:00:00');return ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][x.getDay()]+' '+x.getDate()+' '+['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'][x.getMonth()];}
 function rAvenir(){return '<div id="avc"></div>';}
 function wireAvenir(){drawAvenir();if(!AV||Date.now()-avT>1800000)loadAvenir();}
-function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();var inc=AV.some(function(x){return (x.games||[]).some(function(a){return !(a.jd&&a.jd.length&&a.je&&a.je.length);});});if(inc){avT=Date.now()-1680000;setTimeout(function(){if(vue==='avenir'&&LG==='nhl')loadAvenir();},125000);}}if(!AV)throw new Error('ko');drawAvenir();rqListPaint();}).catch(function(){avLoading=false;if(AV)return;var c=document.getElementById('avc');if(!c)return;c.innerHTML='<div class="status">Matchs à venir indisponibles pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=c.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){c.innerHTML='<div class="status ld">Chargement...</div>';loadAvenir();};});}
+function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();var inc=AV.some(function(x){return (x.games||[]).some(function(a){return !(a.jd&&a.jd.length&&a.je&&a.je.length);});});if(inc){avT=Date.now()-1680000;setTimeout(function(){if(vue==='avenir'&&LG==='nhl')loadAvenir();},125000);}}if(!AV)throw new Error('ko');drawAvenir();rqListPaint();pdAvenir();}).catch(function(){avLoading=false;pdAvenir(1);if(AV)return;var c=document.getElementById('avc');if(!c)return;c.innerHTML='<div class="status">Matchs à venir indisponibles pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=c.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){c.innerHTML='<div class="status ld">Chargement...</div>';loadAvenir();};});}
 function drawAvenir(){var c=document.getElementById('avc');if(!c)return;if(!AV){c.innerHTML='<div class="status ld">Calcul des pronostics des prochains matchs...<br><span style="font-size:11px">(quelques secondes la première fois)</span></div>';return;}if(!AV.length){c.innerHTML='<div class="status">Aucun match prévu dans les prochains jours.</div>';return;}if(avDay>=AV.length)avDay=0;
 var h='<div class="daychips">'+AV.map(function(d,i){var n=d.games.length;return '<button class="dchip'+(i===avDay?' on':'')+'" data-day="'+i+'">'+dlabel(d.date)+'<span>'+n+' match'+(n>1?'s':'')+'</span></button>';}).join('')+'</div>';
 var D=AV[avDay];h+='<div class="plcount">Soirée NHL du '+dlong(D.date)+' &middot; heures de Paris (souvent dans la nuit qui suit)</div>';
@@ -566,9 +567,10 @@ function loadPlayer(id,tries){tries=tries||0;var pd=document.getElementById('pd'
 jget('player?id='+id+'&t='+Date.now(),45000).then(function(d){var t=document.getElementById('pd');if(!t||t.getAttribute('data-id')!==String(id))return;if(!d||!d.ok||!d.p)throw new Error('ko');pdCache[id]={t:Date.now(),p:d.p};t.innerHTML=chSoir(S,id)+'<div id="duel"></div>'+renderPlayer(d.p);wireHist(t);duelInit(id,d.p);}).catch(function(){var t=document.getElementById('pd');if(!t||t.getAttribute('data-id')!==String(id))return;if(tries<1){t.innerHTML='<div class="status">Serveur occupé, nouvel essai...</div>';setTimeout(function(){loadPlayer(id,tries+1);},4000);return;}t.innerHTML='<div class="status">Fiche indisponible pour le moment.<br><button class="back" style="margin:10px 0 0">&#8635; Réessayer</button></div>';var bt=t.getElementsByTagName('button')[0];if(bt)bt.onclick=function(){loadPlayer(id,0);};});}
 /* ---------- face-a-face\u00a0: le joueur contre l'adversaire du soir (saison en cours + 3 precedentes) ---------- */
 var DUC={},MOISC=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
-function duCtx(D,id,t){var r=chFind(D,id);if(r)return {opp:r.opp,dom:r.dom,jour:r.jour,heure:(r.a&&r.a.heure)||''};if(!t||!D)return null;var x=null;
+function duCtx(D,id,t){var r=chFind(D,id),rv=r?{opp:r.opp,dom:r.dom,jour:r.jour,heure:(r.a&&r.a.heure)||'',vx:1}:null;if(r&&!r.vx)return {opp:r.opp,dom:r.dom,jour:r.jour,heure:(r.a&&r.a.heure)||''};if(!t||!D)return rv;var x=null;
 function sc(a,j){if(x||!a)return;if(a.dom===t)x={opp:a.ext,dom:1,jour:j,heure:a.heure||''};else if(a.ext===t)x={opp:a.dom,dom:0,jour:j,heure:a.heure||''};}
-(D.an||[]).forEach(function(a){sc(a,'');});if(!x){var av=D.av||(D===S&&typeof AV!=='undefined'&&AV?AV:null);(av||[]).forEach(function(d){(d.games||[]).forEach(function(a){sc(a,d.date||a.jour||'');});});}return x;}
+var x0=null;(D.an||[]).forEach(function(a){if(chVieux(a)){if(!x&&!x0){sc(a,'');x0=x;x=null;}return;}sc(a,'');});if(!x){var av=D.av||(D===S&&typeof AV!=='undefined'&&AV?AV:null);(av||[]).forEach(function(d){(d.games||[]).forEach(function(a){sc(a,d.date||a.jour||'');});});}
+if(x)return x;if(rv)return rv;if(x0)x0.vx=1;return x0;}
 function duNom(ab){var e=S&&S.eq&&S.eq[ab];return e&&e.nom?e.nom:ab;}
 function duLogo(ab){var e=S&&S.eq&&S.eq[ab];return e&&e.logo?'<img src="'+esc(e.logo)+'" alt="">':'<i class="du-nl">'+esc(ab)+'</i>';}
 function duD(d){if(!d||d.length<10)return {j:esc(d||''),a:''};return {j:(+d.slice(8,10))+' '+MOISC[(+d.slice(5,7))-1],a:d.slice(0,4)};}
@@ -633,8 +635,15 @@ function duPut(sl,h){var r=sl.getBoundingClientRect(),h0=sl.offsetHeight;sl.inne
 function duWire(sl){var s=sl.querySelector('.du-sel');if(s)s.addEventListener('change',function(){var v=this.value;if(!v)return;duelGo(sl,v,1);});
 var mb=sl.querySelector('.du-more');if(mb)mb.addEventListener('click',function(){var u=sl.querySelector('.du-tl');if(!u)return;var o=u.classList.toggle('open');var n=this.getAttribute('data-n');this.textContent=o?'Masquer les anciens matchs':(n>1?'Voir les '+n+' autres matchs':'Voir l’autre match');});
 var rb=sl.querySelector('.du-re');if(rb)rb.addEventListener('click',function(){duelGo(sl,rb.getAttribute('data-o'),0);});}
-function duelInit(id,P){var sl=document.getElementById('duel');if(!sl||!P)return;sl._id=String(id);sl._P=P;sl._cx=duCtx(S,id,P.t);
-if(sl._cx&&sl._cx.opp)duelGo(sl,sl._cx.opp,0);else{sl.setAttribute('data-k','');duPut(sl,'<div class="card du du-min"><div class="du-top"><span class="du-eb">Face-à-face</span></div><div class="du-in"><div class="du-wait">Pas de match prévu pour le moment. Choisis une équipe pour voir ses anciens matchs contre elle.</div>'+duSel(P.t,'')+'</div></div>');duWire(sl);}}
+function duelInit(id,P,nl){var sl=document.getElementById('duel');if(!sl||!P)return;sl._id=String(id);sl._P=P;sl._cx=duCtx(S,id,P.t);
+if(!nl&&!AV&&(!sl._cx||sl._cx.vx))loadAvenir();
+if(sl._cx&&sl._cx.opp)duelGo(sl,sl._cx.opp,0);else{var att=!AV&&!nl;sl.setAttribute('data-k','');duPut(sl,'<div class="card du du-min"><div class="du-top"><span class="du-eb">Face-à-face</span></div><div class="du-in"><div class="du-wait">'+(att?'<span class="du-sp"></span>Recherche de son prochain match&hellip;':'Pas de match prévu pour le moment. Choisis une équipe pour voir ses anciens matchs contre elle.')+'</div>'+duSel(P.t,'')+'</div></div>');duWire(sl);}}
+function pdAvenir(nl){var t=document.getElementById('pd'),sl=document.getElementById('duel');if(!t||!sl||!sl._P||LG!=='nhl')return;var id=sl._id,P=sl._P,cx=duCtx(S,id,P.t),old=sl._cx;
+if(cx&&old&&old.opp===cx.opp&&old.jour===cx.jour)return;if(!cx&&!old&&nl===undefined&&sl.querySelector('.du-sp')===null)return;
+var nh=chSoir(S,id),ch=null,k=t.firstElementChild;if(k&&k.classList.contains('chs'))ch=k;var y0=sl.getBoundingClientRect().top,h0=ch?ch.offsetHeight:0;
+if(ch){if(nh)ch.outerHTML=nh;else ch.parentNode.removeChild(ch);}else if(nh)sl.insertAdjacentHTML('beforebegin',nh);
+var k2=t.firstElementChild,dh=(k2&&k2.classList.contains('chs')?k2.offsetHeight:0)-h0;if(dh&&y0<70){try{window.scrollBy(0,dh);}catch(e){}}
+duelInit(id,P,nl===undefined?1:nl);}
 function duelGo(sl,opp,user){var k=sl._id+'|'+opp;sl.setAttribute('data-k',k);var c=DUC[k];
 if(c&&Date.now()-c.t<1800000){duPut(sl,duelHtml(c.d,sl._cx,sl._P));duWire(sl);if(user)try{sl.scrollIntoView({block:'start'});}catch(e){}return;}
 duPut(sl,'<div class="card du du-ld">'+duHead(sl._P,opp,sl._cx)+'<div class="du-in"><div class="du-wait"><span class="du-sp"></span>Recherche de ses matchs contre '+esc(duNom(opp))+'…</div></div></div>');
