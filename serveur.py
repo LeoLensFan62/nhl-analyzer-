@@ -3041,7 +3041,7 @@ PR_BANDES=((0,10),(10,20),(20,30),(30,40),(40,50),(50,60),(60,70),(70,101))
 PR_CIBLES=(("c50",50.0),("c100",100.0),("c250",250.0),("c500",500.0))
 PR_NTK=3          # tickets proposes pour chaque cote visee (des joueurs differents d'un ticket a l'autre)
 PR_MAXJ={"c50":7,"c100":7,"c250":8,"c500":9}     # nombre de matchs maximum dans un ticket
-PR_LEGK=("pid","n","eq","opp","dom","mid","h","utc","k","pf","pe","p0","c","cf")
+PR_LEGK=("pid","n","eq","opp","dom","mid","h","utc","k","pf","pe","p0","c","cf","ub")
 def _pr_leg(x): return {k:x[k] for k in PR_LEGK if k in x}
 def _pr_tks(D):
     """Tous les tickets d'une soiree : (cote visee, ticket). Le 1er de chaque cote est D[ck], les suivants dans D["alt"][ck]."""
@@ -3164,6 +3164,142 @@ def _pr_why(p,k,i,R,cb,a_b):
         except Exception: pass
     if p.get("cf")==2: w.append("Calcul très fiable (confiance élevée)")
     return w[:5]
+# ---------- Unibet : les joueurs et les cotes vraiment proposes ----------
+# On lit les pages publiques de unibet.fr (la page NHL, puis la page de chaque match du soir), comme un visiteur.
+# Ces pages sont permises aux robots (unibet.fr/robots.txt n'interdit que les adresses internes /api/, /lvs-api/... qu'on n'utilise pas).
+# Lecture en tache de fond, au plus toutes les 30 minutes, avec une pause entre 2 pages. UNIBET=0 dans Render pour couper.
+UB_ON=(os.environ.get("UNIBET") or "1").strip()!="0"
+UB_BASE=(os.environ.get("UNIBET_BASE") or "https://www.unibet.fr").strip().rstrip("/")      # ne pas toucher (sert aux tests)
+UB_PAGES=("/paris-hockey-sur-glace/etats-unis/nhl","/paris-hockey-sur-glace")
+UB_HDR={"User-Agent":"Mozilla/5.0 (compatible; HockeyAnalyzer/1.0)","Accept-Language":"fr-FR,fr;q=0.9"}
+UB_TTL=1800; UB_TTL_KO=600; UB_PAUSE=float(os.environ.get("UNIBET_PAUSE") or 1.5); UB_GARDE=3*3600
+UB_EQ=(("jackets","CBJ"),("goldenknights","VGK"),("gknights","VGK"),("knights","VGK"),("mapleleafs","TOR"),("leafs","TOR"),("redwings","DET"),
+       ("blackhawks","CHI"),("hurricanes","CAR"),("avalanche","COL"),("lightning","TBL"),("canadiens","MTL"),("predators","NSH"),("islanders","NYI"),
+       ("rangers","NYR"),("senators","OTT"),("penguins","PIT"),("panthers","FLA"),("capitals","WSH"),("canucks","VAN"),("mammoth","UTA"),("hockeyclub","UTA"),
+       ("utah","UTA"),("kraken","SEA"),("sharks","SJS"),("flyers","PHI"),("devils","NJD"),("flames","CGY"),("oilers","EDM"),("sabres","BUF"),("bruins","BOS"),
+       ("ducks","ANA"),("kings","LAK"),("blues","STL"),("stars","DAL"),("wild","MIN"),("jets","WPG"),("wings","DET"))
+UB_MK=(("nombre de buts joueur",{1:"b"}),("nombre de passes decisives joueur",{1:"a"}),("nombre de points joueur",{1:"p",2:"2"}))
+_ub={"t":0.0,"tok":0.0,"ev":{},"veut":None,"run":False,"ok":None,"err":"","lu":0,"np":0,"ne":0,"nv":0}
+def _ub_norm(s):
+    s=unicodedata.normalize("NFKD",str(s or "")); s="".join(c for c in s if not unicodedata.combining(c)).lower()
+    return " ".join(re.sub(r"[^a-z0-9 ]+"," ",s.replace("-"," ").replace("'","")).split())
+def _ub_eq(s):
+    s=_ub_norm(s).replace(" ","")
+    for k,ab in UB_EQ:
+        if k in s: return ab
+    return None
+def _ub_state(h):
+    m=re.search(r'<script id="serverApp-state" type="application/json">(.*?)</script>',h or "",re.S)
+    if not m: return None
+    s=m.group(1)
+    for t in (s,s.replace("&q;",'"').replace("&s;","'").replace("&l;","<").replace("&g;",">").replace("&a;","&")):
+        try: return json.loads(t)
+        except Exception: pass
+    return None
+def ub_liste(h):
+    """Page NHL d'Unibet -> {id du match : (chemin de sa page, paire d'equipes)}"""
+    out={}
+    for path,eid,slug in re.findall(r'(/paris-hockey-sur-glace/[a-z0-9-]+/nhl/(\d+)/([a-z0-9-]+))',h or ""):
+        if "-vs-" not in slug or eid in out: continue
+        a,b=slug.split("-vs-",1); ea,eb=_ub_eq(a),_ub_eq(b)
+        if ea and eb and ea!=eb: out[eid]=(path,frozenset((ea,eb)))
+    return out
+def ub_lire_match(h):
+    """Page d'un match Unibet -> paris joueurs : {"start":..., "eq":(A,B), "p":{nom normalise:{"n":nom,"b":cote,"a":...,"p":...,"2":...}}}"""
+    d=_ub_state(h); evs=((d or {}).get("EventsDetail") or {}).get("events") or []
+    if not evs: return None
+    ev=evs[0]; P={}
+    for g in ev.get("groupedMarkets") or []:
+        gd=_ub_norm(g.get("description"))
+        if "tiers" in gd or "joueur" not in gd: continue
+        km=next((m_ for k_,m_ in UB_MK if gd.startswith(k_)),None)
+        if not km: continue
+        for m in g.get("markets") or []:
+            if m.get("suspended"): continue
+            for o in m.get("outcomes") or []:
+                if o.get("hidden") or o.get("suspended"): continue
+                mm=re.match(r"^(.*\S)\s+(\d+)\s*\+$",str(o.get("description") or "").strip())
+                if not mm or int(mm.group(2)) not in km: continue
+                try: c=float(str(o.get("price") or "").replace(",","."))
+                except ValueError: continue
+                if c<1.01: continue
+                P.setdefault(_ub_norm(mm.group(1)),{"n":mm.group(1)[:40]})[km[int(mm.group(2))]]=c
+    ix={}
+    for key in P:
+        t=key.split()
+        if len(t)>=2: ix.setdefault((t[0][0],t[-1]),[]).append(key)
+    A=(ev.get("opponentA") or {}).get("label") or ""; B=(ev.get("opponentB") or {}).get("label") or ""
+    return {"id":ev.get("id"),"start":str(ev.get("parsedStart") or ""),"eq":(_ub_eq(A),_ub_eq(B)),"lab":("%s - %s"%(A,B))[:60],"p":P,"ix":ix}
+def _ub_joueur(M,nom):
+    """Le joueur dans les paris Unibet du match : nom exact (sans accents), sinon initiale du prenom + nom de famille s'il n'y en a qu'un."""
+    k=_ub_norm(nom); o=M["p"].get(k)
+    if o: return o
+    t=k.split()
+    if len(t)>=2:
+        L=M["ix"].get((t[0][0],t[-1]))
+        if L and len(L)==1: return M["p"][L[0]]
+    return None
+def _ub_dt(s):
+    try:
+        x=datetime.fromisoformat(str(s).replace("Z","+00:00"))
+        return x if x.tzinfo else x.replace(tzinfo=timezone.utc)
+    except Exception: return None
+def _ub_get(path):
+    try: r=requests.get(UB_BASE+path,headers=UB_HDR,timeout=20)
+    except Exception as e: raise Exception("pas de réponse d'Unibet (%s)"%type(e).__name__)
+    if r.status_code!=200: raise Exception("HTTP %s sur %s"%(r.status_code,path[:60]))
+    return getattr(r,"text","") or ""
+def _ub_maj(veut):
+    """Tache de fond : la page NHL d'Unibet, puis la page de chaque match de la soiree (une pause entre 2 pages)."""
+    ev={}; lu=0; err=""
+    try:
+        L={}
+        for pg in UB_PAGES:
+            try: L=ub_liste(_ub_get(pg)); lu+=1
+            except Exception as e: err=str(e)[:120]
+            if L: break
+        if not L: raise Exception(err or "aucun match NHL sur la page Unibet")
+        err=""
+        for mid,dom,ext,utc in veut:
+            paire=frozenset((dom,ext)); t0=_ub_dt(utc)
+            for eid,(path,pr) in L.items():
+                if pr!=paire: continue
+                if lu: time.sleep(UB_PAUSE)
+                try: M=ub_lire_match(_ub_get(path)); lu+=1
+                except Exception as e: err=str(e)[:120]; lu+=1; continue
+                if not M: continue
+                t1=_ub_dt(M["start"])
+                if t0 and t1 and abs((t1-t0).total_seconds())>8*3600: continue     # meme affiche un autre soir
+                ev[mid]=M; break
+        old=_ub["ev"] if time.time()-_ub["tok"]<UB_GARDE else {}
+        for mid in [v[0] for v in veut]:          # page d'un match ratee : on garde sa derniere lecture (moins de 3 h)
+            if mid not in ev and mid in old and old[mid]["p"]: ev[mid]=old[mid]
+        _ub.update(ev=ev,ok=True,err=err,tok=time.time(),lu=lu,np=sum(sum(len(v)-1 for v in M_["p"].values()) for M_ in ev.values()),
+                   ne=sum(1 for M_ in ev.values() if M_["p"]),nv=len(veut))
+    except Exception as e:
+        print("Unibet KO",e); _ub.update(ok=False,err=str(e)[:160],lu=lu)
+        if time.time()-_ub["tok"]>=UB_GARDE: _ub["ev"]={}
+    finally:
+        _ub.update(t=time.time(),run=False)
+def ub_cotes(an):
+    """Les paris Unibet des matchs de la soiree, lus en tache de fond et gardes 30 minutes. -> {id du match NHL: paris}"""
+    if not UB_ON: return {}
+    veut=tuple(sorted((a.get("id"),a.get("dom"),a.get("ext"),a.get("utc") or "") for a in an or [] if a.get("id") and a.get("gt") in (None,3)))
+    if not veut: return {}
+    age=time.time()-_ub["t"]; ttl=UB_TTL if _ub["ok"] else UB_TTL_KO
+    if not _ub["run"] and (veut!=_ub["veut"] or age>ttl):
+        _ub.update(run=True,veut=veut); threading.Thread(target=_ub_maj,args=(veut,),daemon=True).start()
+    ids={v[0] for v in veut}
+    return {m:e for m,e in _ub["ev"].items() if m in ids}
+def ub_etat(nt=None):
+    """Resume pour la page et le diagnostic."""
+    if not UB_ON: return {"on":False}
+    o={"on":True,"ok":bool(_ub["ev"]),"ne":_ub["ne"],"nv":_ub["nv"],"np":_ub["np"]}
+    if _ub["tok"] and _ub["ev"]: o["h"]=datetime.fromtimestamp(_ub["tok"],FUSEAU).strftime("%H:%M")
+    if _ub["ok"] is None: o["att"]=1          # 1re lecture en cours
+    if _ub["ok"] is False: o["ko"]=1          # derniere lecture ratee (on garde la precedente moins de 3 h)
+    return o
+_prub={"m":False,"hors":[],"nr":[]}
 def pr_candidats(d,now=None):
     """Tous les paris possibles ce soir (matchs pas encore commences), avec chance estimee et cote estimee."""
     now=now or datetime.now(timezone.utc)
@@ -3172,6 +3308,9 @@ def pr_candidats(d,now=None):
     except Exception as e:
         print("pronostics bilan KO",e); MK={}
     out=[]; nm=0; att=0
+    # Unibet : seulement les paris vraiment proposes, avec leur vraie cote (si la liste Unibet est lue ; sinon cotes estimees)
+    UBV=ub_cotes((d or {}).get("an")); ubm=any(M_["p"] for M_ in UBV.values())
+    _prub.update(m=ubm,hors=[],nr=[])
     for a in (d or {}).get("an") or []:
         if a.get("gt") not in (None,3) or not a.get("id"): continue
         try:
@@ -3179,11 +3318,17 @@ def pr_candidats(d,now=None):
             if dep.tzinfo is None: dep=dep.replace(tzinfo=timezone.utc)
         except Exception: continue
         if now>=dep-timedelta(minutes=5): continue
-        nm+=1
+        M=UBV.get(a.get("id")) if ubm else None
+        if ubm and not (M and M["p"]):
+            _prub["hors"].append("%s-%s"%(a.get("ext"),a.get("dom"))); continue      # pas (encore) de paris joueurs sur Unibet pour ce match
+        nm+=1; vus=set()
         for cote,L in (("d",a.get("jd")),("e",a.get("je"))):
             moi,lui=(a.get("dom"),a.get("ext")) if cote=="d" else (a.get("ext"),a.get("dom"))
             for p in L or []:
                 pid=str(p.get("id") or "")
+                o=_ub_joueur(M,p.get("nom") or "") if M else None
+                if o: vus.add(_ub_norm(o["n"]))
+                if ubm and not o: continue                                  # joueur absent des paris Unibet
                 if not pid or p.get("cf") is None or p.get("cf")==0 or p.get("ab") or p.get("mq") or p.get("bl"): continue
                 if not any(int(p.get(f) or 0)>=PR_MIN[k] for k,f,_i,_l in PR_M): continue
                 R=pr_regul(pid)
@@ -3192,6 +3337,7 @@ def pr_candidats(d,now=None):
                 for k,f,i,lab in PR_M:
                     pf=int(p.get(f) or 0)
                     if pf<PR_MIN[k]: continue
+                    if o is not None and not o.get(k): continue                   # ce pari-la n'est pas propose sur Unibet
                     pbase=int(_n(b0[i])) if b0 else pf
                     fr=_pr_freg(R,i)
                     j=_pr_bande(pf); cb=C[k][j]; fbd=max(0.8,min(1.2,(cb[0]+PR_KB)/(cb[1]+PR_KB)))
@@ -3203,6 +3349,7 @@ def pr_candidats(d,now=None):
                     # le site de paris connait aussi les vraies chances (la correction du suivi s'applique a sa cote) ;
                     # la regularite du joueur et le bilan de nos pronos restent l'avantage propre du site
                     pb=min(0.95,(PR_BK*pbase+(1-PR_BK)*pf)/100.0*fbd); c=pr_cote(pb)
+                    if o is not None: c=round(float(o[k]),2); pb=min(0.95,c**(-1/0.88))      # vraie cote Unibet (et la chance qu'elle suppose)
                     x={"pid":pid,"n":(p.get("nom") or "")[:40],"eq":moi,"opp":lui,"dom":cote=="d","mid":a.get("id"),"h":a.get("heure") or "","utc":a.get("utc") or "",
                        "k":k,"pf":pf,"pe":round(pe*100,1),"p0":round(p0*100,1),"pb":round(pb*100,1),"c":c,"ev":round(pe*c,3),"cf":p.get("cf"),"po":"D" if str(p.get("poste") or "").startswith("Def") else "F",
                        "why":_pr_why(p,k,i,R,cb,PR_BANDES[j])}
@@ -3210,7 +3357,11 @@ def pr_candidats(d,now=None):
                     if abs(fr-1)>=0.005: x["fr"]=round(fr,3)
                     if abs(fbd-1)>=0.005: x["fb"]=round(fbd,3)
                     if cb[2]>=30: x["tb"]=[PR_BANDES[j][0],min(PR_BANDES[j][1],100),round(100.0*cb[0]/cb[2],1),cb[2]]
+                    if o is not None: x["ub"]=1
                     out.append(x)
+        if M:      # noms Unibet (joueurs avec paris points) qu'on n'a pas su relier a un joueur NHL : pour le diagnostic
+            for key,v in M["p"].items():
+                if "p" in v and key not in vus and len(_prub["nr"])<8 and v["n"] not in _prub["nr"]: _prub["nr"].append(v["n"])
     return out,nm,att
 def _pr_choisir(cands,flt,nmax,deja,par_match=2,cle=None):
     out=[]; pm={}
@@ -3282,6 +3433,7 @@ def pr_calcul(d):
             o={"k":key,"t":titre,"s":sous,"p":[dict(x) for x in L]}
         sec.append(o)
     out={"night":d.get("night") or "","maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M"),"sec":sec,"nm":nm,"nc":len(cands),"att":att}
+    if UB_ON: out["ub"]=dict(ub_etat(),m=1 if _prub["m"] else 0,hors=len(_prub["hors"]))
     out["alt"]={}
     for k,T in PR_CIBLES:
         L=pr_tickets(cands,k,T)
@@ -3331,7 +3483,7 @@ def pr_du_soir():
     d=_pr_soiree()
     night=d.get("night") or ""
     if not NIGHT_RE.match(night): return None
-    k=(night,_cache.get("t"),_av.get("t"))
+    k=(night,_cache.get("t"),_av.get("t"),_ub.get("tok"),_ub.get("ok"))
     if _prx["k"]==k and time.time()-_prx["t"]<120: return _prx["d"]
     with _pr_lk:
         if _prx["k"]==k and time.time()-_prx["t"]<120: return _prx["d"]
@@ -3861,6 +4013,19 @@ def nhl_diag():
                               " · régularité des joueurs : %d lue(s), %d ratée(s), %d en attente"%(_prg_st["ok"],_prg_st["ko"],len(_prg_q))+" · bilan : %d soirée(s)"%int(B_.get("nuits") or 0)))
     except Exception as e:
         rep["lignes"].append(("Pronostics du site",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
+    try:      # Unibet : joueurs et cotes vraiment proposes
+        if not UB_ON: t_="coupé (UNIBET=0 dans Render) : cotes estimées"
+        elif _ub["ok"] is None: t_="en cours de lecture" if _ub["run"] else "pas encore lu (ouvre l'onglet Pronostics)"
+        else:
+            h_=datetime.fromtimestamp(_ub["tok"],FUSEAU).strftime("%d/%m %H:%M") if _ub["tok"] else ""
+            if _ub["ok"]: t_="%d match(s) sur %d lus · %d paris joueurs · relevé le %s · %d page(s) lue(s)"%(_ub["ne"],_ub["nv"],_ub["np"],h_,_ub["lu"])
+            else: t_="KO : %s"%_ub["err"]+(" · on garde la lecture du %s"%h_ if _ub["ev"] else " · cotes estimées en attendant")
+            if _ub["ok"] and _ub["err"]: t_+=" · une page ratée : "+_ub["err"]
+            if _prub["m"] and _prub["hors"]: t_+=" · pas encore de paris joueurs sur Unibet : "+", ".join(_prub["hors"][:6])
+            if _prub["nr"]: t_+=" · noms pas reconnus : "+", ".join(_prub["nr"])
+        rep["lignes"].append(("Unibet (joueurs et cotes)",t_[:400]))
+    except Exception as e:
+        rep["lignes"].append(("Unibet (joueurs et cotes)",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
     rep["note"]="Ce que fait le site : la pré-saison et les matchs spéciaux sont affichés avec une étiquette, mais ne comptent jamais dans la forme, les % ni les pronos. Les séries comptent, avec le tour et le score de la série."
     rep["ok"]=sum(1 for e in rep["etapes"] if e.get("ok") and not e.get("essai"))
     rep["total"]=sum(1 for e in rep["etapes"] if not e.get("essai"))
