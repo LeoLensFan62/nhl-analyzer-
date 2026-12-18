@@ -3224,15 +3224,20 @@ def ub_lire_match(h):
                 except ValueError: continue
                 if c<1.01: continue
                 P.setdefault(_ub_norm(mm.group(1)),{"n":mm.group(1)[:40]})[km[int(mm.group(2))]]=c
-    ix={}
-    for key in P:
-        t=key.split()
-        if len(t)>=2: ix.setdefault((t[0][0],t[-1]),[]).append(key)
+    ix={}; al={}
+    for key,v in P.items():
+        fs=[key]
+        if "," in v["n"]:        # Unibet ecrit parfois « Miller, J.T. » (nom, prenom), parfois « Sam, Carrick » : on essaie les 2 sens
+            a_,b_=v["n"].split(",",1); k2=_ub_norm(b_+" "+a_)
+            if k2 and k2!=key: al.setdefault(k2,key); fs.append(k2)
+        for f_ in fs:
+            t=f_.split()
+            if len(t)>=2 and key not in ix.get((t[0][0],t[-1]),[]): ix.setdefault((t[0][0],t[-1]),[]).append(key)
     A=(ev.get("opponentA") or {}).get("label") or ""; B=(ev.get("opponentB") or {}).get("label") or ""
-    return {"id":ev.get("id"),"start":str(ev.get("parsedStart") or ""),"eq":(_ub_eq(A),_ub_eq(B)),"lab":("%s - %s"%(A,B))[:60],"p":P,"ix":ix}
+    return {"id":ev.get("id"),"start":str(ev.get("parsedStart") or ""),"eq":(_ub_eq(A),_ub_eq(B)),"lab":("%s - %s"%(A,B))[:60],"p":P,"ix":ix,"al":al}
 def _ub_joueur(M,nom):
     """Le joueur dans les paris Unibet du match : nom exact (sans accents), sinon initiale du prenom + nom de famille s'il n'y en a qu'un."""
-    k=_ub_norm(nom); o=M["p"].get(k)
+    k=_ub_norm(nom); o=M["p"].get(k) or M["p"].get((M.get("al") or {}).get(k) or "")
     if o: return o
     t=k.split()
     if len(t)>=2:
@@ -3299,7 +3304,7 @@ def ub_etat(nt=None):
     if _ub["ok"] is None: o["att"]=1          # 1re lecture en cours
     if _ub["ok"] is False: o["ko"]=1          # derniere lecture ratee (on garde la precedente moins de 3 h)
     return o
-_prub={"m":False,"hors":[],"nr":[]}
+_prub={"m":False,"hors":[],"nr":[],"nl":[]}
 def pr_candidats(d,now=None):
     """Tous les paris possibles ce soir (matchs pas encore commences), avec chance estimee et cote estimee."""
     now=now or datetime.now(timezone.utc)
@@ -3310,7 +3315,7 @@ def pr_candidats(d,now=None):
     out=[]; nm=0; att=0
     # Unibet : seulement les paris vraiment proposes, avec leur vraie cote (si la liste Unibet est lue ; sinon cotes estimees)
     UBV=ub_cotes((d or {}).get("an")); ubm=any(M_["p"] for M_ in UBV.values())
-    _prub.update(m=ubm,hors=[],nr=[])
+    _prub.update(m=ubm,hors=[],nr=[],nl=[])
     for a in (d or {}).get("an") or []:
         if a.get("gt") not in (None,3) or not a.get("id"): continue
         try:
@@ -3359,9 +3364,12 @@ def pr_candidats(d,now=None):
                     if cb[2]>=30: x["tb"]=[PR_BANDES[j][0],min(PR_BANDES[j][1],100),round(100.0*cb[0]/cb[2],1),cb[2]]
                     if o is not None: x["ub"]=1
                     out.append(x)
-        if M:      # noms Unibet (joueurs avec paris points) qu'on n'a pas su relier a un joueur NHL : pour le diagnostic
+        if M:      # joueurs Unibet (avec paris points) qu'on n'a pas relies a un joueur du site : pour le diagnostic
+            noms=set((_ub_norm(p.get("nom")).split() or [""])[-1] for p in (a.get("jd") or [])+(a.get("je") or []))
             for key,v in M["p"].items():
-                if "p" in v and key not in vus and len(_prub["nr"])<8 and v["n"] not in _prub["nr"]: _prub["nr"].append(v["n"])
+                if "p" not in v or key in vus: continue
+                L_=_prub["nr"] if any(t in noms for t in key.split() if len(t)>2) else _prub["nl"]     # nom proche d'un joueur suivi : ecrit autrement
+                if len(L_)<8 and v["n"] not in L_: L_.append(v["n"])
     return out,nm,att
 def _pr_choisir(cands,flt,nmax,deja,par_match=2,cle=None):
     out=[]; pm={}
@@ -4022,7 +4030,8 @@ def nhl_diag():
             else: t_="KO : %s"%_ub["err"]+(" · on garde la lecture du %s"%h_ if _ub["ev"] else " · cotes estimées en attendant")
             if _ub["ok"] and _ub["err"]: t_+=" · une page ratée : "+_ub["err"]
             if _prub["m"] and _prub["hors"]: t_+=" · pas encore de paris joueurs sur Unibet : "+", ".join(_prub["hors"][:6])
-            if _prub["nr"]: t_+=" · noms pas reconnus : "+", ".join(_prub["nr"])
+            if _prub["nr"]: t_+=" · noms écrits autrement : "+", ".join(_prub["nr"])
+            if _prub["nl"]: t_+=" · pas parmi les 18 joueurs suivis par équipe : "+", ".join(_prub["nl"])
         rep["lignes"].append(("Unibet (joueurs et cotes)",t_[:400]))
     except Exception as e:
         rep["lignes"].append(("Unibet (joueurs et cotes)",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
