@@ -176,6 +176,7 @@ TABLES = (
     "CREATE INDEX IF NOT EXISTS ft_prev_date ON ft_prev(lg,date)",
     "CREATE TABLE IF NOT EXISTS ft_pj(lg TEXT NOT NULL,eid TEXT NOT NULL,pid TEXT NOT NULL,date TEXT NOT NULL,nom TEXT,tid TEXT,opp TEXT,dom INTEGER,pos TEXT,tit INTEGER,mexp INTEGER,xg REAL,oga REAL,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,p2 INTEGER,g INTEGER,a INTEGER,jou INTEGER,mins INTEGER,pep INTEGER,k TEXT,mode TEXT,created BIGINT NOT NULL,PRIMARY KEY(lg,eid,pid))",
     "CREATE INDEX IF NOT EXISTS ft_pj_jou ON ft_pj(lg,jou,date)",
+    "CREATE TABLE IF NOT EXISTS ft_prono(lg TEXT NOT NULL,night TEXT NOT NULL,data TEXT NOT NULL,fige INTEGER NOT NULL DEFAULT 0,regle INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,maj BIGINT NOT NULL,PRIMARY KEY(lg,night))",
 )
 class Store:
     def __init__(self):
@@ -2781,6 +2782,7 @@ def cycle():
         safe(suivi, 250); COL["suivi_t"] = time.time()
         for lg in LG_IDS: safe(fiabilite, lg)
     settle()
+    safe(fpr_fond)        # pronostics du site : figes a l'heure, verifies apres les matchs
 def collecte():
     time.sleep(1)
     try: charger()
@@ -2815,6 +2817,727 @@ def robot_mini():
     if not ROBOT_ON: return {"ok": True, "txt": "Robot anti-veille désactivé (normal sur l'offre gratuite) : le site s'endort après 15 min sans visite et rattrape tout au réveil."}
     if ROB["n"] == 0: return {"ok": True, "txt": "Robot anti-veille actif : première visite dans 10 min." + (" (" + ROB["res"] + ")" if ROB["res"] else "")}
     return {"ok": ROB["res"] == "OK", "txt": "Robot anti-veille actif : dernière visite " + ROB["res"] + "."}
+
+# ===================== PRONOSTICS DU SITE (tout le foot) =====================
+# Comme pour le hockey : les joueurs a tenter du jour (Buteur, Buteur ou passeur, Passeur decisif, Double),
+# des grosses cotes en simple, et des tickets ~50 / ~100 / ~250 / ~500 (un seul joueur par match).
+# Une seule liste pour tout le foot : les 5 championnats et les 3 coupes d'Europe du jour, melanges.
+# Recalcules jusqu'au debut du 1er match du jour, puis figes (ce sont eux qui comptent dans le bilan),
+# et verifies tout seuls apres les matchs : passe, rate, ou rembourse (joueur absent ; remplacant pour
+# « Buteur ou passeur » et « Passeur decisif », comme la regle Unibet « Rembourse si non titulaire »).
+# Cotes : les vraies cotes Unibet quand ses paris joueurs sont lus (pages publiques), sinon estimees.
+FPR_LG = "foot"
+FPR_M = (("b", "but", 0, "Buteur"), ("d", "dec", 2, "Buteur ou passeur"), ("a", "passe", 1, "Passeur décisif"), ("2", "dbl", 3, "Doublé (2 buts)"))
+FPR_LAB = {k: l for k, _f, _i, l in FPR_M}
+FPR_MIN = {"b": 20, "d": 30, "a": 15, "2": 6}      # % minimum pour etre propose
+FPR_TIT = ("d", "a")      # paris rembourses si le joueur n'est pas titulaire (regle Unibet)
+FPR_MINS = 55             # minutes prevues : en dessous, sa place de titulaire est trop incertaine
+FPR_GAMMA = 0.88          # marge des sites : la chance « cachee » dans la cote = p puissance 0,88
+FPR_EVMIN = 0.70          # vraie cote Unibet : chance x cote d'au moins 0,70 (sinon la cote paie bien trop peu pour la chance que voit le site)
+FPR_KB = 40.0; FPR_KR = 12.0; FPR_KM = 30.0
+FPR_BANDES = ((0, 10), (10, 20), (20, 30), (30, 40), (40, 50), (50, 60), (60, 70), (70, 101))
+FPR_CIBLES = (("c50", 50.0), ("c100", 100.0), ("c250", 250.0), ("c500", 500.0))
+FPR_NTK = 3
+FPR_MAXJ = {"c50": 7, "c100": 7, "c250": 8, "c500": 9}
+FPR_MAXM = 16             # tickets : les 16 matchs les plus interessants du jour au plus (calcul leger)
+FPR_LEGK = ("pid", "n", "eq", "opp", "dom", "mid", "cp", "ph", "h", "utc", "k", "pf", "pe", "p0", "c", "ub")
+FPR_SECTIONS = (("surs", "Les plus sûrs", "de grosses chances, une petite cote : l'idéal pour débuter", lambda x: x["pe"] >= 45 and x["c"] >= 1.25, 4),
+                ("buteurs", "Buteurs à tenter", "marque au moins un but pendant le match", lambda x: x["k"] == "b" and x["pe"] >= 28, 4),
+                ("c2", "Cote autour de 2", "un seul pari, cote de 1,75 à 2,40 : ça passe à peu près 1 fois sur 2", lambda x: 1.75 <= x["c"] < 2.45 and x["pe"] >= 33, 3, "≈ 2", 2.0),
+                ("c3", "Cote autour de 3", "un seul pari, cote de 2,55 à 3,70 : ça passe à peu près 1 fois sur 3", lambda x: 2.55 <= x["c"] < 3.75 and x["pe"] >= 22, 3, "≈ 3", 3.0),
+                ("c4", "Cote 4 et plus", "plus risqué, plus gros gain : ça passe 1 fois sur 4 ou moins", lambda x: 3.75 <= x["c"] <= 12 and x["pe"] >= 9, 3, "4 +", 5.0))
+FPR_GROUPE = {"c2": "cotes", "c3": "cotes", "c4": "cotes"}
+FPR_LAMBDA = 0.4
+FPR_VERBE = {"b": "a marqué", "d": "but ou passe décisive", "a": "au moins 1 passe décisive", "2": "au moins 2 buts"}
+def _fpr_leg(x): return {k: x[k] for k in FPR_LEGK if k in x}
+def _fpr_tks(D):
+    """Tous les tickets d'un jour : (cote visee, ticket). Le 1er de chaque cote est D[ck], les suivants dans D["alt"][ck]."""
+    for ck, _T in FPR_CIBLES:
+        c = D.get(ck)
+        if isinstance(c, dict): yield ck, c
+        for t in ((D.get("alt") or {}).get(ck) or []):
+            if isinstance(t, dict): yield ck, t
+def _fpr_bande(v):
+    for j, (a_, b_) in enumerate(FPR_BANDES):
+        if a_ <= v < b_: return j
+    return len(FPR_BANDES) - 1
+def fpr_arrondi(c):
+    s = 0.01 if c < 2 else (0.05 if c < 4 else (0.1 if c < 10 else (0.5 if c < 20 else 1.0)))
+    return round(round(c / s) * s, 2)
+def fpr_cote(pb):
+    """Cote qu'afficherait a peu pres un site de paris pour une chance pb (entre 0 et 1), marge comprise."""
+    q = max(0.012, min(0.97, float(pb))) ** FPR_GAMMA
+    return max(1.05, min(50.0, fpr_arrondi(1.0 / q)))
+def _fpr_ok(k, g, a):
+    return g > 0 if k == "b" else (a > 0 if k == "a" else (g + a > 0 if k == "d" else g >= 2))
+def _fpr_avantage(x, T):
+    """Chance vue par le site / chance que suppose le site de paris (sans sa marge), moins un petit ecart a la cote visee."""
+    return x["pe"] / max(0.5, float(x.get("pb") or x["pe"])) - FPR_LAMBDA * abs(math.log(max(1.01, x["c"]) / T))
+def _fpr_f1(v): return ("%.1f" % v).replace(".", ",")
+
+# -- regularite de la saison : ses matchs joues, toutes competitions suivies par le site --
+def fpr_regul(pid, D):
+    pid = str(pid); rows = []; vus = set()
+    for x in LG_IDS:
+        for r in index(x)["j"].get(pid, ()):
+            if r[J_DATE] < D and r[J_MIN] > 0 and r[J_EID] not in vus:
+                vus.add(r[J_EID]); rows.append(r)
+    if not rows: return None
+    rows.sort(key=lambda r: r[J_DATE], reverse=True)
+    def hits(L): return [sum(1 for r in L if r[J_G] > 0), sum(1 for r in L if r[J_A] > 0), sum(1 for r in L if r[J_G] + r[J_A] > 0), sum(1 for r in L if r[J_G] >= 2)]
+    return {"n": len(rows), "h": hits(rows), "t": [sum(r[J_G] for r in rows), sum(r[J_A] for r in rows)], "n10": min(10, len(rows)), "h10": hits(rows[:10])}
+def _fpr_freg(R, i):
+    """Regularite : reussites reelles / reussites qu'aurait donnees le hasard avec la meme moyenne (avec prudence)."""
+    if not R or (R.get("n") or 0) < 5: return 1.0
+    n = float(R["n"]); g, a = R["t"]; h = R["h"][i]
+    lam = (g / n, a / n, (g + a) / n, g / n)[i]
+    e = n * ((1 - math.exp(-lam)) if i < 3 else (1 - math.exp(-lam) * (1 + lam)))
+    return max(0.88, min(1.12, (h + FPR_KR) / (e + FPR_KR)))
+
+# -- ce que nos % de chaque tranche ont vraiment donne (suivi des joueurs, tout le foot) --
+_fprc = {"t": 0.0, "d": None}
+FPR_SQLB = "CASE WHEN {c}<10 THEN 0 WHEN {c}<20 THEN 1 WHEN {c}<30 THEN 2 WHEN {c}<40 THEN 3 WHEN {c}<50 THEN 4 WHEN {c}<60 THEN 5 WHEN {c}<70 THEN 6 ELSE 7 END"
+def fpr_calib():
+    """Par type de pari et par tranche de % : [reussites, chances annoncees (somme), cas].
+    Passeur et Buteur ou passeur : seulement les joueurs restes au moins 46 min (presque toujours les titulaires,
+    comme la regle Unibet « rembourse si non titulaire »). Buteur et Double : tous ceux qui ont joue."""
+    o = _fprc
+    if o["d"] is not None and time.time() - o["t"] < 1800: return o["d"]
+    C = {k: [[0, 0.0, 0] for _ in FPR_BANDES] for k, _f, _i, _l in FPR_M}
+    try:
+        debut = jour_plus(aujourdhui(), -400)
+        for k, col, ok, xtra in (("b", "pb", "g>0", ""), ("a", "pa", "a>0", " AND mins>=46"), ("d", "pp", "g+a>0", " AND mins>=46"), ("2", "p2", "g>=2", "")):
+            q = ("SELECT " + FPR_SQLB.format(c=col) + " AS bd,SUM(CASE WHEN " + ok + " THEN 1 ELSE 0 END),SUM(" + col + "),COUNT(*) FROM ft_pj "
+                 "WHERE jou=1 AND " + col + " IS NOT NULL AND date>=?" + xtra + " GROUP BY bd")
+            for bd, n_ok, s_p, n in DB.q(q, (debut,), "all") or []:
+                j = int(bd or 0)
+                if 0 <= j < len(FPR_BANDES): C[k][j] = [int(n_ok or 0), float(s_p or 0) / 100.0, int(n or 0)]
+    except Exception as e:
+        print("pronostics foot : suivi par tranche KO", e)
+        if o["d"] is not None:
+            o["t"] = time.time() - 1500; return o["d"]
+    o.update(d=C, t=time.time())
+    return C
+def fpr_tranches():
+    """Pour la page : par type de pari, ce que nos % de chaque tranche ont vraiment donne (30 cas suivis au moins)."""
+    C = fpr_calib(); out = {}
+    for k, _f, _i, _lab in FPR_M:
+        L = []
+        for j, (a_, b_) in enumerate(FPR_BANDES):
+            o, e, n = C[k][j]
+            if n >= 30: L.append([a_, min(b_, 100), round(100.0 * e / n, 1), round(100.0 * o / n, 1), n])
+        if L: out[k] = L
+    return out
+# -- pourquoi ce joueur (phrases simples) --
+def _fpr_why(p, k, i, R, cb, a_b, xg, pep):
+    w = []
+    if R and (R.get("n") or 0) >= 5:
+        n = R["n"]; h = R["h"][i]
+        s = "Cette saison : %s dans %d de ses %d matchs (%d\u00a0%%)" % (FPR_VERBE[k], h, n, int(round(100.0 * h / n)))
+        if R.get("n10", 0) >= 5: s += " · %d sur ses %d derniers" % (R["h10"][i], R["n10"])
+        w.append(s)
+    if cb and cb[2] >= 30:
+        w.append("Nos %% de %d à %d\u00a0%% en « %s » ont passé %d\u00a0%% du temps (%d cas suivis)" % (a_b[0], min(a_b[1], 100), FPR_LAB[k], int(round(100.0 * cb[0] / cb[2])), cb[2]))
+    if p.get("off") == 1: w.append("Titulaire dans la composition officielle")
+    if xg is not None and xg >= 1.8: w.append("Son équipe devrait marquer beaucoup (%s buts prévus)" % _fpr_f1(xg))
+    if pep: w.append("Pépite du site pour ce match")
+    return w[:5]
+
+# ---------- Unibet : les joueurs et les cotes vraiment proposes (foot) ----------
+# Pages publiques de unibet.fr, comme un visiteur : la page de chaque competition du jour, puis celle de chaque match.
+# (unibet.fr/robots.txt n'interdit que les adresses internes /api/, /lvs-api/... qu'on n'utilise pas.)
+# En tache de fond, au plus toutes les 30 minutes, avec une pause entre 2 pages. UNIBET=0 dans Render pour couper.
+FUB_ON = (os.environ.get("UNIBET") or "1").strip() != "0"
+FUB_BASE = (os.environ.get("UNIBET_BASE") or "https://www.unibet.fr").strip().rstrip("/")      # ne pas toucher (sert aux tests)
+FUB_HDR = {"User-Agent": "Mozilla/5.0 (compatible; FootAnalyzer/1.0)", "Accept-Language": "fr-FR,fr;q=0.9"}
+FUB_TTL = 1800; FUB_TTL_KO = 600; FUB_MIN = 600; FUB_PAUSE = float(os.environ.get("UNIBET_PAUSE") or 1.5); FUB_GARDE = 3 * 3600; FUB_MAXP = 45
+# competition : (page Unibet, page du pays pour la retrouver si son adresse change, forme de son adresse)
+FUB_LIGUES = {"l1": ("/paris-football/france/ligue-1-mcdonalds", "/paris-football/france", r"^ligue-1(-|$)"),
+              "liga": ("/paris-football/espagne/laliga", "/paris-football/espagne", r"^(la)?liga$"),
+              "pl": ("/paris-football/angleterre/premier-league", "/paris-football/angleterre", r"^premier-league$"),
+              "bl": ("/paris-football/allemagne/bundesliga-1", "/paris-football/allemagne", r"^bundesliga(-1)?$"),
+              "sa": ("/paris-football/italie/serie-a", "/paris-football/italie", r"^serie-a$"),
+              "ucl": ("/paris-football/coupes-d-europe/ligue-des-champions", "/paris-football/coupes-d-europe", r"^ligue-des-champions$"),
+              "uel": ("/paris-football/coupes-d-europe/ligue-europa", "/paris-football/coupes-d-europe", r"^ligue-europa$"),
+              "uecl": ("/paris-football/coupes-d-europe/ligue-conference", "/paris-football/coupes-d-europe", r"conference")}
+# noms francais d'Unibet -> noms d'ESPN (mots), et petits mots sans importance
+FUB_ALIAS = (("paris sg", "paris saint germain"), ("psg", "paris saint germain"), ("man utd", "manchester united"), ("man city", "manchester city"),
+             ("utd", "united"), ("st", "saint"), ("naples", "napoli"), ("rome", "roma"), ("athenes", "athens"), ("francfort", "frankfurt"), ("cologne", "koln"),
+             ("koeln", "koln"), ("mayence", "mainz"), ("fribourg", "freiburg"), ("augsbourg", "augsburg"), ("breme", "bremen"), ("hambourg", "hamburg"),
+             ("bologne", "bologna"), ("turin", "torino"), ("parme", "parma"), ("come", "como"), ("venise", "venezia"), ("pise", "pisa"), ("majorque", "mallorca"),
+             ("grenade", "granada"), ("barcelone", "barcelona"), ("valence", "valencia"), ("seville", "sevilla"), ("lisbonne", "lisbon"), ("munchen", "munich"),
+             ("rennais", "rennes"), ("lyonnais", "lyon"), ("brestois", "brest"), ("glasgow", ""), ("bergame", ""))
+FUB_STOP = {"fc", "cf", "ac", "as", "sc", "afc", "ssc", "ss", "us", "sv", "vfb", "vfl", "tsg", "rc", "rcd", "ogc", "osc", "club", "de", "del", "la", "le", "les",
+            "the", "calcio", "cd", "ud", "sd", "fk", "sk", "bk", "stade", "olympique", "1", "04", "05", "1846", "1899", "1900", "1907", "1909", "hotspur", "albion",
+            "wanderers", "and", "et", "hove"}
+_fub = {"t": 0.0, "tok": 0.0, "ev": {}, "veut": None, "run": False, "ok": None, "err": "", "lu": 0, "np": 0, "ne": 0, "nv": 0, "nl": 0, "paths": {}, "sans": []}
+def _fub_norm(s): return _sans_acc(s)
+def _fub_toks(s):
+    s = " " + _fub_norm(s) + " "
+    for a_, b_ in FUB_ALIAS: s = s.replace(" " + a_ + " ", " " + b_ + " ")
+    return [t for t in s.split() if t not in FUB_STOP]
+def _fub_tok_ok(u, e):
+    if u == e: return True
+    if len(u) == 1: return e.startswith(u)          # initiale : « Nottingham F »
+    if len(u) >= 3 and e.startswith(u): return True
+    if len(e) >= 3 and u.startswith(e): return True
+    n = 0
+    while n < min(len(u), len(e)) and u[n] == e[n]: n += 1
+    return n >= 3 and n >= 0.75 * min(len(u), len(e))
+def _fub_sim(U, Es):
+    """Ressemblance entre un nom d'equipe Unibet (mots) et les noms ESPN de l'equipe : 0 a 1."""
+    best = 0.0
+    for E_ in Es:
+        if not U or not E_: continue
+        vu = set(); ok = 0
+        for u in U:
+            for j, e in enumerate(E_):
+                if j not in vu and _fub_tok_ok(u, e): vu.add(j); ok += 1; break
+        best = max(best, ok / float(max(len(U), len(E_))))
+    return best
+def _fub_state(h):
+    m = re.search(r'<script id="serverApp-state" type="application/json">(.*?)</script>', h or "", re.S)
+    if not m: return None
+    s = m.group(1)
+    for t in (s, s.replace("&q;", '"').replace("&s;", "'").replace("&l;", "<").replace("&g;", ">").replace("&a;", "&")):
+        try: return json.loads(t)
+        except Exception: pass
+    return None
+def fub_liste(h, base):
+    """Page d'une competition sur Unibet -> {id du match Unibet : (chemin de sa page, mots equipe 1, mots equipe 2)}"""
+    out = {}
+    for path, eid, slug in re.findall(r'(' + re.escape(base) + r'/(\d+)/([a-z0-9-]+))', h or ""):
+        if "-vs-" not in slug or eid in out: continue
+        a, b = slug.split("-vs-", 1)
+        out[eid] = (path, _fub_toks(a), _fub_toks(b))
+    return out
+def fub_lire_match(h):
+    """Page d'un match Unibet -> paris joueurs : {"start":..., "p":{nom normalise:{"n":nom,"b":cote,"d":...,"a":...,"2":...}}}"""
+    d = _fub_state(h); evs = ((d or {}).get("EventsDetail") or {}).get("events") or []
+    if not evs: return None
+    ev = evs[0]; P = {}
+    for g in ev.get("groupedMarkets") or []:
+        gd = _fub_norm(g.get("description"))
+        if any(x in gd for x in ("periode", "mi temps", "double", "triple", "coaching")): continue
+        for m in g.get("markets") or []:
+            if m.get("suspended"): continue
+            md = _fub_norm(m.get("description")); k = None; plus = False
+            if md == "buteur" and gd.startswith("buteurs"): k = "b"
+            elif md == "buteur 2" and gd.startswith("buteurs multiples"): k = "2"
+            elif md.startswith("joueur buteur ou passeur decisif"): k = "d"
+            elif md.startswith("nbre de passes decisives") and gd.startswith("nombre de passes decisives"): k = "a"; plus = True
+            if not k: continue
+            for o in m.get("outcomes") or []:
+                if o.get("hidden") or o.get("suspended"): continue
+                nom = str(o.get("description") or "").strip()
+                if plus:
+                    mm = re.match(r"^(.*\S)\s+(\d+)\s*\+$", nom)
+                    if not mm or mm.group(2) != "1": continue
+                    nom = mm.group(1)
+                kn = _fub_norm(nom)
+                if not kn or kn.startswith("pas de but") or kn.startswith("aucun"): continue
+                try: c = float(str(o.get("price") or "").replace(",", "."))
+                except ValueError: continue
+                if c < 1.01: continue
+                P.setdefault(kn, {"n": nom[:40]})[k] = c
+    ix = {}; al = {}; ln = {}
+    for key, v in P.items():
+        fs = [key]
+        if "," in v["n"]:        # « Nom, Prenom » : on essaie les 2 sens
+            a_, b_ = v["n"].split(",", 1); k2 = _fub_norm(b_ + " " + a_)
+            if k2 and k2 != key: al.setdefault(k2, key); fs.append(k2)
+        for f_ in fs:
+            t = f_.split()
+            if len(t) >= 2: ix.setdefault((t[0][0], t[-1]), []).append((t[0], key))
+            if t and len(t[-1]) >= 4: ln.setdefault(t[-1], []).append((len(t), key))
+    A = (ev.get("opponentA") or {}).get("label") or ""; B = (ev.get("opponentB") or {}).get("label") or ""
+    return {"id": ev.get("id"), "start": str(ev.get("parsedStart") or ""), "lab": ("%s - %s" % (A, B))[:60], "p": P, "ix": ix, "al": al, "ln": ln}
+def fub_joueur(M, nom):
+    """Le joueur dans les paris Unibet du match : nom exact (sans accents) ; sinon meme nom de famille et prenom qui colle
+    (initiale « K. Mbappe », ou debut du prenom « Mo » / « Mohamed ») ; sinon nom de famille seul quand l'un des 2 noms n'a qu'un mot
+    (« Thiago » / « Igor Thiago »). Toujours un seul joueur possible : en cas de doute, rien (jamais la cote d'un autre joueur)."""
+    if not M: return None
+    k = _fub_norm(nom); o = M["p"].get(k) or M["p"].get((M.get("al") or {}).get(k) or "")
+    if o: return o
+    t = k.split()
+    if len(t) >= 2:
+        L = {key for p0, key in M["ix"].get((t[0][0], t[-1])) or [] if len(p0) == 1 or len(t[0]) == 1 or p0.startswith(t[0]) or t[0].startswith(p0)}
+        if len(L) == 1: return M["p"][L.pop()]
+    if t and len(t[-1]) >= 4:
+        L = {key for n_, key in (M.get("ln") or {}).get(t[-1]) or [] if n_ == 1 or len(t) == 1}
+        if len(L) == 1: return M["p"][L.pop()]
+    return None
+class _FubDown(Exception): pass          # Unibet ne repond pas du tout : inutile d'essayer les autres pages
+def _fub_get(path):
+    try: r = requests.get(FUB_BASE + path, headers=FUB_HDR, timeout=20)
+    except Exception as e: raise _FubDown("pas de réponse d'Unibet (%s)" % type(e).__name__)
+    if r.status_code != 200: raise Exception("HTTP %s sur %s" % (r.status_code, path[:70]))
+    return getattr(r, "text", "") or ""
+def _fub_noms(tid, lg):
+    e = E[lg].eq.get(tid) or {}
+    return [x for x in {tuple(_fub_toks(e.get("nom") or "")), tuple(_fub_toks(e.get("court") or ""))} if x]
+def _fub_ligue(lg, lu):
+    """La page Unibet d'une competition -> (liste des matchs, pages lues, erreur). Si son adresse a change : on la retrouve sur la page du pays."""
+    page, pays, forme = FUB_LIGUES[lg]
+    essais = [_fub["paths"].get(lg) or page]; err = ""; i = 0
+    while i < len(essais) and i < 3:
+        p = essais[i]; i += 1
+        if lu: time.sleep(FUB_PAUSE)
+        try: L = fub_liste(_fub_get(p), p)
+        except _FubDown: raise
+        except Exception as e: L = {}; err = str(e)[:120]
+        lu += 1
+        if L:
+            _fub["paths"][lg] = p; return L, lu, ""
+        if i == 1:          # 1er essai rate : on cherche l'adresse de la competition sur la page du pays
+            time.sleep(FUB_PAUSE)
+            try:
+                h = _fub_get(pays)
+                for s_ in re.findall(re.escape(pays) + r'/([a-z0-9-]+)"', h):
+                    q = pays + "/" + s_
+                    if re.search(forme, s_) and q not in essais: essais.append(q)
+            except _FubDown: raise
+            except Exception as e: err = str(e)[:120]
+            lu += 1
+    return {}, lu, err or "aucun match sur la page"
+def _fub_maj(veut):
+    """Tache de fond : la page Unibet de chaque competition du jour, puis la page de chaque match pas encore commence."""
+    ev = {}; lu = 0; err = ""; sans = []; nl = 0; down = False
+    try:
+        now = maintenant(); par = {}
+        for key, lg, eid, h, a, utc in veut:
+            u = iso_utc(utc)
+            if u and u > now: par.setdefault(lg, []).append((key, eid, h, a, u))
+        for lg in [x for x in LG_IDS if x in par]:
+            try: L, lu, e_ = _fub_ligue(lg, lu)
+            except _FubDown as e:
+                err = str(e)[:120]; lu += 1; break          # Unibet ne repond plus : on garde ce qui est deja lu, nouvel essai plus tard
+            if not L:
+                err = e_; sans.append(lg); continue
+            nl += 1
+            for key, eid, h, a, u in par[lg]:
+                if lu >= FUB_MAXP: break
+                Nh, Na = _fub_noms(h, lg), _fub_noms(a, lg); best = None
+                for ueid, (path, ta, tb) in L.items():
+                    s1, s2 = _fub_sim(ta, Nh), _fub_sim(tb, Na); s3, s4 = _fub_sim(ta, Na), _fub_sim(tb, Nh)
+                    sc = max((s1 + s2) if min(s1, s2) >= 0.34 else 0, (s3 + s4) if min(s3, s4) >= 0.34 else 0)
+                    if sc >= 1.0 and (best is None or sc > best[0]): best = (sc, path)
+                if not best: continue
+                time.sleep(FUB_PAUSE)
+                try: M = fub_lire_match(_fub_get(best[1])); lu += 1
+                except _FubDown as e: err = str(e)[:120]; lu += 1; down = True; break
+                except Exception as e: err = str(e)[:120]; lu += 1; continue
+                if not M: continue
+                t1 = iso_utc(M["start"].replace(".000Z", "Z")) if M["start"] else None
+                if t1 and abs((t1 - u).total_seconds()) > 3 * 3600: continue      # memes equipes, un autre jour
+                M["t"] = time.time(); ev[key] = M
+            if down: break
+        if not nl: raise Exception(err or "aucune page Unibet lue")
+        old = _fub["ev"]
+        for v in veut:            # page d'un match ratee : on garde sa derniere lecture (moins de 3 h)
+            o_ = old.get(v[0])
+            if v[0] not in ev and o_ and o_["p"] and time.time() - o_.get("t", 0) < FUB_GARDE: ev[v[0]] = o_
+        _fub.update(ev=ev, ok=True, err=err, tok=time.time(), lu=lu, nl=nl, sans=sans, np=sum(sum(len(v) - 1 for v in M_["p"].values()) for M_ in ev.values()),
+                    ne=sum(1 for M_ in ev.values() if M_["p"]), nv=len(veut))
+    except Exception as e:
+        print("Unibet foot KO", e)
+        _fub["ev"] = {k: v for k, v in _fub["ev"].items() if time.time() - v.get("t", 0) < FUB_GARDE}      # plus vieilles que 3 h : oubliees
+        _fub.update(ok=False, err=str(e)[:160], lu=lu, nv=len(veut), ne=sum(1 for M_ in _fub["ev"].values() if M_["p"]),
+                    np=sum(sum(len(v) - 1 for v in M_["p"].values()) for M_ in _fub["ev"].values()))
+    finally:
+        _fub.update(t=time.time(), run=False)
+def fub_cotes(J):
+    """Les paris Unibet des matchs du jour, lus en tache de fond et gardes 30 minutes. -> {"lg:id": paris}"""
+    if not FUB_ON: return {}
+    veut = tuple(sorted((lg + ":" + m["eid"], lg, m["eid"], m["h"], m["a"], m.get("utc") or "") for lg, m in J or [] if m.get("st") != "rep"))
+    if not veut: return {}
+    age = time.time() - _fub["t"]; ttl = FUB_TTL if _fub["ok"] else FUB_TTL_KO
+    if not _fub["run"] and ((veut != _fub["veut"] and age > FUB_MIN) or age > ttl or _fub["veut"] is None):
+        _fub.update(run=True, veut=veut); threading.Thread(target=_fub_maj, args=(veut,), daemon=True).start()
+    ids = {v[0] for v in veut}
+    return {k: e for k, e in _fub["ev"].items() if k in ids}
+def fub_etat():
+    if not FUB_ON: return {"on": False}
+    o = {"on": True, "ok": bool(_fub["ev"]), "ne": _fub["ne"], "nv": _fub["nv"], "np": _fub["np"]}
+    if _fub["tok"] and _fub["ev"]: o["h"] = datetime.fromtimestamp(_fub["tok"], FUSEAU).strftime("%H:%M")
+    if _fub["ok"] is None: o["att"] = 1
+    if _fub["ok"] is False: o["ko"] = 1
+    return o
+
+# ---------- les paris possibles du jour ----------
+_fprub = {"m": False, "hors": [], "nr": [], "nl": []}
+def fpr_candidats(J, now=None):
+    """Tous les paris possibles du jour (matchs pas encore commences), avec chance estimee et cote (Unibet ou estimee)."""
+    now = now or maintenant()
+    C = fpr_calib()
+    try: MK = fpr_bilan().get("mk") or {}
+    except Exception as e:
+        print("pronostics foot bilan KO", e); MK = {}
+    UBV = fub_cotes(J); ubm = any(M_["p"] for M_ in UBV.values())
+    _fprub.update(m=ubm, hors=[], nr=[], nl=[])
+    out = []; nm = 0
+    for lg, m in J:
+        if m.get("st") != "pre": continue
+        u = iso_utc(m.get("utc"))
+        if not u or now >= u - timedelta(minutes=5): continue
+        r = safe(analyse_complet, lg, m)
+        if not r: continue
+        key = lg + ":" + m["eid"]
+        M = UBV.get(key) if ubm else None
+        if ubm and not (M and M["p"]):
+            _fprub["hors"].append(key); continue          # pas (encore) de paris joueurs sur Unibet pour ce match
+        nm += 1; vus = set(); PEP = r.get("pep") or {}
+        ph = phase_lab(lg, m) if est_eu(lg) else ""
+        for cote, tid, opp in (("h", m["h"], m["a"]), ("a", m["a"], m["h"])):
+            xg = r.get("xh") if cote == "h" else r.get("xa")
+            peps = {str((v or {}).get("id")) for v in (PEP.get(cote) or {}).values() if isinstance(v, dict)}
+            for p in r.get("j" + cote) or []:
+                pid = str(p.get("id") or "")
+                if not pid or p.get("off") == 0 or p.get("ab"): continue        # sur le banc (compo officielle) ou absent ces derniers matchs
+                if p.get("off") != 1 and int(p.get("min") or 0) < FPR_MINS: continue
+                o = fub_joueur(M, p.get("nom") or "") if M else None
+                if o: vus.add(_fub_norm(o["n"]))
+                if ubm and not o: continue                  # joueur absent des paris Unibet
+                if not any(int(p.get(f) or 0) >= FPR_MIN[k] for k, f, _i, _l in FPR_M): continue
+                R = fpr_regul(pid, m["date"])
+                for k, f, i, lab in FPR_M:
+                    pf = int(p.get(f) or 0)
+                    if pf < FPR_MIN[k]: continue
+                    if o is not None and not o.get(k): continue          # ce pari-la n'est pas propose sur Unibet
+                    fr = _fpr_freg(R, i)
+                    j = _fpr_bande(pf); cb = C[k][j]; fbd = max(0.8, min(1.2, (cb[0] + FPR_KB) / (cb[1] + FPR_KB)))
+                    mk = MK.get(k) or [0, 0.0, 0]; fm = max(0.85, min(1.15, (mk[0] + FPR_KM) / (mk[1] + FPR_KM)))
+                    fc = 1.0 if p.get("off") == 1 else 0.97        # composition officielle connue : un peu plus sur
+                    lo, hi = pf / 100.0 * 0.75, pf / 100.0 * 1.25
+                    p0 = min(0.95, max(lo, min(hi, pf / 100.0 * fr * fbd * fc)))
+                    pe = min(0.95, max(lo, min(hi, p0 * fm)))
+                    pb = min(0.95, pf / 100.0 * fbd); c = fpr_cote(pb)
+                    if o is not None: c = round(float(o[k]), 2); pb = min(0.95, c ** (-1 / FPR_GAMMA))      # vraie cote Unibet
+                    if o is not None and pe * c < FPR_EVMIN: continue          # Unibet y croit bien plus que le site : pas un bon pari
+                    x = {"pid": pid, "n": (p.get("nom") or "")[:40], "eq": tid, "opp": opp, "dom": cote == "h", "mid": m["eid"], "cp": lg, "h": r.get("heure") or "",
+                         "utc": m.get("utc") or "", "k": k, "pf": pf, "pe": round(pe * 100, 1), "p0": round(p0 * 100, 1), "pb": round(pb * 100, 1), "c": c,
+                         "ev": round(pe * c, 3), "po": p.get("pos") or "", "why": _fpr_why(p, k, i, R, cb, FPR_BANDES[j], xg, pid in peps)}
+                    if ph: x["ph"] = ph
+                    if p.get("off") == 1: x["xi"] = 1
+                    if R and (R.get("n") or 0) >= 5: x["reg"] = [R["h"][i], R["n"], R["h10"][i], R["n10"]]
+                    if abs(fr - 1) >= 0.005: x["fr"] = round(fr, 3)
+                    if abs(fbd - 1) >= 0.005: x["fb"] = round(fbd, 3)
+                    if cb[2] >= 30: x["tb"] = [FPR_BANDES[j][0], min(FPR_BANDES[j][1], 100), round(100.0 * cb[0] / cb[2], 1), cb[2]]
+                    if o is not None: x["ub"] = 1
+                    out.append(x)
+        if M:      # joueurs Unibet (paris « Buteur ») qu'on n'a pas relies a un joueur du site : pour le diagnostic
+            noms = set((_fub_norm(p.get("nom")).split() or [""])[-1] for p in (r.get("jh") or []) + (r.get("ja") or []))
+            for kk, v in M["p"].items():
+                if "b" not in v or kk in vus: continue
+                L_ = _fprub["nr"] if any(t in noms for t in kk.split() if len(t) > 2) else _fprub["nl"]
+                if len(L_) < 8 and v["n"] not in L_: L_.append(v["n"])
+    return out, nm
+def _fpr_choisir(cands, flt, nmax, deja, par_match=2, cle=None):
+    out = []; pm = {}
+    for x in sorted([x for x in cands if flt(x)], key=cle or (lambda x: (-x["ev"], -x["pe"]))):
+        if x["pid"] in deja or pm.get(x["mid"], 0) >= par_match: continue
+        out.append(x); deja.add(x["pid"]); pm[x["mid"]] = pm.get(x["mid"], 0) + 1
+        if len(out) >= nmax: break
+    return out
+def fpr_combine(cands, T, lo=0.88, hi=1.2, maxj=7):
+    """Ticket autour de la cote T : un seul joueur par match (regle des sites de paris), la plus grosse chance de passer
+    pour cette cote. Petit bonus aux tickets courts : moins de choses qui peuvent rater."""
+    by = {}
+    for x in cands:
+        if x["pe"] >= 18 and x["c"] >= 1.15: by.setdefault(x["mid"], []).append(x)
+    opts = []
+    for L in by.values():      # par match : les 6 meilleurs paris, plus les 2 meilleurs de chaque palier de cote
+        L = sorted(L, key=lambda x: (-x["ev"], -x["pe"])); o = L[:6]; vu = {id(x) for x in o}
+        for lo_, hi_ in ((1.6, 2.2), (2.2, 3.0), (3.0, 4.0), (4.0, 6.0), (6.0, 99.0)):
+            for x in [x for x in L if lo_ <= x["c"] < hi_][:2]:
+                if id(x) not in vu: o.append(x); vu.add(id(x))
+        opts.append(o)
+    if len(opts) < 2: return None
+    if len(opts) > FPR_MAXM:          # beaucoup de matchs : les plus interessants seulement (calcul plus leger)
+        opts = sorted(opts, key=lambda o: -max(x["ev"] for x in o))[:FPR_MAXM]
+    STEP = 0.025; NB = int(math.log(T * hi) / STEP) + 2
+    Et = {(0, 0): (0.0, ())}
+    for L in opts:
+        N = dict(Et)
+        for (nj, b), (sp, ch) in Et.items():
+            if nj >= maxj: continue
+            for x in L:
+                b2 = b + int(round(math.log(x["c"]) / STEP))
+                if b2 > NB: continue
+                s2 = sp + math.log(x["pe"] / 100.0); k2 = (nj + 1, b2)
+                if k2 not in N or N[k2][0] < s2: N[k2] = (s2, ch + (x,))
+        Et = N
+    best = None
+    for (nj, b), (sp, ch) in Et.items():
+        if nj < 2: continue
+        tot = 1.0
+        for x in ch: tot *= x["c"]
+        if not (T * lo <= tot <= T * hi): continue
+        sc = sp - 0.05 * nj - 1.5 * abs(math.log(tot / T))
+        if best is None or sc > best[0]: best = (sc, ch, tot)
+    if not best: return None
+    ch = sorted(best[1], key=lambda x: x["utc"]); P = math.exp(sum(math.log(x["pe"] / 100.0) for x in ch))
+    return {"T": int(T), "legs": [dict(x) for x in ch], "c": round(best[2], 2), "pe": round(100 * P, 2), "n": max(1, int(round(1 / P))) if P > 0 else None}
+def fpr_tickets(cands, ck, T):
+    """Jusqu'a FPR_NTK tickets autour de la cote T : le meilleur, puis le meilleur sans les joueurs deja pris, etc."""
+    out = []; pris = set()
+    for i in range(FPR_NTK):
+        t = fpr_combine([x for x in cands if x["pid"] not in pris], T, maxj=FPR_MAXJ.get(ck, 7))
+        if not t: break
+        t["legs"] = [_fpr_leg(x) for x in t["legs"]]; t["i"] = i + 1
+        out.append(t); pris |= {x["pid"] for x in t["legs"]}
+    return out
+def _fpr_t0(J):
+    t0 = None
+    for _lg, m in J:
+        if m.get("st") == "rep": continue
+        u = iso_utc(m.get("utc"))
+        if u and (t0 is None or u < t0): t0 = u
+    return t0
+def fpr_calcul(day, J):
+    cands, nm = fpr_candidats(J)
+    sec = []; deja = set()
+    for S_ in FPR_SECTIONS:
+        key, titre, sous, flt, nmax = S_[:5]
+        if key in FPR_GROUPE:
+            T_ = S_[6]; L = _fpr_choisir(cands, flt, nmax, deja, cle=lambda x, T_=T_: (-_fpr_avantage(x, T_), -x["pe"]))
+            o = {"k": key, "t": titre, "s": sous, "p": [dict(x, va=round(_fpr_avantage(x, T_), 3)) for x in L], "g": FPR_GROUPE[key], "b": S_[5], "T": T_}
+        else:
+            L = _fpr_choisir(cands, flt, nmax, deja)
+            o = {"k": key, "t": titre, "s": sous, "p": [dict(x) for x in L]}
+        sec.append(o)
+    out = {"night": day, "maj": datetime.now(FUSEAU).strftime("%d/%m %H:%M"), "sec": sec, "nm": nm, "nc": len(cands), "att": 0, "lg": FPR_LG,
+           "cps": sorted({lg for lg, _m in J}, key=LG_IDS.index), "njour": sum(1 for _lg, m in J if m.get("st") != "rep")}
+    if FUB_ON: out["ub"] = dict(fub_etat(), m=1 if _fprub["m"] else 0, hors=len(_fprub["hors"]))
+    out["alt"] = {}
+    for k, T in FPR_CIBLES:
+        L = fpr_tickets(cands, k, T)
+        out[k] = L[0] if L else None
+        if len(L) > 1: out["alt"][k] = L[1:]
+    t0 = _fpr_t0(J)
+    if t0: out["t0"] = t0.strftime("%Y-%m-%dT%H:%M:%SZ"); out["h0"] = heure_paris(t0)
+    return out
+
+# ---------- enregistrement (fige au debut du 1er match du jour), reglement et bilan ----------
+_fprx = {"t": 0.0, "k": None, "d": None}; _fpr_lk = threading.Lock(); _fpr_sv = {"k": None, "h": None, "t": 0.0}
+FPR_ST = {"t": 0.0, "err": "", "regle": 0, "regle_t": 0.0}
+def _fpr_ecrit(day, res, fige):
+    js = json.dumps(res, separators=(",", ":"), ensure_ascii=True); now = int(time.time())
+    n = DB.q("UPDATE ft_prono SET data=?,fige=?,maj=? WHERE lg=? AND night=? AND fige=0", (js, int(fige), now, FPR_LG, day))
+    if not n: DB.q("INSERT INTO ft_prono(lg,night,data,fige,regle,created,maj) VALUES(?,?,?,?,0,?,?) ON CONFLICT DO NOTHING", (FPR_LG, day, js, int(fige), now, now))
+def _fpr_reste(J, now):
+    """Vrai s'il reste au moins un match pas encore commence (dans plus de 5 minutes)."""
+    for _lg, m in J:
+        if m.get("st") != "pre": continue
+        u = iso_utc(m.get("utc"))
+        if u and now < u - timedelta(minutes=5): return True
+    return False
+def _fpr_jour():
+    """Le jour des pronos : aujourd'hui tant qu'un de ses matchs n'a pas commence, sinon le prochain jour de matchs (15 jours au plus)."""
+    now = maintenant(); today = aujourdhui(); fin = jour_plus(today, 15); par = {}
+    for lg in LG_IDS:
+        for m in list(E[lg].m.values()):
+            d = m.get("date") or ""
+            if today <= d <= fin and m.get("st") != "rep": par.setdefault(d, []).append((lg, m))
+    for d in sorted(par):
+        if _fpr_reste(par[d], now):
+            return d, sorted(par[d], key=lambda z: (z[1].get("utc") or "", LG_IDS.index(z[0])))
+    return None, []
+def _fpr_pret():
+    """Pret quand la saison est chargee : les matchs de chaque competition, et au moins 90 % des feuilles des matchs termines lues
+    (sinon les % des joueurs seraient faux : pas de pronos plutot que de mauvais pronos)."""
+    if not all(E[lg].sync.get("init") or len(E[lg].m) >= 30 for lg in LG_IDS): return False
+    fin = lu = 0
+    for lg in LG_IDS:
+        for m in list(E[lg].m.values()):
+            if m.get("st") == "post":
+                fin += 1; d = int(m.get("det") or 0)
+                if d == 1 or d <= -3: lu += 1
+    return fin == 0 or lu >= 0.9 * fin
+def fpr_du_jour():
+    """Les pronos du jour : recalcules (au plus toutes les 4 min) jusqu'au debut du 1er match, puis figes."""
+    day, J = _fpr_jour()
+    if not day: return {"night": "", "sec": [], "nm": 0, "nc": 0, "lg": FPR_LG, "vide": 1}
+    k = (day, _fub.get("tok"), _fub.get("ok"), int(time.time() // 240)); X = _fprx; SV = _fpr_sv
+    if X["k"] == k and time.time() - X["t"] < 240: return X["d"]
+    with _fpr_lk:
+        if X["k"] == k and time.time() - X["t"] < 240: return X["d"]
+        try: DB.q("UPDATE ft_prono SET fige=1 WHERE lg=? AND night<? AND fige=0", (FPR_LG, day))      # les jours d'avant ont commence : figes
+        except Exception as e: print("pronostics foot fige KO", e)
+        try: row = DB.q("SELECT data,fige FROM ft_prono WHERE lg=? AND night=?", (FPR_LG, day), "one")
+        except Exception as e:
+            print("pronostics foot lecture KO", e); row = None
+        t0 = _fpr_t0(J); now = maintenant()
+        commence = t0 is not None and now >= t0 - timedelta(minutes=5)
+        res = None
+        if row and int(row[1] or 0) == 1:
+            res = _jl(row[0]) or None
+            if res: res["fige"] = 1
+        elif commence and row:
+            res = _jl(row[0]) or None
+            if res:
+                res["fige"] = 1
+                try: DB.q("UPDATE ft_prono SET fige=1 WHERE lg=? AND night=?", (FPR_LG, day))
+                except Exception as e: print("pronostics foot fige KO", e)
+        if res is None and not _fpr_pret():
+            X.update(k=None, d=None, t=0.0); return None           # saison en cours de chargement : pas encore de pronos
+        if res is None:
+            res = fpr_calcul(day, J)
+            if commence:
+                res["fige"] = 1; res["tard"] = 1      # publies apres le debut du 1er match : seulement les matchs pas encore commences
+            h = hashlib.sha256(json.dumps([res.get("sec"), res.get("alt")] + [res.get(k_) for k_, _T in FPR_CIBLES], sort_keys=True).encode("utf-8")).hexdigest()
+            if (res["sec"] and any(s["p"] for s in res["sec"])) or any(res.get(k_) for k_, _T in FPR_CIBLES):
+                if commence or SV["k"] != day or SV["h"] != h or time.time() - SV["t"] > 600:
+                    try:
+                        _fpr_ecrit(day, res, 1 if commence else 0); SV.update(k=day, h=h, t=time.time())
+                    except Exception as e:
+                        FPR_ST["err"] = str(e)[:150]; print("pronostics foot enregistrement KO", e)
+        FPR_ST["t"] = time.time()
+        X.update(k=k, d=res, t=time.time())
+        return res
+def _fpr_jambes(D):
+    L = []
+    for s in D.get("sec") or []: L += [x for x in s.get("p") or [] if isinstance(x, dict)]
+    for _ck, c in _fpr_tks(D): L += [x for x in c.get("legs") or [] if isinstance(x, dict)]
+    return L
+def _fpr_res(lg, eid):
+    """Resultat des joueurs d'un match termine : {joueur: (buts, passes, minutes, titulaire)}, ou None si pas encore lisible."""
+    m = E[lg].m.get(str(eid)) if lg in E else None
+    if not m: return None
+    if m.get("st") == "rep": return "rep"
+    if m.get("st") != "post" or int(m.get("det") or 0) != 1: return None
+    return {r[J_PID]: (r[J_G], r[J_A], r[J_MIN], r[J_ST]) for r in E[lg].pm.get(str(eid)) or ()}
+def fpr_regle():
+    """Apres les matchs : chaque prono passe (g), rate (p) ou rembourse (r). Lu dans les feuilles de match."""
+    today = aujourdhui(); debut = jour_plus(today, -10); abandon = jour_plus(today, -6)
+    try: rows = DB.q("SELECT night,data,fige FROM ft_prono WHERE lg=? AND regle=0 AND night>=?", (FPR_LG, debut), "all") or []
+    except Exception as e:
+        print("pronostics foot reglement lecture KO", e); return 0
+    fait = 0
+    for night, js, fige in rows:
+        D = _jl(js)
+        if not D: continue
+        fige = fige0 = int(fige or 0)
+        if not fige:
+            if night < today: fige = 1
+            else: continue
+        change = False; att = 0; RES = {}
+        for x in _fpr_jambes(D):
+            if x.get("r"): continue
+            lg = x.get("cp"); eid = str(x.get("mid")); fk = (lg, eid)
+            if fk not in RES: RES[fk] = _fpr_res(lg, eid)
+            R = RES[fk]
+            if R == "rep": x["r"] = "r"; change = True; continue      # match reporte : rembourse
+            if R is None: att += 1; continue
+            rr = R.get(str(x.get("pid")))
+            if rr is None or int(rr[2] or 0) <= 0: x["r"] = "r"                       # n'a pas joue : rembourse
+            elif x.get("k") in FPR_TIT and not rr[3]: x["r"] = "r"                    # remplacant : rembourse (regle Unibet)
+            else: x["r"] = "g" if _fpr_ok(x.get("k"), int(rr[0] or 0), int(rr[1] or 0)) else "p"
+            change = True
+        for _ck, c in _fpr_tks(D):
+            if c.get("r"): continue
+            R_ = [x.get("r") for x in c.get("legs") or []]
+            if "p" in R_: c["r"] = "p"; change = True
+            elif R_ and all(R_):
+                cr = 1.0
+                for x in c["legs"]:
+                    if x.get("r") == "g": cr *= float(x.get("c") or 1)
+                c["cr"] = round(cr, 2); c["r"] = "r" if all(z == "r" for z in R_) else "g"; change = True
+        regle = 1 if att == 0 or night < abandon else 0      # au bout de 6 jours sans resultat : on laisse tomber
+        if change or regle or fige != fige0:
+            try:
+                DB.q("UPDATE ft_prono SET data=?,fige=?,regle=?,maj=? WHERE lg=? AND night=?", (json.dumps(D, separators=(",", ":"), ensure_ascii=True), fige, regle, int(time.time()), FPR_LG, night))
+                fait += 1
+            except Exception as e: print("pronostics foot reglement ecriture KO", e)
+    if fait:
+        _fprb["t"] = 0.0; _fprx["k"] = None
+    FPR_ST.update(regle=FPR_ST["regle"] + fait, regle_t=time.time())
+    return fait
+_fprb = {"t": 0.0, "d": None}
+def fpr_bilan():
+    """Bilan honnete des pronos du site (mise fictive de 1 EUR par prono, avec les cotes affichees au moment du prono)."""
+    PB = _fprb
+    if PB["d"] is not None and time.time() - PB["t"] < 600: return PB["d"]
+    B = {"nuits": 0, "s": {"n": 0, "g": 0, "r": 0, "att": 0.0, "gain": 0.0}, "sec": {}, "mk": {}, "der": []}
+    for ck, _T in FPR_CIBLES: B[ck] = {"n": 0, "g": 0, "gain": 0.0}
+    try: rows = DB.q("SELECT night,data FROM ft_prono WHERE lg=? AND fige=1 ORDER BY night DESC LIMIT 120", (FPR_LG,), "all") or []
+    except Exception as e:
+        print("pronostics foot bilan KO", e)
+        if PB["d"] is not None:
+            PB["t"] = time.time() - 500; return PB["d"]
+        rows = []
+    for night, js in rows:
+        D = _jl(js)
+        if not D: continue
+        vus = set(); ln = {"d": night, "g": 0, "n": 0}; joue = False
+        for s in D.get("sec") or []:
+            S_ = B["sec"].setdefault(s.get("k"), {"t": s.get("t"), "n": 0, "g": 0, "gain": 0.0})
+            for x in s.get("p") or []:
+                r = x.get("r")
+                if r == "r": B["s"]["r"] += 1; continue
+                if r not in ("g", "p"): continue
+                joue = True; ok = r == "g"; c = float(x.get("c") or 1)
+                B["s"]["n"] += 1; B["s"]["g"] += 1 if ok else 0; B["s"]["att"] += float(x.get("pe") or 0); B["s"]["gain"] += (c - 1) if ok else -1
+                S_["n"] += 1; S_["g"] += 1 if ok else 0; S_["gain"] += (c - 1) if ok else -1
+                ln["n"] += 1; ln["g"] += 1 if ok else 0
+        for x in _fpr_jambes(D):
+            if x.get("r") not in ("g", "p"): continue
+            kk = (str(x.get("mid")), str(x.get("pid")), x.get("k"))
+            if kk in vus: continue
+            vus.add(kk); m_ = B["mk"].setdefault(x.get("k"), [0, 0.0, 0])
+            m_[0] += 1 if x["r"] == "g" else 0; m_[1] += float(x.get("p0") or x.get("pe") or 0) / 100.0; m_[2] += 1
+        tk = [0, 0, 0]
+        for ck, c in _fpr_tks(D):
+            tk[2] += 1
+            if c.get("r") in ("g", "p"):
+                joue = True; Bc = B[ck]; Bc["n"] += 1; tk[1] += 1
+                if c["r"] == "g": Bc["g"] += 1; tk[0] += 1; Bc["gain"] += float(c.get("cr") or c.get("c") or 1) - 1
+                else: Bc["gain"] -= 1
+        if tk[2]: ln["tk"] = tk
+        if joue:
+            B["nuits"] += 1
+            if len(B["der"]) < 10: B["der"].append(ln)
+    B["s"]["att"] = round(B["s"]["att"] / B["s"]["n"], 1) if B["s"]["n"] else 0
+    for o in [B["s"]] + [B[ck] for ck, _T in FPR_CIBLES] + list(B["sec"].values()): o["gain"] = round(o["gain"], 2)
+    PB.update(d=B, t=time.time())
+    return B
+def fpr_payload():
+    res = fpr_du_jour()
+    try: B = fpr_bilan()
+    except Exception as e:
+        print("pronostics foot bilan KO", e); B = None
+    out = {"ok": res is not None, "lg": FPR_LG, "bil": {k: v for k, v in (B or {}).items() if k != "mk"}, "tb": safe(fpr_tranches) or {}, "lab": FPR_LAB}
+    if res is None: out["charge"] = 1
+    if res:
+        out.update({k: v for k, v in res.items()})
+        tids = set()
+        for x in _fpr_jambes(res): tids.add(str(x.get("eq"))); tids.add(str(x.get("opp")))
+        out["eq"] = eq_multi(sorted(t for t in tids if t and t != "None"))
+    return out
+def fpr_fond():
+    """Tache de fond (cycle de collecte) : pronos du jour (pour les figer a l'heure) et verification des jours passes."""
+    if _fpr_pret(): safe(fpr_du_jour)
+    if time.time() - FPR_ST["regle_t"] > 300: safe(fpr_regle)
+def fpr_diag():
+    """Lignes du diagnostic : pronos du site et lecture Unibet."""
+    P = _fprx.get("d") or {}; B = _fprb.get("d") or {}
+    tk = " · ".join("~%d : %s" % (int(T), ("%.2f" % P[ck]["c"]).replace(".", ",") if isinstance(P.get(ck), dict) else "aucun") for ck, T in FPR_CIBLES)
+    npk = sum(len(s.get("p") or []) for s in P.get("sec") or []); ngc = sum(len(s.get("p") or []) for s in P.get("sec") or [] if s.get("g") == "cotes")
+    j = P.get("night") or ""
+    l1 = ("%d pronos (dont %d grosses cotes) · tickets %s · jour du %s%s · %d match(s) du jour, %d compétition(s) · bilan : %d jour(s)%s" % (
+        npk, ngc, tk, (j[8:10] + "/" + j[5:7]) if j else "?", " (figés)" if P.get("fige") else "", P.get("njour") or 0, len(P.get("cps") or []),
+        B.get("nuits", 0), (" · erreur : " + FPR_ST["err"]) if FPR_ST["err"] else "")) if P else "pas encore calculés (saison en cours de chargement ?)"
+    if not FUB_ON: l2 = "coupé (UNIBET=0) : cotes estimées"
+    elif _fub["ok"] is None: l2 = "première lecture en cours…"
+    else:
+        h = datetime.fromtimestamp(_fub["tok"], FUSEAU).strftime("%d/%m %H:%M") if _fub["tok"] else "jamais"
+        l2 = "%d match(s) sur %d avec des paris joueurs · %d paris joueurs · relevé le %s · %d page(s) demandée(s)%s%s%s%s" % (
+            _fub["ne"], _fub["nv"], _fub["np"], h, _fub["lu"],
+            (" · compétitions introuvables : " + ", ".join(LIGUES[x]["nom"] for x in _fub["sans"])) if _fub["sans"] else "",
+            (" · noms pas reconnus : " + ", ".join(_fprub["nr"][:6])) if _fprub["nr"] else "",
+            (" · " + str(len(_fprub["hors"])) + " match(s) sans paris joueurs") if _fprub["hors"] else "",
+            (" · dernière erreur : " + _fub["err"]) if _fub["err"] else "")
+    return l1, l2
 
 # ===================== PAGE DE DIAGNOSTIC (/diag) =====================
 # A ouvrir si quelque chose ne marche pas : une capture d'ecran suffit pour comprendre.
@@ -2936,6 +3659,11 @@ def diag_page(test=False):
         L.append("</table>")
     except Exception as ex:
         L.append("<p class='ko'>" + e(str(ex)[:200]) + "</p>")
+    try:
+        l1, l2 = fpr_diag()
+        L.append("<h3>Pronostics du site</h3><table><tr><td>Pronostics du site</td><td>%s</td></tr><tr><td>Unibet paris joueurs</td><td>%s</td></tr></table>" % (e(l1), e(l2)))
+    except Exception as ex:
+        L.append("<p class='ko'>Pronostics du site : " + e(str(ex)[:200]) + "</p>")
     if test:
         L.append("<h3>Test ESPN en direct</h3><table>")
         for nom, st, txt in diag_test(): L.append("<tr><td>%s</td><td class='%s'>%s</td><td>%s</td></tr>" % (e(nom), "ok" if st == "OK" else "ko", e(st), e(txt)))
@@ -3014,6 +3742,8 @@ def r_fiab(qs):
 @route("/fiabj.json")
 def r_fiabj(qs):
     f = fiab_joueurs(_lg(qs)); return {"ok": f is not None, "f": f}
+@route("/pronos.json")
+def r_pronos(qs): return fpr_payload()
 class H(http.server.BaseHTTPRequestHandler):
     timeout = 30
     server_version = "Analyzer"; sys_version = ""

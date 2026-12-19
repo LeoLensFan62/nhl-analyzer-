@@ -897,6 +897,7 @@ body.gdon{overflow:hidden}
 .pr-ub.ok{border-color:rgba(47,207,124,.45);background:rgba(47,207,124,.08)}
 .pr-ub.att{border-color:rgba(96,165,250,.4);background:rgba(96,165,250,.07)}
 .pr-ub.ko{border-color:rgba(246,198,74,.45);background:rgba(246,198,74,.08)}
+.pr-ub.na{border-color:rgba(148,163,184,.45);background:rgba(148,163,184,.08)}
 .pr-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:4px}
 .pr-sum button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border:1px solid var(--line);border-radius:var(--r2);background:var(--panel);min-width:0}
 .pr-sum b{font-size:19px;font-weight:800;color:var(--fg)}
