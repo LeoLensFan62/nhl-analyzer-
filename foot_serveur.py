@@ -25,6 +25,8 @@ except Exception:
 # q = niveau du championnat (1 = Premier League) : sert a comparer des clubs de pays differents en Coupe d'Europe.
 # eu = coupe d'Europe ; nbj = matchs par equipe dans la phase de ligue ; inc = niveau suppose d'un club qu'on ne connait pas
 # (club etranger : ni L1, ni Liga, ni PL, ni Bundesliga, ni Serie A) en (attaque, defense).
+# cn = coupe nationale (Coupe de France) : un seul match par tour, tirs au but directement si egalite, des clubs amateurs
+# (inc = niveau suppose d'un club amateur : il recoit en general, et perd le plus souvent contre un club pro).
 EU_ZONES = [(1, 8, "q8", "Qualifié pour les 8es"), (9, 24, "kob", "Barrages (16es)"), (25, 36, "elim", "Éliminé")]
 LIGUES = OrderedDict([
     ("l1",   {"espn": "fra.1", "nom": "Ligue 1", "court": "L1", "pays": "France", "q": 0.85,
@@ -42,20 +44,25 @@ LIGUES = OrderedDict([
     ("ucl",  {"espn": "uefa.champions", "nom": "Ligue des champions", "court": "LDC", "pays": "Europe", "eu": True, "nbj": 8, "inc": (1.05, 0.98), "zones": EU_ZONES}),
     ("uel",  {"espn": "uefa.europa", "nom": "Ligue Europa", "court": "Europa", "pays": "Europe", "eu": True, "nbj": 8, "inc": (0.95, 1.05), "zones": EU_ZONES}),
     ("uecl", {"espn": "uefa.europa.conf", "nom": "Ligue Conférence", "court": "Conf.", "pays": "Europe", "eu": True, "nbj": 6, "inc": (0.82, 1.18), "zones": EU_ZONES}),
+    ("cdf",  {"espn": "fra.coupe_de_france", "nom": "Coupe de France", "court": "Coupe Fr.", "pays": "France", "cn": True, "inc": (0.45, 2.3), "zones": []}),
 ])
 LG_IDS = list(LIGUES.keys())
-LG_DOM = [lg for lg in LG_IDS if not LIGUES[lg].get("eu")]      # les 5 championnats
-LG_EU = [lg for lg in LG_IDS if LIGUES[lg].get("eu")]           # les 3 coupes d'Europe
+def _coupe(lg): return bool(LIGUES.get(lg, {}).get("eu") or LIGUES.get(lg, {}).get("cn"))
+LG_DOM = [lg for lg in LG_IDS if not _coupe(lg)]      # les 5 championnats
+LG_EU = [lg for lg in LG_IDS if _coupe(lg)]           # les coupes : les 3 coupes d'Europe + la Coupe de France
 LG_DEF = "l1"
-def est_eu(lg): return bool(LIGUES.get(lg, {}).get("eu"))
-# coupes nationales (seulement pour savoir qui a joue en semaine : fatigue)
-COUPES = OrderedDict([("fra.coupe_de_france", "Coupe de France"), ("esp.copa_del_rey", "Coupe du Roi"), ("eng.fa", "FA Cup"),
+def est_eu(lg): return _coupe(lg)                      # une coupe (d'Europe ou de France) : peu de matchs, clubs de niveaux differents
+def est_europe(lg): return bool(LIGUES.get(lg, {}).get("eu"))     # seulement les coupes d'Europe
+def est_cn(lg): return bool(LIGUES.get(lg, {}).get("cn"))          # la Coupe de France
+# coupes nationales (seulement pour savoir qui a joue en semaine : fatigue). La Coupe de France est une competition a part.
+COUPES = OrderedDict([("esp.copa_del_rey", "Coupe du Roi"), ("eng.fa", "FA Cup"),
                       ("eng.league_cup", "Coupe de la Ligue anglaise"), ("ger.dfb_pokal", "Coupe d'Allemagne"), ("ita.coppa_italia", "Coupe d'Italie")])
 EUROPE = ("uefa.champions", "uefa.europa", "uefa.europa.conf")
 # championnats des clubs etrangers (Benfica, Ajax, Celtic...) : on garde seulement les resultats, pour mesurer le niveau
 # de ces clubs en Coupe d'Europe, leur forme et leur fatigue. (nom, abreviation, q = niveau du championnat, 1 = Premier League)
 # Un championnat qu'ESPN ne donne pas est simplement ignore (le site reessaie chaque jour).
 FOND = OrderedDict([
+    ("fra.2", ("Ligue 2", "L2", 0.64)),          # les clubs de Ligue 2 en Coupe de France
     ("por.1", ("Liga Portugal", "POR", 0.80)), ("ned.1", ("Eredivisie (Pays-Bas)", "NED", 0.80)), ("bel.1", ("Pro League (Belgique)", "BEL", 0.74)),
     ("tur.1", ("Süper Lig (Turquie)", "TUR", 0.73)), ("aut.1", ("Bundesliga (Autriche)", "AUT", 0.69)), ("cze.1", ("Championnat tchèque", "CZE", 0.68)),
     ("gre.1", ("Super League (Grèce)", "GRE", 0.68)), ("sco.1", ("Premiership (Écosse)", "SCO", 0.67)), ("sui.1", ("Super League (Suisse)", "SUI", 0.67)),
@@ -302,6 +309,8 @@ def _poste(p):
 # ESPN l'ecrit dans les "notes" du match (ex : "League Phase - Matchday 6", "Round of 16 - 2nd Leg").
 PHASES = (("league phase", "l", "Phase de ligue"), ("league stage", "l", "Phase de ligue"), ("group stage", "l", "Phase de ligue"),
           ("knockout round play", "bar", "Barrages"), ("knockout phase play", "bar", "Barrages"), ("knockout play", "bar", "Barrages"),
+          ("round of 64", "r64", "32es de finale"), ("round of 32", "r32", "16es de finale"),
+          ("sixth round", "t6", "6e tour"), ("seventh round", "t7", "7e tour"), ("eighth round", "t8", "8e tour"),
           ("round of 16", "r16", "8es de finale"), ("round of sixteen", "r16", "8es de finale"), ("quarter", "qf", "Quarts de finale"),
           ("semi", "sf", "Demi-finales"), ("qualif", "q", "Qualifications"), ("play-off", "bar", "Barrages"), ("playoff", "bar", "Barrages"),
           ("final", "f", "Finale"))
@@ -327,10 +336,14 @@ def _phase_ev(ev, comp):
     txt = " ".join(str((n or {}).get("headline") or (n or {}).get("text") or "") for n in comp.get("notes") or [] if isinstance(n, dict))
     leg = comp.get("leg")
     leg = _int((leg or {}).get("value"), None) if isinstance(leg, dict) else _int(leg, None) if leg not in (None, "") else None
-    if not txt.strip():
+    lg_ = leg if leg in (1, 2) else None
+    r = phase_txt(txt, lg_) if txt.strip() else None
+    if r is None or r[0] == "ko":      # note sans le tour (ex : « Nice advance 6-5 on penalties ») : le tour d'apres la saison ESPN
         slug = str((ev.get("season") or {}).get("slug") or "").replace("-", " ")
-        if slug and slug not in ("regular season",): txt = slug
-    return phase_txt(txt, leg if leg in (1, 2) else None)
+        r2 = phase_txt(slug, lg_) if slug and slug not in ("regular season",) else None
+        if r2 and (r is None or r2[0] != "ko"): r = r2
+    if r is None and lg_: r = phase_txt("", lg_)
+    return r
 
 def _event(ev):
     """Un match du tableau des scores ESPN -> (match, equipe_dom, equipe_ext) ou None."""
@@ -340,15 +353,18 @@ def _event(ev):
     typ = stt.get("type") or {}
     state = str(typ.get("state") or ""); nm = str(typ.get("name") or "").upper()
     dt = iso_utc(ev.get("date") or comp.get("date"))
-    H = A = None; hs = as_ = None
+    H = A = None; hs = as_ = None; so = {}; adv = {}
     for c in comp.get("competitors") or []:
         t = _equipe((c or {}).get("team") or {})
         if not t: continue
         sc = c.get("score")
         if isinstance(sc, dict): sc = sc.get("value", sc.get("displayValue"))
         v = _int(sc, None) if sc not in (None, "") else None
-        if c.get("homeAway") == "home": H, hs = t, v
+        cote = "h" if c.get("homeAway") == "home" else "a"
+        if cote == "h": H, hs = t, v
         else: A, as_ = t, v
+        if c.get("shootoutScore") not in (None, ""): so[cote] = _int(c.get("shootoutScore"), None)      # tirs au but
+        if c.get("advance") is True: adv[cote] = t["id"]                                               # qualifie pour le tour suivant
     if not H or not A or not dt: return None
     if any(x in nm for x in ("POSTPON", "CANCEL", "SUSPEND", "ABANDON", "FORFEIT")): st = "rep"
     elif state == "post" or typ.get("completed"): st = "post"
@@ -374,7 +390,13 @@ def _event(ev):
          "st": st, "clk": str(stt.get("displayClock") or "")[:10], "per": _int(stt.get("period"), 0), "ev": evl, "ven": ven}
     ph = _phase_ev(ev, comp)
     if ph: m["ph"], m["phl"], m["md"], m["leg"] = ph
-    if st in ("in", "post") and any(x in nm for x in ("AET", "PEN", "EXTRA", "SHOOTOUT")): m["ap"] = 1      # prolongation (coupes)
+    if st in ("in", "post"):
+        if any(x in nm for x in ("AET", "EXTRA")): m["ap"] = 1      # prolongation (coupes)
+        elif any(x in nm for x in ("PEN", "SHOOTOUT")):
+            mc = re.match(r"\s*(\d+)", str(stt.get("displayClock") or ""))
+            if not (mc and 0 < int(mc.group(1)) <= 105): m["ap"] = 1      # tirs au but apres prolongation ; sinon directement apres 90 min (Coupe de France)
+        if so.get("h") is not None and so.get("a") is not None and (so["h"] or so["a"]): m["tab"] = [so["h"], so["a"]]
+        if st == "post" and len(adv) == 1: m["qw"] = list(adv.values())[0]
     if not m["eid"].isdigit(): return None
     return m, H, A
 
@@ -487,7 +509,7 @@ def _summary(js):
 
 # ---------------- memoire <-> base ----------------
 def _js_match(m):
-    return _jz({k: m.get(k) for k in ("clk", "per", "ev", "evd", "ven", "stats", "form", "xi", "xit", "ph", "phl", "md", "leg", "ap") if m.get(k) not in (None, "", [], {})})
+    return _jz({k: m.get(k) for k in ("clk", "per", "ev", "evd", "ven", "stats", "form", "xi", "xit", "ph", "phl", "md", "leg", "ap", "tab", "qw") if m.get(k) not in (None, "", [], {})})
 def charger():
     """Au demarrage : tout ce qui est deja en base revient en memoire (aucun appel a ESPN)."""
     t0 = time.time(); deb = saison_bornes()[0]; SAISON["deb"] = deb
@@ -536,7 +558,7 @@ def _enreg_matchs(lg, liste):
         for m in liste:
             old = M.get(m["eid"])
             nm = dict(old) if old else {"det": 0}
-            for k in ("date", "utc", "h", "a", "bh", "ba", "st", "clk", "per", "ev", "ven", "ph", "phl", "md", "leg", "ap"):
+            for k in ("date", "utc", "h", "a", "bh", "ba", "st", "clk", "per", "ev", "ven", "ph", "phl", "md", "leg", "ap", "tab", "qw"):
                 if k in m: nm[k] = m[k]
             nm["eid"] = m["eid"]
             if old and old.get("st") == "post" and nm.get("st") != "post" and nm.get("st") != "rep":
@@ -727,7 +749,7 @@ def sync_coupes(debut, fin):
             print("coupes enregistrement KO", e)
         par = {}
         for eid, comp, d, utc, h, a, st in DB.q("SELECT eid,comp,date,utc,h,a,st FROM ft_cup", (), "all") or []:
-            if st == "rep" or not utc: continue
+            if st == "rep" or not utc or comp not in COUPES: continue
             for t in (h, a): par.setdefault(str(t), []).append((utc, comp))
             n += 1
         for t in par: par[t].sort()
@@ -1041,6 +1063,7 @@ def phase_de(lg, m):
     if not est_eu(lg): return ""
     p = m.get("ph")
     if p: return p
+    if est_cn(lg): return "ko"
     mo = _int(str(m.get("date") or "")[5:7], 0)
     return "q" if mo in (7, 8) else ("l" if (mo >= 9 or mo == 1) else "ko")
 def phase_lab(lg, m):
@@ -1057,7 +1080,7 @@ def _table(lg, I, D):
     T = {tid: _t0() for tid in I["teams"]}
     eu = est_eu(lg)
     for m in I["fin"][:bisect_left(I["dates"], D)]:
-        if eu and phase_de(lg, m) != "l": continue          # Coupe d'Europe : le classement = la phase de ligue
+        if eu and not est_cn(lg) and phase_de(lg, m) != "l": continue          # Coupe d'Europe : le classement = la phase de ligue
         for tid, gf, ga, dom in ((m["h"], m["bh"], m["ba"], 1), (m["a"], m["ba"], m["bh"], 0)):
             t = T.setdefault(tid, _t0())
             r = "V" if gf > ga else ("N" if gf == ga else "D"); p = 3 if r == "V" else (1 if r == "N" else 0)
@@ -1131,6 +1154,7 @@ def _prior_eu(lg, D, teams):
                 q = FOND[f][2]; G[t] = (R["att"][t] * q, R["def"][t] / q); continue
         G[t] = inc
     if not G: return {}
+    if est_cn(lg): return G            # Coupe de France : niveaux absolus (1 = moyenne de Premier League), pas ramenes a la moyenne des clubs
     ga = math.exp(sum(math.log(a) for a, _d in G.values()) / len(G)); gd = math.exp(sum(math.log(d) for _a, d in G.values()) / len(G))
     return {t: (a / ga, d / gd) for t, (a, d) in G.items()}
 def _fit_p(G, W, V, mu_h, mu_a, teams, prior, K, it=6):
@@ -1153,6 +1177,9 @@ def _ratings_eu(lg, I, D):
     teams = set(I["teams"]) | {m["h"] for m in G} | {m["a"] for m in G}
     if not teams: return {"mu_h": mu_h, "mu_a": mu_a, "att": {}, "def": {}, "n": 0}
     prior = _prior_eu(lg, D, teams)
+    if est_cn(lg):        # le petit club recoit : les buts « normaux » se mesurent d'apres le niveau des 2 clubs de chaque match
+        eh = sum(prior[m["h"]][0] * prior[m["a"]][1] for m in G); ea = sum(prior[m["a"]][0] * prior[m["h"]][1] for m in G)
+        mu_h = (sum(m["bh"] for m in G) + 1.45 * 15) / (eh + 15.0); mu_a = (sum(m["ba"] for m in G) + 1.20 * 15) / (ea + 15.0)
     dD = datetime.strptime(D, "%Y-%m-%d")
     W = [0.5 ** (max(0, (dD - datetime.strptime(m["date"], "%Y-%m-%d")).days) / 110.0) for m in G]
     att, de = _fit_p(G, W, [(m["bh"], m["ba"]) for m in G], mu_h, mu_a, teams, prior, K=6.0)
@@ -1169,7 +1196,7 @@ def repos(lg, tid, U):
             u = m.get("utc") or ""
             if u >= U: continue
             if best is None or u > best: best, comp = u, LIGUES[x]["nom"]
-            if est_eu(x) and not est_eu(lg) and du:
+            if est_europe(x) and not est_europe(lg) and du:
                 dx = iso_utc(u)
                 if dx and 0 < (du - dx).total_seconds() <= 5 * 86400: eu = True
     for u, c in CUP["par"].get(tid, []):
@@ -1190,6 +1217,7 @@ def _zones(lg):
     return eur, rel
 def ctx_asof(lg, D):
     I = index(lg)
+    if est_cn(lg): return {}            # Coupe de France : pas de classement (un match par tour)
     return _cache(("ctx", lg, D, I["ver"]), lambda: _ctx_eu(lg, D) if est_eu(lg) else _ctx(lg, D))
 def _ctx_eu(lg, D):
     """Coupe d'Europe : classement de la phase de ligue et ce qui se joue (top 8, barrages, elimination)."""
@@ -1330,7 +1358,7 @@ def pct3(a, b, c):
 # ---------------- matchs aller / retour (Coupe d'Europe) ----------------
 def match_aller(lg, m):
     """Pour un match retour : le match aller (memes equipes, lieux inverses, dans les 21 jours avant). Sinon None."""
-    if not est_eu(lg) or phase_de(lg, m) in ("l", "f", ""): return None
+    if not est_eu(lg) or est_cn(lg) or phase_de(lg, m) in ("l", "f", ""): return None
     if m.get("leg") == 1: return None
     d0 = jour_plus(m["date"], -21)
     for x in reversed(index(lg)["eq"].get(m["h"], [])):
@@ -1343,9 +1371,10 @@ def qualif(lg, m, lh, la):
     ph = phase_de(lg, m)
     if not est_eu(lg) or ph in ("l", ""): return None
     P = dixon_mat(lh, la); n = len(P)
-    if ph == "f":
+    if ph == "f" or est_cn(lg):          # finale, ou Coupe de France (un seul match) : egalite -> (prolongation) tirs au but, 50/50
         p1 = sum(P[i][j] for i in range(n) for j in range(n) if i > j); pn = sum(P[i][i] for i in range(n))
-        return [int(round(100 * (p1 + pn / 2))), 100 - int(round(100 * (p1 + pn / 2))), None]
+        q = int(round(100 * (p1 + pn / 2)))
+        return [q, 100 - q, None] + ([1] if ph != "f" else [])
     al = match_aller(lg, m)
     if not al: return None
     ah, aa = al["ba"], al["bh"]          # buts de l'aller pour l'equipe qui recoit au retour / pour l'autre
@@ -2143,6 +2172,7 @@ def _ligne_res(m, x, tid):
     d = {"d": m["date"], "o": m["a"] if dom else m["h"], "dom": 1 if dom else 0, "s": "%d-%d" % (gf, ga), "r": "V" if gf > ga else ("N" if gf == ga else "D"), "id": m["eid"], "lg": x}
     if est_eu(x): d["ph"] = phase_lab(x, m)
     elif est_fond(x): d["fd"] = 1
+    if m.get("tab"): d["tab"] = m["tab"]
     return d
 def _f5(lg, tid, D):
     """Forme : les 5 derniers matchs, toutes competitions (chacun avec sa competition)."""
@@ -2153,6 +2183,8 @@ def carte(lg, m, n_j=5):
          "bh": m.get("bh"), "ba": m.get("ba"), "h": m["h"], "a": m["a"]}
     if est_eu(lg): c["ph"] = phase_lab(lg, m)
     if m.get("ap"): c["ap"] = 1
+    if m.get("tab"): c["tab"] = m["tab"]
+    if m.get("qw"): c["qw"] = m["qw"]
     if m.get("st") in ("in", "post"):
         evs = m.get("evd") or m.get("ev") or []
         c["ev"] = [{k: e.get(k) for k in ("k", "m", "t", "n", "p", "ap", "an") if e.get(k)} for e in evs if e.get("k") in ("but", "pen", "csc", "rouge")][:16]
@@ -2181,7 +2213,64 @@ def sync_pub(lg):
     return {"init": bool(s.get("init") or len(E[lg].m) >= 30), "etat": s.get("etat"), "pc": int(100 * s["fait"] / s["total"]) if s.get("total") else 0, "n": len(E[lg].m),
             "det": sum(1 for m in E[lg].m.values() if int(m.get("det") or 0) == 1)}
 def _bucket(ms): return int(time.time() // 25) if any(m.get("st") == "in" for m in ms) else 0
+TOURS_CN = ("t6", "t7", "t8", "r64", "r32", "r16", "qf", "sf", "f")
+TOUR_NOM = {"t6": "6e tour", "t7": "7e tour", "t8": "8e tour", "r64": "32es de finale", "r32": "16es de finale", "r16": "8es de finale",
+            "qf": "Quarts de finale", "sf": "Demi-finales", "f": "Finale"}
+TOUR_ELIM = {"t6": "au 6e tour", "t7": "au 7e tour", "t8": "au 8e tour", "r64": "en 32es", "r32": "en 16es", "r16": "en 8es", "qf": "en quarts", "sf": "en demies"}
+TOUR_QUAL = {"t6": "pour le 7e tour", "t7": "pour le 8e tour", "t8": "pour les 32es", "r64": "pour les 16es", "r32": "pour les 8es", "r16": "pour les quarts",
+             "qf": "pour les demies", "sf": "pour la finale"}
+def vainqueur(m):
+    """Le club qualifie d'un match de coupe termine (tirs au but compris), ou None."""
+    if m.get("st") != "post": return None
+    if m.get("qw") in (m.get("h"), m.get("a")): return m["qw"]
+    bh, ba = m.get("bh"), m.get("ba")
+    if bh is None or ba is None: return None
+    if bh != ba: return m["h"] if bh > ba else m["a"]
+    t = m.get("tab") or []
+    if len(t) == 2 and t[0] != t[1]: return m["h"] if t[0] > t[1] else m["a"]
+    return None
+def tableau_cn(lg):
+    """Coupe de France : chaque tour (matchs, qualifies) et ou en est chaque club (en course, qualifie, elimine)."""
+    L = E[lg]
+    def go():
+        par = {}
+        for m in list(L.m.values()):
+            if m.get("st") != "rep": par.setdefault(phase_de(lg, m), []).append(m)
+        ordre = [p for p in TOURS_CN if p in par] + sorted(p for p in par if p not in TOURS_CN)
+        tours = []; etat = {}
+        for i, p in enumerate(ordre):
+            M = sorted(par[p], key=lambda m: (m.get("utc") or "", m["eid"]))
+            lab = TOUR_NOM.get(p) or next((m.get("phl") for m in M if m.get("phl")), "") or "Phase finale"
+            rows = []
+            for m in M:
+                w = vainqueur(m)
+                r = {"id": m["eid"], "d": m["date"], "hr": heure_paris(iso_utc(m.get("utc"))), "st": m.get("st"), "h": m["h"], "a": m["a"], "bh": m.get("bh"), "ba": m.get("ba")}
+                if m.get("tab"): r["tab"] = m["tab"]
+                if m.get("ap"): r["ap"] = 1
+                if w: r["w"] = w
+                rows.append(r)
+                for tid in (m["h"], m["a"]):
+                    o = etat.get(tid)
+                    if o is None or i >= o[0]: etat[tid] = (i, p, m.get("st"), w)
+            tours.append({"p": p, "lab": lab, "m": rows, "nf": sum(1 for r in rows if r["st"] == "post"), "n": len(rows)})
+        rows = []
+        for tid, (i, p, st, w) in etat.items():
+            if w and w != tid: z, zl, k = "elim", ("Finaliste" if p == "f" else "Éliminé " + TOUR_ELIM.get(p, "")).strip(), 0
+            elif w == tid: z, zl, k = ("win", "Vainqueur de la Coupe de France", 3) if p == "f" else ("qual", "Qualifié " + TOUR_QUAL.get(p, "pour le tour suivant"), 2)
+            elif st == "post": z, zl, k = "enc", "En course", 1          # termine mais qualifie inconnu
+            else: z, zl, k = "enc", "En course : " + (TOUR_NOM.get(p) or "prochain tour").lower(), 1
+            rows.append({"t": tid, "z": z, "zl": zl, "k": k, "i": i, "rk": 0, "pts": 0, "mj": 0, "v": 0, "n": 0, "d": 0, "bp": 0, "bc": 0, "f5": "", "enj": None})
+        rows.sort(key=lambda x: (-(x["i"] + (1 if x["k"] >= 1 else 0)), -x["k"], (L.eq.get(x["t"]) or {}).get("nom", "")))
+        for j, x in enumerate(rows): x["rk"] = j + 1
+        return {"rows": rows, "src": "nous", "zones": [], "tours": tours[::-1], "cn": 1}
+    return _cache(("tabcn", lg, L.ver), go, maxn=2500)
+def parcours_cn(lg, tid):
+    """(code, texte) : ou en est un club en Coupe de France."""
+    for x in (tableau_cn(lg) or {}).get("rows") or []:
+        if x["t"] == tid: return x["z"], x["zl"]
+    return "", ""
 def classement(lg):
+    if est_cn(lg): return tableau_cn(lg)
     D = jour_plus(aujourdhui(), 1); T = table_asof(lg, D); C = ctx_asof(lg, D); off = E[lg].cl or {}
     n_off = sum(int(x.get("mj") or 0) for x in off.values()); n_nous = sum(t["mj"] for t in T.values())
     src = "espn" if off and n_off >= n_nous and len(off) >= len(T) - 2 else "nous"
@@ -2258,7 +2347,7 @@ def accueil_lg(lg):
     key = ("accl", lg, today, fin, fin_g, _vers(), _bucket(fen + [m for _l, m in tout]))
     def go():
         cartes = [carte(lg, m, 4) for m in fen]
-        rs = [{"id": m["eid"], "lg": lg, "d": m["date"], "st": "post", "bh": m.get("bh"), "ba": m.get("ba"), "h": m["h"], "a": m["a"]} for m in res]
+        rs = [dict({"id": m["eid"], "lg": lg, "d": m["date"], "st": "post", "bh": m.get("bh"), "ba": m.get("ba"), "h": m["h"], "a": m["a"]}, **({"tab": m["tab"]} if m.get("tab") else {})) for m in res]
         eqs = {}
         for c in cartes + rs:
             for t in (c["h"], c["a"]): eqs[t] = (L.eq.get(t) or {})
@@ -2292,6 +2381,7 @@ def live():
                 c = {"id": m["eid"], "lg": lg, "u": m.get("utc"), "hr": heure_paris(u), "st": m.get("st"), "clk": m.get("clk") or "", "bh": m.get("bh"), "ba": m.get("ba"), "h": m["h"], "a": m["a"]}
                 if est_eu(lg): c["ph"] = phase_lab(lg, m)
                 if m.get("ap"): c["ap"] = 1
+                if m.get("tab"): c["tab"] = m["tab"]
                 evs = m.get("evd") or m.get("ev") or []
                 c["ev"] = [{k: e.get(k) for k in ("k", "m", "t", "n", "p", "ap", "an") if e.get(k)} for e in evs if e.get("k") in ("but", "pen", "csc", "rouge")][:16]
                 s = m.get("stats") or {}
@@ -2368,6 +2458,9 @@ def equipe(lg, tid):
             Tf = table_fond(f, D).get(tid) or {}
             comps.append({"lg": f, "fd": 1, "rk": Tf.get("rk"), "n": len(table_fond(f, D)), "pts": Tf.get("pts"), "mj": Tf.get("mj")})
         for x in dict.fromkeys(comps_de(tid) + [lg]):
+            if est_cn(x):                      # Coupe de France : ou en est le club (pas de classement)
+                z, zl = parcours_cn(x, tid); Tx = table_asof(x, D).get(tid) or {}
+                comps.append({"lg": x, "cn": 1, "z": z, "zl": zl, "mj": Tx.get("mj")}); continue
             Cx = ctx_asof(x, D).get(tid) or {}; Tx = table_asof(x, D).get(tid) or {}
             z, zl = zone_de(x, Tx.get("rk"), ((E[x].cl or {}).get(tid) or {}).get("note", ""))
             comps.append({"lg": x, "rk": Tx.get("rk"), "n": len(index(x)["teams"]), "pts": Tx.get("pts"), "mj": Tx.get("mj"), "enj": Cx.get("enj"), "z": z, "zl": zl})
@@ -2375,9 +2468,10 @@ def equipe(lg, tid):
         out = {"t": tid, "rk": t.get("rk"), "pts": t["pts"], "mj": t["mj"], "v": t["v"], "n": t["n"], "d": t["d"], "bp": t["bp"], "bc": t["bc"],
                "dom": [t["dmj"], t["dpts"], t["dbp"], t["dbc"]], "ext": [t["emj"], t["epts"], t["ebp"], t["ebc"]], "f5": "".join(t["res"][-5:]),
                "enj": c.get("enj"), "ar": c.get("ar"), "dr": c.get("dr"), "nb": len(T), "att": round(att, 2), "def": round(de, 2),
-               "der": der, "prochains": prochains, "j": J[:30], "comps": comps, "eu": est_eu(lg), "dl": dom_de(tid),
+               "der": der, "prochains": prochains, "j": J[:30], "comps": comps, "eu": est_eu(lg), "cn": 1 if est_cn(lg) else 0, "dl": dom_de(tid),
                "eq": eq_multi(list({tid} | {x["o"] for x in der} | {x["o"] for x in prochains}), [lg])}
-        out["z"], out["zl"] = zone_de(lg, t.get("rk"), ((L.cl or {}).get(tid) or {}).get("note", ""))
+        if est_cn(lg): out["z"], out["zl"] = parcours_cn(lg, tid); out["rk"] = None
+        else: out["z"], out["zl"] = zone_de(lg, t.get("rk"), ((L.cl or {}).get(tid) or {}).get("note", ""))
         if nxt:
             r = safe(analyse_complet, nxt[0][1], nxt[0][0]) or {}
             cote = "h" if nxt[0][0]["h"] == tid else "a"
@@ -2401,6 +2495,7 @@ def joueur(lg, pid):
             d_ = {"d": r[J_DATE], "o": m.get("a") if dom else m.get("h"), "dom": 1 if dom else 0, "min": r[J_MIN], "g": r[J_G], "a": r[J_A], "sot": r[J_SOT],
                   "yc": r[J_YC], "rc": r[J_RC], "tit": r[J_ST], "s": ("%s-%s" % (m.get("bh"), m.get("ba"))) if m else "", "id": r[J_EID], "lg": x}
             if est_eu(x): d_["ph"] = phase_lab(x, m)
+            if m.get("tab"): d_["tab"] = m["tab"]
             der.append(d_)
         out = {"id": pid, "lg": lg if ici else xd, "nom": pi.get("nom") or "?", "pos": pi.get("pos") or "", "t": tid, "photo": PHOTO % pid, "S": S, "der": der, "par": par, "ici": ici}
         manq = []
@@ -2766,7 +2861,7 @@ def cycle():
         except Exception as e:
             L.sync.update({"etat": "erreur ESPN (nouvel essai bientôt)", "err": (type(e).__name__ + " " + str(e))[:160]}); L.t_fen = time.time() - 420
             print("collecte KO", lg, type(e).__name__, e)
-        if time.time() - L.t_cl > 1800: safe(sync_classement, lg)
+        if time.time() - L.t_cl > 1800 and not est_cn(lg): safe(sync_classement, lg)      # (pas de classement en Coupe de France)
         safe(live_ligue, lg)
     if time.time() - CUP["t"] > 3600:
         deb, _f = saison_bornes(); today = aujourdhui()
@@ -2911,6 +3006,12 @@ def _fpr_freg(R, i):
 # -- ce que nos % de chaque tranche ont vraiment donne (suivi des joueurs, tout le foot) --
 _fprc = {"t": 0.0, "d": None}
 FPR_SQLB = "CASE WHEN {c}<10 THEN 0 WHEN {c}<20 THEN 1 WHEN {c}<30 THEN 2 WHEN {c}<40 THEN 3 WHEN {c}<50 THEN 4 WHEN {c}<60 THEN 5 WHEN {c}<70 THEN 6 ELSE 7 END"
+def _sql_hors_petits():
+    """Morceau de requete : les cas de Coupe de France des joueurs de clubs hors des 5 grands championnats sont laisses de cote."""
+    ids = sorted(t for t in _dom_maj()["m"] if re.match(r"^[0-9]+$", str(t)))
+    cn = ",".join("'%s'" % x for x in LG_IDS if est_cn(x))
+    if not cn: return ""
+    return " AND (lg NOT IN (" + cn + ")" + (" OR tid IN (" + ",".join("'%s'" % t for t in ids) + "))" if ids else ")")
 def fpr_calib():
     """Par type de pari et par tranche de % : [reussites, chances annoncees (somme), cas].
     Passeur et Buteur ou passeur : seulement les joueurs restes au moins 46 min (presque toujours les titulaires,
@@ -2923,7 +3024,7 @@ def fpr_calib():
         for k, col, ok, xtra in (("b", "pb", "g>0", ""), ("a", "pa", "a>0", " AND mins>=46"), ("d", "pp", "g+a>0", " AND mins>=46"), ("2", "p2", "g>=2", ""),
                                  ("e", "(pb*pa/100.0)", "g>0 AND a>0", " AND mins>=46")):      # 2 passes ou + : pas de % enregistre, pas de correction
             q = ("SELECT " + FPR_SQLB.format(c=col) + " AS bd,SUM(CASE WHEN " + ok + " THEN 1 ELSE 0 END),SUM(" + col + "),COUNT(*) FROM ft_pj "
-                 "WHERE jou=1 AND " + col + " IS NOT NULL AND date>=?" + xtra + " GROUP BY bd")
+                 "WHERE jou=1 AND " + col + " IS NOT NULL AND date>=?" + xtra + _sql_hors_petits() + " GROUP BY bd")
             for bd, n_ok, s_p, n in DB.q(q, (debut,), "all") or []:
                 j = int(bd or 0)
                 if 0 <= j < len(FPR_BANDES): C[k][j] = [int(n_ok or 0), float(s_p or 0) / 100.0, int(n or 0)]
@@ -2993,7 +3094,7 @@ def _frr_modele():
     M = {"n": 0, "Q": None, "t": {}}
     debut = jour_plus(aujourdhui(), -400)
     try:
-        rows = DB.q("SELECT pid,nom,dom,pos,tit,xg,oga,pw,pb,pa,pp,p2,g,a,mins,k,lg FROM ft_pj WHERE jou=1 AND pb IS NOT NULL AND date>=? ORDER BY date DESC LIMIT " + str(FRR_MAXL),
+        rows = DB.q("SELECT pid,nom,dom,pos,tit,xg,oga,pw,pb,pa,pp,p2,g,a,mins,k,lg FROM ft_pj WHERE jou=1 AND pb IS NOT NULL AND date>=?" + _sql_hors_petits() + " ORDER BY date DESC LIMIT " + str(FRR_MAXL),
                     (debut,), "all") or []
     except Exception as e:
         print("resultats reels foot lecture KO", e); rows = []
@@ -3161,7 +3262,8 @@ FUB_LIGUES = {"l1": ("/paris-football/france/ligue-1-mcdonalds", "/paris-footbal
               "sa": ("/paris-football/italie/serie-a", "/paris-football/italie", r"^serie-a$"),
               "ucl": ("/paris-football/coupes-d-europe/ligue-des-champions", "/paris-football/coupes-d-europe", r"^ligue-des-champions$"),
               "uel": ("/paris-football/coupes-d-europe/ligue-europa", "/paris-football/coupes-d-europe", r"^ligue-europa$"),
-              "uecl": ("/paris-football/coupes-d-europe/ligue-conference", "/paris-football/coupes-d-europe", r"conference")}
+              "uecl": ("/paris-football/coupes-d-europe/ligue-conference", "/paris-football/coupes-d-europe", r"conference"),
+              "cdf": ("/paris-football/france/coupe-de-france-fff", "/paris-football/france", r"^coupe-de-france")}
 # noms francais d'Unibet -> noms d'ESPN (mots), et petits mots sans importance
 FUB_ALIAS = (("paris sg", "paris saint germain"), ("psg", "paris saint germain"), ("man utd", "manchester united"), ("man city", "manchester city"),
              ("utd", "united"), ("st", "saint"), ("naples", "napoli"), ("rome", "roma"), ("athenes", "athens"), ("francfort", "frankfurt"), ("cologne", "koln"),
@@ -3224,7 +3326,7 @@ def fub_lire_match(h):
         for m in g.get("markets") or []:
             if m.get("suspended"): continue
             md = _fub_norm(m.get("description")); k = None; plus = False
-            if md == "buteur" and gd.startswith("buteurs"): k = "b"
+            if md in ("buteur", "buteurs") and gd.startswith("buteurs") and not gd.startswith("buteurs multiples"): k = "b"      # (« Buteurs » en Coupe de France)
             elif md == "buteur 2" and gd.startswith("buteurs multiples"): k = "2"
             elif md.startswith("joueur buteur ou passeur decisif"): k = "d"
             elif md.startswith("joueur buteur et passeur decisif"): k = "e"
@@ -3324,6 +3426,8 @@ def _fub_maj(veut):
                 for ueid, (path, ta, tb) in L.items():
                     s1, s2 = _fub_sim(ta, Nh), _fub_sim(tb, Na); s3, s4 = _fub_sim(ta, Na), _fub_sim(tb, Nh)
                     sc = max((s1 + s2) if min(s1, s2) >= 0.34 else 0, (s3 + s4) if min(s3, s4) >= 0.34 else 0)
+                    if est_cn(lg) and sc < 1.0:      # Coupe de France : un petit club n'a pas toujours le meme nom ; un club ne joue qu'un match par tour (+ heure verifiee)
+                        sc = max((s1 + s2) if max(s1, s2) >= 0.99 else 0, (s3 + s4) if max(s3, s4) >= 0.99 else 0)
                     if sc >= 1.0 and (best is None or sc > best[0]): best = (sc, path)
                 if not best: continue
                 time.sleep(FUB_PAUSE)
@@ -3395,6 +3499,7 @@ def fpr_candidats(J, now=None):
         for cote, tid, opp in (("h", m["h"], m["a"]), ("a", m["a"], m["h"])):
             xg = r.get("xh") if cote == "h" else r.get("xa")
             sx = _frr_situ(r, cote)
+            if est_cn(lg) and not dom_de(tid): continue        # Coupe de France : seulement les joueurs des grands championnats (assez de matchs pour un % fiable)
             peps = {str((v or {}).get("id")) for v in (PEP.get(cote) or {}).values() if isinstance(v, dict)}
             for p in r.get("j" + cote) or []:
                 pid = str(p.get("id") or "")
@@ -3413,7 +3518,7 @@ def fpr_candidats(J, now=None):
                     fr = _fpr_freg(R, i)
                     j = _fpr_bande(pf); cb = C[k][j]; fbd = max(0.8, min(1.2, (cb[0] + FPR_KB) / (cb[1] + FPR_KB)))
                     mk = MK.get(k) or [0, 0.0, 0]; fm = max(0.85, min(1.15, (mk[0] + FPR_KM) / (mk[1] + FPR_KM)))
-                    fc = 1.0 if p.get("off") == 1 else 0.97        # composition officielle connue : un peu plus sur
+                    fc = 1.0 if p.get("off") == 1 else (0.93 if est_cn(lg) else 0.97)        # composition officielle connue : un peu plus sur (Coupe de France : les gros clubs font tourner)
                     frr, det = _frr_lift(RM, k, pf, kr)       # resultats reels : tranche de %, situation, role, contexte, le joueur lui-meme
                     if frr is None:          # pas de modele pour ce pari (pas encore assez de cas, ou pas de % enregistre) : correction par tranche seule
                         lo, hi = pf / 100.0 * 0.75, pf / 100.0 * 1.25
@@ -3849,7 +3954,7 @@ def diag_page(test=False):
         (" &middot; essais : " + e(", ".join("%s → %s" % kv for kv in SBV["essais"].items()))) if SBV["essais"] else ""))
     if NET["err"]: L.append("<p><small>Dernières erreurs : <br>" + "<br>".join(e(x) for x in NET["err"][-6:]) + "</small></p>")
     if COL["err"]: L.append("<p class='ko'>Erreur collecte : " + e(COL["err"]) + "</p>")
-    L.append("<h3>Les 5 championnats et les 3 coupes d'Europe</h3><p><small>« Depuis » : date du 1er match reçu. « Jours » : nombre de jours de match reçus (pour vérifier qu'aucune journée ne manque).</small></p>"
+    L.append("<h3>Les 5 championnats, les 3 coupes d'Europe et la Coupe de France</h3><p><small>« Depuis » : date du 1er match reçu. « Jours » : nombre de jours de match reçus (pour vérifier qu'aucune journée ne manque).</small></p>"
              "<table><tr><th>Ligue</th><th>État</th><th>Matchs</th><th>Joués</th><th>Depuis</th><th>Jours</th><th>Feuilles lues</th><th>Équipes</th><th>Joueurs</th><th>Mode</th></tr>")
     for lg in LG_IDS:
         Lg = E[lg]; s = Lg.sync; M = list(Lg.m.values())
@@ -3861,10 +3966,20 @@ def diag_page(test=False):
             e(dts[0][8:10] + "/" + dts[0][5:7]) if dts else "-", len(dts), det,
             (" <small>(%d illisibles)</small>" % bad) if bad else "", len(Lg.eq), len(Lg.pl), e(Lg.mode or "?")))
     L.append("</table>")
+    for lg in [x for x in LG_IDS if est_cn(x)]:
+        try:
+            Tb = tableau_cn(lg); dm_ = _dom_maj()["m"]; fi_ = fond_index()["de"]
+            eqs = {r["t"] for r in Tb["rows"]}
+            n1 = sum(1 for x in eqs if dm_.get(x)); n2 = sum(1 for x in eqs if not dm_.get(x) and fi_.get(x) == "fra.2"); na = len(eqs) - n1 - n2
+            L.append("<p><small>%s : %s &middot; clubs : %d de Ligue 1, %d de Ligue 2, %d amateurs (niveau supposé) &middot; encore en course : %d</small></p>" % (
+                e(LIGUES[lg]["nom"]), e(", ".join("%s %d/%d joués" % (x["lab"], x["nf"], x["n"]) for x in Tb["tours"][::-1])) or "aucun tour reçu",
+                n1, n2, na, sum(1 for r in Tb["rows"] if r["z"] in ("enc", "qual", "win"))))
+        except Exception as e_:
+            L.append("<p class='ko'>Coupe de France : " + e(str(e_)[:120]) + "</p>")
     L.append("<p><small>Photos Wikipédia (quand ESPN n'en a pas) : %d recherches, %d trouvées%s</small></p>" % (
         PHO_ST["n"], PHO_ST["ok"], (" &middot; <span class='ko'>" + e(PHO_ST["err"]) + "</span>") if PHO_ST["err"] else ""))
-    L.append("<h3>Championnats des clubs étrangers (résultats seulement)</h3><p><small>Servent à mesurer le niveau, la forme et la fatigue des clubs étrangers en Coupe d'Europe. "
-             "Un championnat absent chez ESPN est ignoré (nouvel essai chaque jour).</small></p><table><tr><th>Championnat</th><th>État</th><th>Matchs</th><th>Clubs en Coupe d'Europe</th></tr>")
+    L.append("<h3>Championnats des clubs étrangers (résultats seulement)</h3><p><small>Servent à mesurer le niveau, la forme et la fatigue des clubs étrangers en Coupe d'Europe (et des clubs de Ligue 2 en Coupe de France). "
+             "Un championnat absent chez ESPN est ignoré (nouvel essai chaque jour).</small></p><table><tr><th>Championnat</th><th>État</th><th>Matchs</th><th>Clubs en coupe</th></tr>")
     try: eut = _eu_teams()
     except Exception: eut = set()
     for code, (nom, _ab, _q) in FOND.items():
@@ -3927,7 +4042,7 @@ def _lg(qs):
     return v if v in LIGUES else LG_DEF
 def _digits(v, n=12): return "".join(ch for ch in str(v or "")[:n] if ch.isdigit())
 def premiere_page():
-    return {"lgs": [{"id": lg, "nom": LIGUES[lg]["nom"], "court": LIGUES[lg]["court"], "pays": LIGUES[lg]["pays"], "eu": 1 if est_eu(lg) else 0} for lg in LG_IDS], "def": LG_DEF,
+    return {"lgs": [{"id": lg, "nom": LIGUES[lg]["nom"], "court": LIGUES[lg]["court"], "pays": LIGUES[lg]["pays"], "eu": 1 if est_eu(lg) else 0, "cn": 1 if est_cn(lg) else 0} for lg in LG_IDS], "def": LG_DEF,
             "fonds": [{"id": c, "nom": v[0], "court": v[1]} for c, v in FOND.items()],
             "acc": safe(accueil) or {"m": [], "eq": {}}, "today": aujourdhui(), "hk": "/" if PREFIXE else ""}
 _GET = {}

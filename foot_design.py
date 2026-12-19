@@ -870,12 +870,45 @@ body.fb .lvp .lt{display:block;margin-bottom:6px}
 body.lg-ucl{--acc:#b9c8f0;--acc2:#dbe4fa;--accbg:rgba(185,200,240,.15);--acctx:#0a1024;--home:#7d9bff;--away:#ffb347}
 body.lg-uel{--acc:#ff9f1c;--acc2:#ffc979;--accbg:rgba(255,159,28,.14);--acctx:#1f1200;--home:#ff9f1c;--away:#6aa8ff}
 body.lg-uecl{--acc:#7bdc4a;--acc2:#b6ef98;--accbg:rgba(123,220,74,.14);--acctx:#0b1a03;--home:#7bdc4a;--away:#ff7a8a}
+body.lg-cdf{--acc:#5b86ff;--acc2:#b4c8ff;--accbg:rgba(91,134,255,.15);--acctx:#040c24;--home:#5b86ff;--away:#ff5a6e}
 .lsw5{margin-bottom:4px}
-.lsweu{grid-template-columns:repeat(3,minmax(0,1fr));padding:3px;background:linear-gradient(90deg,rgba(185,200,240,.07),rgba(255,159,28,.06),rgba(123,220,74,.06))}
+.lsweu{grid-template-columns:repeat(4,auto);padding:3px;background:linear-gradient(90deg,rgba(185,200,240,.07),rgba(255,159,28,.06),rgba(123,220,74,.06),rgba(91,134,255,.07))}
 .lsweu button{height:34px;padding:0 2px;font-size:12.5px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lsweu .eus{margin-right:4px;font-style:normal;font-size:10px;color:var(--dim);vertical-align:1px}
 .lsweu button[data-lg=ucl] .eus{color:#b9c8f0}.lsweu button[data-lg=uel] .eus{color:#ff9f1c}.lsweu button[data-lg=uecl] .eus{color:#7bdc4a}
 .lsweu button.on .eus{color:inherit}
+/* Coupe de France : petit drapeau tricolore */
+.fr3{display:inline-block;width:12px;height:8px;margin-right:5px;border-radius:2px;vertical-align:0;background:linear-gradient(90deg,#3a64ff 0 33.4%,#f4f6fb 33.4% 66.6%,#ff4b5c 66.6%);box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.lsweu .eus.fr3{width:11px;height:7px;margin-right:4px;vertical-align:0}
+.drw-lg1{grid-template-columns:1fr;margin-top:-4px}
+.drw-lg1 button{font-size:12.5px}
+.ctag.c-cdf,.lgtag.c-cdf{background:#18244a;color:#c9d6ff}
+.acc-lgt.c-cdf{border-color:rgba(91,134,255,.35)}
+.lgtag .fr3,.acc-h .fr3{margin-right:6px}
+.fr.cn,.f5 i.cn{outline:2px solid #5b86ff;outline-offset:1px}
+.zleg .z-enc i,.zt.z-enc{background:#8cc4ff}.zleg .z-qual i,.zt.z-qual{background:#2fcf7c}.zleg .z-win i,.zt.z-win{background:#ffd166}
+/* tableau de la Coupe de France */
+.tab-t{padding-bottom:6px}
+.tab-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tab-h small{font-size:11px;color:var(--muted);font-weight:700}
+details.tab-t>summary{cursor:pointer;list-style:none}
+details.tab-t>summary::-webkit-details-marker{display:none}
+details.tab-t>summary span::before{content:"\25B8  ";color:var(--muted)}
+details.tab-t[open]>summary span::before{content:"\25BE  "}
+.tab-m{display:grid;grid-template-columns:minmax(0,1fr) 74px minmax(0,1fr);align-items:center;gap:6px;width:100%;padding:7px 2px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--fg2);font:inherit;text-align:left;cursor:pointer}
+.tab-m.on{background:var(--accbg);border-radius:8px}
+.tab-e{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px}
+.tab-e>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab-e.r{justify-content:flex-end;text-align:right}
+.tab-e.w{color:var(--fg);font-weight:800}
+.tab-e.l{color:var(--muted)}
+.tab-s{display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1.25}
+.tab-s b{font-size:14px;color:var(--fg)}
+.tab-s small{font-size:10.5px;color:var(--muted)}
+.teamhead .zt,.cmpr .zt{display:inline-block;white-space:nowrap;line-height:1.5}
+.tbtn .r .zt{display:inline-block;max-width:100%;padding:2px 7px;border-radius:8px;line-height:1.25;text-align:center}
+.verd{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.stamp.tabq{background:rgba(91,134,255,.16);color:#c9d6ff}
 .drw-lg3{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:-4px}
 .drw-lg3 button{font-size:11.5px;padding:0 2px;white-space:nowrap;overflow:hidden}
 /* etiquette de competition (et de phase) */
