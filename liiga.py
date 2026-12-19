@@ -481,12 +481,19 @@ _lv = {"t": 0.0, "d": None}
 _lk_lv = threading.Lock()
 
 
+TTL_DIRECT = 6      # pendant un match : feuille relue toutes les 6 s (20 s sinon)
+
+
+def _lv_ttl():
+    return TTL_DIRECT if any(m.get("etat") == "LIVE" for m in (_lv["d"] or [])) else 20
+
+
 def live():
     """Scores du jour : la feuille de match pour les rencontres commencees."""
-    if _lv["d"] is not None and time.time() - _lv["t"] < 20:
+    if _lv["d"] is not None and time.time() - _lv["t"] < _lv_ttl():
         return _lv["d"]
     with _lk_lv:
-        if _lv["d"] is not None and time.time() - _lv["t"] < 20:
+        if _lv["d"] is not None and time.time() - _lv["t"] < _lv_ttl():
             return _lv["d"]
         L = cached()
         if not L:
@@ -498,7 +505,7 @@ def live():
             r["goals"] = []
             if m["etat"] in ("LIVE", "FINAL"):
                 try:
-                    d = feuille(S, m["id"], 20 if m["etat"] == "LIVE" else 900)
+                    d = feuille(S, m["id"], TTL_DIRECT if m["etat"] == "LIVE" else 900)
                     g = d.get("game") if isinstance(d, dict) and isinstance(d.get("game"), dict) else d
                     if isinstance(g, dict):
                         h, a = g.get("homeTeam") or {}, g.get("awayTeam") or {}

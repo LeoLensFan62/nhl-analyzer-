@@ -2370,7 +2370,19 @@ def accueil(lg=None):
         return dict(_acc_commun(), m=cartes, fin=fin, dl=jour_long(today), t=int(time.time()),
                     eq={t: {k: v.get(k) for k in ("ab", "nom", "court", "logo", "coul")} for t, v in eqs.items()})
     return _cache(key, go, maxn=2500)
+LIVE_GARDE = 2.0       # /live.json recalcule au plus toutes les 2 s (partage entre tous les visiteurs)
+_LVC = {"t": 0.0, "d": None}
+_lk_lvc = threading.Lock()
 def live():
+    """Les matchs du moment, avec une version : si la page l'a deja, on ne renvoie presque rien."""
+    if _LVC["d"] is not None and time.time() - _LVC["t"] < LIVE_GARDE: return _LVC["d"]
+    with _lk_lvc:
+        if _LVC["d"] is not None and time.time() - _LVC["t"] < LIVE_GARDE: return _LVC["d"]
+        d = _live_calc()
+        d["v"] = hashlib.md5(json.dumps({"m": d.get("m"), "eq": d.get("eq")}, sort_keys=True, ensure_ascii=True, default=str).encode("utf-8")).hexdigest()[:12]
+        _LVC.update(t=time.time(), d=d)
+        return d
+def _live_calc():
     now = maintenant(); out = []; eqs = {}
     for lg in LG_IDS:
         for m in E[lg].m.values():
@@ -2832,16 +2844,18 @@ def fenetre(lg):
     L = E[lg]; today = aujourdhui()
     sync_ligue(lg, jour_plus(today, -3), jour_plus(today, 10))
     kv_set("prog:" + lg, today); L.t_fen = time.time(); L.sync.update({"etat": "à jour", "t": time.time(), "err": ""})
+LIVE_PAS = 10          # pendant un match : score ESPN relu toutes les 10 s (40 s autour des matchs)
 def live_ligue(lg):
-    """Pendant les matchs : le score toutes les 40 s."""
-    L = E[lg]; now = maintenant(); jours = set()
+    """Pendant les matchs : le score toutes les 10 s (40 s juste avant un match)."""
+    L = E[lg]; now = maintenant(); jours = set(); en = False
     for m in L.m.values():
         if m.get("st") not in ("pre", "in"): continue
         u = iso_utc(m.get("utc"))
         if not u: continue
         dt = (u - now).total_seconds()
         if m["st"] == "in" or -4 * 3600 < dt < 600: jours.add(m["date"])
-    if not jours or time.time() - L.t_live < 40: return 0
+        if m["st"] == "in": en = True
+    if not jours or time.time() - L.t_live < (LIVE_PAS if en else 40): return 0
     L.t_live = time.time(); n = 0
     for j in sorted(jours)[-2:]:
         js = _sb(L.code, j.replace("-", ""))
@@ -2889,7 +2903,16 @@ def collecte():
         except Exception as e:
             COL["err"] = (type(e).__name__ + " " + str(e))[:160]; print("cycle KO", type(e).__name__, e)
         COL.update({"cycle": COL["cycle"] + 1, "t": time.time(), "etat": "en pause"})
-        time.sleep(max(3.0, 20.0 - (time.time() - t0)) if COL["det_reste"] == 0 else 2.0)
+        _pause(max(3.0, 20.0 - (time.time() - t0)) if COL["det_reste"] == 0 else 2.0)
+def _pause(sec):
+    """La pause entre deux tours : pendant un match, le score continue d'etre relu (toutes les 10 s)."""
+    fin = time.time() + sec
+    while True:
+        r = fin - time.time()
+        if r <= 0: return
+        time.sleep(min(r, 2.0))
+        for lg in LG_IDS:
+            if E[lg].sync.get("init"): safe(live_ligue, lg)
 
 # ---------------- robot anti-veille (OPTIONNEL : variable ROBOT=1) ----------------
 # Attention : sur l'offre gratuite de Render, 2 sites eveilles 24 h/24 depassent les 750 h par mois.
@@ -4059,7 +4082,9 @@ def r_acc(qs):
 @route("/avenir.json")
 def r_avenir(qs): return {"ok": True, "lg": _lg(qs), "days": avenir(_lg(qs)), "eq": eq_pub(_lg(qs))}
 @route("/live.json")
-def r_live(qs): return live()
+def r_live(qs):
+    d = live(); v = str(qs.get("v") or "")[:20]
+    return {"ok": True, "same": 1, "v": d["v"], "t": d.get("t")} if v and v == d.get("v") else d
 @route("/match.json")
 def r_match(qs):
     x = detail(_lg(qs), _digits(qs.get("id"))); return {"ok": x is not None, "m": x}

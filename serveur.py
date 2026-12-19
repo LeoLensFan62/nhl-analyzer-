@@ -803,6 +803,14 @@ def avenir_cached():
         full=all(g["je"] and g["jd"] for day in d for g in day["games"])
         _av["d"]=d; _av["t"]=time.time(); _av["ttl"]=1800 if full else 180
         return d
+def _clk_info(m):
+    """Chrono NHL precis (secondes restantes, chrono en marche, entracte) : la page le fait defiler seconde par seconde."""
+    c=m.get("clock") if isinstance(m.get("clock"),dict) else {}
+    o={}; sr=c.get("secondsRemaining")
+    if isinstance(sr,(int,float)) and not isinstance(sr,bool) and 0<=sr<=3600: o["sec"]=int(sr)
+    if c.get("running") is True: o["run"]=1
+    if c.get("inIntermission") is True: o["inter"]=1
+    return o
 def get_scores():
     gs=requests.get("https://api-web.nhle.com/v1/score/now",timeout=20).json().get("games",[])
     out=[]
@@ -816,7 +824,7 @@ def get_scores():
                 an=txt(a.get("name")) if a.get("name") else (txt(a.get("firstName"),"")+" "+txt(a.get("lastName"),"")).strip()
                 if an and an!="?": pa.append(an); pid.append(a.get("playerId"))
             buts.append({"eq":txt(go.get("teamAbbrev"),""),"j":nm,"a":pa,"per":go.get("period",""),"t":go.get("timeInPeriod",""),"id":go.get("playerId"),"aid":pid})
-        out.append({"ext":txt(at.get("abbrev"),"?"),"dom":txt(ht.get("abbrev"),"?"),"se":at.get("score",0),"sd":ht.get("score",0),"etat":m.get("gameState",""),"per":m.get("period",0),"clock":((m.get("clock") or {}).get("timeRemaining","")),"goals":buts,**gt_info(m)})
+        out.append({"ext":txt(at.get("abbrev"),"?"),"dom":txt(ht.get("abbrev"),"?"),"se":at.get("score",0),"sd":ht.get("score",0),"etat":m.get("gameState",""),"per":m.get("period",0),"clock":((m.get("clock") or {}).get("timeRemaining","")),**_clk_info(m),"goals":buts,**gt_info(m)})
     return out
 def _nhl_eq_ligne(e):
     """Une equipe du classement NHL -> le format du site (avec conference et division)."""
@@ -870,22 +878,48 @@ def get_data():
     def lead(c): return [{"nom":txt(p.get("lastName"),"?"),"prenom":txt(p.get("firstName"),""),"eq":txt(p.get("teamAbbrev"),""),"val":p.get("value",0),"photo":p.get("headshot",""),"id":p.get("id")} for p in ld.get(c,[])]
     return {"night":night,"eq":eq,"an":an,"but":lead("goals"),"pas":lead("assists"),"live":get_scores_cached(),"maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M")}
 
-_sc={"t":0.0,"d":None,"ok":True}
+_sc={"t":0.0,"d":None,"ok":True,"at":0.0,"n":0}
 _lk_sc=threading.Lock()
+SC_TTL_DIRECT=4      # pendant un match : scores NHL relus toutes les 4 s (10 s sinon)
+def _sc_ttl():
+    return SC_TTL_DIRECT if any(isinstance(g,dict) and g.get("etat") in ("LIVE","CRIT") for g in (_sc["d"] or [])) else 10
 def get_scores_cached():
-    if _sc["d"] is not None and time.time()-_sc["t"]<10: return _sc["d"]
+    if _sc["d"] is not None and time.time()-_sc["t"]<_sc_ttl(): return _sc["d"]
     if not _lk_sc.acquire(blocking=(_sc["d"] is None)): return _sc["d"]
     try:
-        if _sc["d"] is not None and time.time()-_sc["t"]<10: return _sc["d"]
+        if _sc["d"] is not None and time.time()-_sc["t"]<_sc_ttl(): return _sc["d"]
         try:
-            _sc["d"]=get_scores(); _sc["t"]=time.time(); _sc["ok"]=True
+            _sc["d"]=get_scores(); _sc["t"]=time.time(); _sc["ok"]=True; _sc["at"]=_sc["t"]; _sc["n"]+=1
         except Exception as e:
             print("scores KO:",e)
-            _sc["ok"]=False; _sc["t"]=time.time()-7
+            _sc["ok"]=False; _sc["t"]=time.time()-_sc_ttl()+5      # nouvel essai dans 5 s
             if _sc["d"] is None: _sc["d"]=[]
         return _sc["d"]
     finally:
         _lk_sc.release()
+_scv={"d":None,"v":"","ck":{}}
+def _version(obj):
+    return hashlib.md5(json.dumps(obj,sort_keys=True,ensure_ascii=True,default=str).encode("utf-8")).hexdigest()[:12]
+def sc_payload(gl,v=""):
+    """/scores.json : si la page a deja ces scores (meme version), on n'envoie que le chrono (quelques octets)."""
+    if _scv["d"] is not gl:
+        base=[{k:x for k,x in g.items() if k not in ("clock","sec","run","inter")} for g in (gl or []) if isinstance(g,dict)]
+        ck={}
+        for g in gl or []:
+            if isinstance(g,dict) and g.get("etat") in ("LIVE","CRIT"):
+                ck[str(g.get("ext",""))+"@"+str(g.get("dom",""))]=[g.get("per",0),g.get("sec"),1 if g.get("run") else 0,1 if g.get("inter") else 0,g.get("clock","")]
+        _scv.update(d=gl,v=_version(base),ck=ck)
+    o={"ok":_sc["ok"],"v":_scv["v"],"ck":_scv["ck"],"age":round(max(0.0,time.time()-_sc["at"]),1) if _sc["at"] else 0}
+    if v and v==_scv["v"]: o["same"]=1
+    else: o["games"]=gl
+    return o
+_lvv={}
+def lv_payload(lg,lv,v=""):
+    """/khl/live.json et /liiga/live.json : rien a renvoyer si la page a deja la meme version."""
+    if lv is None: return {"ok":False,"live":[]}
+    c=_lvv.get(lg)
+    if not c or c[0] is not lv: c=(lv,_version(lv)); _lvv[lg]=c
+    return {"ok":True,"v":c[1],"same":1} if (v and v==c[1]) else {"ok":True,"v":c[1],"live":lv}
 def get_standings_light():
     try:
         st=requests.get("https://api-web.nhle.com/v1/standings/now",timeout=20).json().get("standings",[])
@@ -1483,10 +1517,13 @@ def k_details(games,codes):
     with ThreadPoolExecutor(max_workers=4) as ex:
         return list(ex.map(one,games))
 _klv={"t":0.0,"d":None}; _lk_klv=threading.Lock()
+K_TTL_DIRECT=10     # pendant un match KHL : relu toutes les 10 s (25 s sinon)
+def _klv_ttl():
+    return K_TTL_DIRECT if any(g.get("etat")=="LIVE" for g in (_klv["d"] or [])) else 25
 def k_live():
-    if _klv["d"] is not None and time.time()-_klv["t"]<25: return _klv["d"]
+    if _klv["d"] is not None and time.time()-_klv["t"]<_klv_ttl(): return _klv["d"]
     with _lk_klv:
-        if _klv["d"] is not None and time.time()-_klv["t"]<25: return _klv["d"]
+        if _klv["d"] is not None and time.time()-_klv["t"]<_klv_ttl(): return _klv["d"]
         kc=k_cached()
         if not kc: return None
         n=datetime.now(MSK); d0=datetime(n.year,n.month,n.day,tzinfo=MSK).timestamp()
@@ -4467,7 +4504,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 elif pth=="/liiga/data.json":
                     lc=liiga.cached(); obj={"ok":lc is not None,"K":lc,"err":None if lc else "Données Liiga indisponibles pour le moment"+((" ("+liiga._lc["err"]+")") if liiga._lc.get("err") else "")+"."}
                 elif pth=="/liiga/live.json":
-                    lv=liiga.live(); obj={"ok":lv is not None,"live":lv or []}
+                    obj=lv_payload("liiga",liiga.live(),qs.get("v",[""])[0][:20])
                 elif pth=="/liiga/team":
                     ab="".join(ch for ch in qs.get("ab",[""])[0][:6].upper() if ch.isalnum()); rows=liiga.equipe(ab) if ab else None; obj={"ok":rows is not None,"games":rows or []}
                 elif pth=="/liiga/players.json":
@@ -4488,7 +4525,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 if pth=="/khl/data.json":
                     kc=k_cached(); obj={"ok":kc is not None,"K":kc["K"] if kc else None,"err":None if kc else "Données KHL indisponibles pour le moment"+(" ("+_kc["err"]+")" if _kc.get("err") else "")+"."}
                 elif pth=="/khl/live.json":
-                    lv=k_live(); obj={"ok":lv is not None,"live":lv or []}
+                    obj=lv_payload("khl",k_live(),qs.get("v",[""])[0][:20])
                 elif pth=="/khl/team":
                     ab="".join(ch for ch in qs.get("ab",[""])[0][:6].upper() if ch.isalnum()); rows=k_team(ab) if ab else None; obj={"ok":rows is not None,"games":rows or []}
                 elif pth=="/khl/players.json":
@@ -4593,7 +4630,8 @@ class H(http.server.BaseHTTPRequestHandler):
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/scores.json"):
             gl=get_scores_cached()
-            dd=json.dumps({"ok":_sc["ok"],"games":gl}, ensure_ascii=True).encode("utf-8")
+            qv=urllib.parse.parse_qs(self.path.split("?",1)[1]).get("v",[""])[0][:20] if "?" in self.path else ""
+            dd=json.dumps(sc_payload(gl,qv), ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/data.json"):
             dd=json.dumps(get_data_cached(), ensure_ascii=True).encode("utf-8")

@@ -329,10 +329,11 @@ if(en||fin)h+=evList(c);
 if(c.sx)h+='<div class="sxl"><span>Tirs cadrés <b>'+(c.sx[0].sot==null?'?':c.sx[0].sot)+' - '+(c.sx[1].sot==null?'?':c.sx[1].sot)+'</b></span><span>Possession <b>'+(c.sx[0].poss==null?'?':Math.round(c.sx[0].poss))+'% - '+(c.sx[1].poss==null?'?':Math.round(c.sx[1].poss))+'%</b></span></div>';
 h+='<button class="lnk2" data-goto="'+esc(c.lg)+'|matchs|m|'+esc(c.id)+'">Voir le match en détail &#8250;</button></div>';});return h;}
 var lvTimer=null;
-function pullLive(){jget('live.json?t='+Date.now(),15000).then(function(x){if(!x||!x.ok)return;eqAdd(x.eq);var old=LV;LV=x;LVT=Date.now();
+function pullLive(){jget('live.json?v='+encodeURIComponent((LV&&LV.v)||'')+'&t='+Date.now(),15000).then(function(x){if(!x||!x.ok){planLive();return;}if(x.same&&LV){LVT=Date.now();bnSync();planLive();return;}eqAdd(x.eq);var old=LV;LV=x;LVT=Date.now();
 var sig=function(L){return (L&&L.m||[]).map(function(c){return c.id+c.st+c.bh+c.ba;}).join(',');},ch=sig(old)!==sig(LV);
 if(vue==='live')render();else if(ch&&old){if(vue==='matchs')loadData(LG,D[LG]&&D[LG].d,true);if(vue==='accueil')accLoad();}bnSync();planLive();}).catch(function(){planLive();});}
-function planLive(){clearTimeout(lvTimer);var en=LV&&(LV.m||[]).some(function(c){return c.st==='in';}),bientot=LV&&(LV.m||[]).some(function(c){return c.st==='pre';});lvTimer=setTimeout(pullLive,document.hidden?300000:(en?30000:(bientot?60000:180000)));}
+function planLive(){clearTimeout(lvTimer);var en=LV&&(LV.m||[]).some(function(c){return c.st==='in';}),bientot=LV&&(LV.m||[]).some(function(c){return c.st==='pre';});lvTimer=setTimeout(pullLive,document.hidden?300000:(en?2000:(bientot?60000:180000)));}
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-(LVT||0)>5000){clearTimeout(lvTimer);pullLive();}});
 /* ===================== ACCUEIL (les 5 championnats) ===================== */
 function accTile(cls,titre,go,corps){return '<div class="card acc-t '+cls+'"'+(go?' data-goto="'+go+'"':'')+'><div class="acc-h"><span>'+titre+'</span>'+(go?'<em>&#8250;</em>':'')+'</div>'+corps+'</div>';}
 var CHIPS=[['but','&#9917; Buteurs du jour'],['fav','&#128170; Gros favoris'],['o25','&#128293; Matchs à buts'],['nul','&#129309; Nuls probables'],['btts','&#9878;&#65039; Les deux marquent'],['pep','&#128142; Pépites']];
