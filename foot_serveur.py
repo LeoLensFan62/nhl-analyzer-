@@ -1302,7 +1302,8 @@ def _proba_j(S, emin, fac):
     g90 = (g_obs + PRI_G.get(pos, 0.1) * K) / (n90 + K); a90 = (S["a"] + PRI_A.get(pos, 0.08) * K) / (n90 + K)
     f = emin / 90.0 * fac
     lg_, la_ = g90 * f, a90 * f
-    return {"but": 1 - math.exp(-lg_), "passe": 1 - math.exp(-la_), "dec": 1 - math.exp(-(lg_ + la_)), "dbl": 1 - math.exp(-lg_) * (1 + lg_), "lg": lg_}
+    return {"but": 1 - math.exp(-lg_), "passe": 1 - math.exp(-la_), "dec": 1 - math.exp(-(lg_ + la_)), "dbl": 1 - math.exp(-lg_) * (1 + lg_), "lg": lg_,
+            "et": (1 - math.exp(-lg_)) * (1 - math.exp(-la_)), "p2": 1 - math.exp(-la_) * (1 + la_)}
 
 # ---------------- 1 N 2 : Poisson corrige (Dixon-Coles) ----------------
 RHO = -0.10
@@ -1414,7 +1415,7 @@ def _analyse(lg, m, xi):
             if S["pos"] == "G" or emin < 8: continue
             p = _proba_j(S, emin, fac)
             L.append({"id": pid, "nom": S["nom"], "pos": S["pos"], "but": int(round(p["but"] * 100)), "passe": int(round(p["passe"] * 100)),
-                      "dec": int(round(p["dec"] * 100)), "dbl": int(round(p["dbl"] * 100)), "min": int(round(emin)), "tit": 1 if ptit >= 0.6 else (0 if ptit < 0.35 else None),
+                      "dec": int(round(p["dec"] * 100)), "dbl": int(round(p["dbl"] * 100)), "et": int(round(p["et"] * 100)), "p2": int(round(p["p2"] * 100)), "min": int(round(emin)), "tit": 1 if ptit >= 0.6 else (0 if ptit < 0.35 else None),
                       "g": S["g"], "a": S["a"], "mj": S["mj"], "ab": S["flag"] if S["flag"] and ids is None else "", "off": off})
         L.sort(key=lambda x: (-x["dec"], -x["but"]))
         out["j" + cote] = L[:18]
@@ -2819,36 +2820,39 @@ def robot_mini():
     return {"ok": ROB["res"] == "OK", "txt": "Robot anti-veille actif : dernière visite " + ROB["res"] + "."}
 
 # ===================== PRONOSTICS DU SITE (tout le foot) =====================
-# Comme pour le hockey : les joueurs a tenter du jour (Buteur, Buteur ou passeur, Passeur decisif, Double),
-# des grosses cotes en simple, et des tickets ~50 / ~100 / ~250 / ~500 (un seul joueur par match).
+# Comme pour le hockey : les joueurs a tenter du jour (Buteur, Buteur ou passeur, Passeur decisif, Double,
+# Buteur et passeur, 2 passes decisives ou +), une rubrique « Decisif 2 fois ou + », des grosses cotes en simple,
+# et des tickets ~30 / ~50 / ~100 / ~250 / ~500 (un seul joueur par match).
 # Une seule liste pour tout le foot : les 5 championnats et les 3 coupes d'Europe du jour, melanges.
 # Recalcules jusqu'au debut du 1er match du jour, puis figes (ce sont eux qui comptent dans le bilan),
 # et verifies tout seuls apres les matchs : passe, rate, ou rembourse (joueur absent ; remplacant pour
-# « Buteur ou passeur » et « Passeur decisif », comme la regle Unibet « Rembourse si non titulaire »).
+# « Buteur ou passeur », « Passeur decisif », « Buteur et passeur » et « 2 passes », comme la regle Unibet « Rembourse si non titulaire »).
 # Cotes : les vraies cotes Unibet quand ses paris joueurs sont lus (pages publiques), sinon estimees.
 FPR_LG = "foot"
-FPR_M = (("b", "but", 0, "Buteur"), ("d", "dec", 2, "Buteur ou passeur"), ("a", "passe", 1, "Passeur décisif"), ("2", "dbl", 3, "Doublé (2 buts)"))
+FPR_M = (("b", "but", 0, "Buteur"), ("d", "dec", 2, "Buteur ou passeur"), ("a", "passe", 1, "Passeur décisif"), ("2", "dbl", 3, "Doublé (2 buts)"),
+         ("e", "et", 4, "Buteur et passeur"), ("p", "p2", 5, "2 passes décisives ou +"))      # e et p : decisif 2 fois (paris Unibet)
 FPR_LAB = {k: l for k, _f, _i, l in FPR_M}
-FPR_MIN = {"b": 20, "d": 30, "a": 15, "2": 6}      # % minimum pour etre propose
-FPR_TIT = ("d", "a")      # paris rembourses si le joueur n'est pas titulaire (regle Unibet)
+FPR_MIN = {"b": 20, "d": 30, "a": 15, "2": 6, "e": 6, "p": 3}      # % minimum pour etre propose
+FPR_TIT = ("d", "a", "e", "p")      # paris rembourses si le joueur n'est pas titulaire (regle Unibet)
 FPR_MINS = 55             # minutes prevues : en dessous, sa place de titulaire est trop incertaine
 FPR_GAMMA = 0.88          # marge des sites : la chance « cachee » dans la cote = p puissance 0,88
 FPR_EVMIN = 0.70          # vraie cote Unibet : chance x cote d'au moins 0,70 (sinon la cote paie bien trop peu pour la chance que voit le site)
 FPR_KB = 40.0; FPR_KR = 12.0; FPR_KM = 30.0
 FPR_BANDES = ((0, 10), (10, 20), (20, 30), (30, 40), (40, 50), (50, 60), (60, 70), (70, 101))
-FPR_CIBLES = (("c50", 50.0), ("c100", 100.0), ("c250", 250.0), ("c500", 500.0))
+FPR_CIBLES = (("c30", 30.0), ("c50", 50.0), ("c100", 100.0), ("c250", 250.0), ("c500", 500.0))
 FPR_NTK = 3
-FPR_MAXJ = {"c50": 7, "c100": 7, "c250": 8, "c500": 9}
+FPR_MAXJ = {"c30": 6, "c50": 7, "c100": 7, "c250": 8, "c500": 9}
 FPR_MAXM = 16             # tickets : les 16 matchs les plus interessants du jour au plus (calcul leger)
 FPR_LEGK = ("pid", "n", "eq", "opp", "dom", "mid", "cp", "ph", "h", "utc", "k", "pf", "pe", "p0", "c", "ub")
 FPR_SECTIONS = (("surs", "Les plus sûrs", "de grosses chances, une petite cote : l'idéal pour débuter", lambda x: x["pe"] >= 45 and x["c"] >= 1.25, 4),
                 ("buteurs", "Buteurs à tenter", "marque au moins un but pendant le match", lambda x: x["k"] == "b" and x["pe"] >= 28, 4),
+                ("dec2", "Décisif 2 fois ou +", "au moins 2 actions décisives : doublé, but + passe, ou 2 passes décisives", lambda x: x["k"] in ("2", "e", "p") and x["pe"] >= 8 and x["c"] <= 15, 3),
                 ("c2", "Cote autour de 2", "un seul pari, cote de 1,75 à 2,40 : ça passe à peu près 1 fois sur 2", lambda x: 1.75 <= x["c"] < 2.45 and x["pe"] >= 33, 3, "≈ 2", 2.0),
                 ("c3", "Cote autour de 3", "un seul pari, cote de 2,55 à 3,70 : ça passe à peu près 1 fois sur 3", lambda x: 2.55 <= x["c"] < 3.75 and x["pe"] >= 22, 3, "≈ 3", 3.0),
                 ("c4", "Cote 4 et plus", "plus risqué, plus gros gain : ça passe 1 fois sur 4 ou moins", lambda x: 3.75 <= x["c"] <= 12 and x["pe"] >= 9, 3, "4 +", 5.0))
 FPR_GROUPE = {"c2": "cotes", "c3": "cotes", "c4": "cotes"}
 FPR_LAMBDA = 0.4
-FPR_VERBE = {"b": "a marqué", "d": "but ou passe décisive", "a": "au moins 1 passe décisive", "2": "au moins 2 buts"}
+FPR_VERBE = {"b": "a marqué", "d": "but ou passe décisive", "a": "au moins 1 passe décisive", "2": "au moins 2 buts", "e": "but et passe décisive", "p": "au moins 2 passes décisives"}
 def _fpr_leg(x): return {k: x[k] for k in FPR_LEGK if k in x}
 def _fpr_tks(D):
     """Tous les tickets d'un jour : (cote visee, ticket). Le 1er de chaque cote est D[ck], les suivants dans D["alt"][ck]."""
@@ -2869,6 +2873,8 @@ def fpr_cote(pb):
     q = max(0.012, min(0.97, float(pb))) ** FPR_GAMMA
     return max(1.05, min(50.0, fpr_arrondi(1.0 / q)))
 def _fpr_ok(k, g, a):
+    if k == "e": return g > 0 and a > 0
+    if k == "p": return a >= 2
     return g > 0 if k == "b" else (a > 0 if k == "a" else (g + a > 0 if k == "d" else g >= 2))
 def _fpr_avantage(x, T):
     """Chance vue par le site / chance que suppose le site de paris (sans sa marge), moins un petit ecart a la cote visee."""
@@ -2884,14 +2890,18 @@ def fpr_regul(pid, D):
                 vus.add(r[J_EID]); rows.append(r)
     if not rows: return None
     rows.sort(key=lambda r: r[J_DATE], reverse=True)
-    def hits(L): return [sum(1 for r in L if r[J_G] > 0), sum(1 for r in L if r[J_A] > 0), sum(1 for r in L if r[J_G] + r[J_A] > 0), sum(1 for r in L if r[J_G] >= 2)]
+    def hits(L): return [sum(1 for r in L if r[J_G] > 0), sum(1 for r in L if r[J_A] > 0), sum(1 for r in L if r[J_G] + r[J_A] > 0), sum(1 for r in L if r[J_G] >= 2),
+                         sum(1 for r in L if r[J_G] > 0 and r[J_A] > 0), sum(1 for r in L if r[J_A] >= 2)]
     return {"n": len(rows), "h": hits(rows), "t": [sum(r[J_G] for r in rows), sum(r[J_A] for r in rows)], "n10": min(10, len(rows)), "h10": hits(rows[:10])}
 def _fpr_freg(R, i):
     """Regularite : reussites reelles / reussites qu'aurait donnees le hasard avec la meme moyenne (avec prudence)."""
     if not R or (R.get("n") or 0) < 5: return 1.0
-    n = float(R["n"]); g, a = R["t"]; h = R["h"][i]
-    lam = (g / n, a / n, (g + a) / n, g / n)[i]
-    e = n * ((1 - math.exp(-lam)) if i < 3 else (1 - math.exp(-lam) * (1 + lam)))
+    if i >= len(R["h"]): return 1.0
+    n = float(R["n"]); g, a = R["t"]; h = R["h"][i]; lg_, la_ = g / n, a / n
+    if i == 4: e = n * (1 - math.exp(-lg_)) * (1 - math.exp(-la_))                # but et passe
+    else:
+        lam = (lg_, la_, lg_ + la_, lg_, 0, la_)[i]
+        e = n * ((1 - math.exp(-lam)) if i < 3 else (1 - math.exp(-lam) * (1 + lam)))      # 1 fois ou + / 2 fois ou +
     return max(0.88, min(1.12, (h + FPR_KR) / (e + FPR_KR)))
 
 # -- ce que nos % de chaque tranche ont vraiment donne (suivi des joueurs, tout le foot) --
@@ -2906,7 +2916,8 @@ def fpr_calib():
     C = {k: [[0, 0.0, 0] for _ in FPR_BANDES] for k, _f, _i, _l in FPR_M}
     try:
         debut = jour_plus(aujourdhui(), -400)
-        for k, col, ok, xtra in (("b", "pb", "g>0", ""), ("a", "pa", "a>0", " AND mins>=46"), ("d", "pp", "g+a>0", " AND mins>=46"), ("2", "p2", "g>=2", "")):
+        for k, col, ok, xtra in (("b", "pb", "g>0", ""), ("a", "pa", "a>0", " AND mins>=46"), ("d", "pp", "g+a>0", " AND mins>=46"), ("2", "p2", "g>=2", ""),
+                                 ("e", "(pb*pa/100.0)", "g>0 AND a>0", " AND mins>=46")):      # 2 passes ou + : pas de % enregistre, pas de correction
             q = ("SELECT " + FPR_SQLB.format(c=col) + " AS bd,SUM(CASE WHEN " + ok + " THEN 1 ELSE 0 END),SUM(" + col + "),COUNT(*) FROM ft_pj "
                  "WHERE jou=1 AND " + col + " IS NOT NULL AND date>=?" + xtra + " GROUP BY bd")
             for bd, n_ok, s_p, n in DB.q(q, (debut,), "all") or []:
@@ -3025,21 +3036,22 @@ def fub_lire_match(h):
             if md == "buteur" and gd.startswith("buteurs"): k = "b"
             elif md == "buteur 2" and gd.startswith("buteurs multiples"): k = "2"
             elif md.startswith("joueur buteur ou passeur decisif"): k = "d"
+            elif md.startswith("joueur buteur et passeur decisif"): k = "e"
             elif md.startswith("nbre de passes decisives") and gd.startswith("nombre de passes decisives"): k = "a"; plus = True
             if not k: continue
             for o in m.get("outcomes") or []:
                 if o.get("hidden") or o.get("suspended"): continue
-                nom = str(o.get("description") or "").strip()
+                nom = str(o.get("description") or "").strip(); kk = k
                 if plus:
                     mm = re.match(r"^(.*\S)\s+(\d+)\s*\+$", nom)
-                    if not mm or mm.group(2) != "1": continue
-                    nom = mm.group(1)
+                    if not mm or mm.group(2) not in ("1", "2"): continue
+                    nom = mm.group(1); kk = "a" if mm.group(2) == "1" else "p"      # 1 passe ou + / 2 passes ou +
                 kn = _fub_norm(nom)
                 if not kn or kn.startswith("pas de but") or kn.startswith("aucun"): continue
                 try: c = float(str(o.get("price") or "").replace(",", "."))
                 except ValueError: continue
                 if c < 1.01: continue
-                P.setdefault(kn, {"n": nom[:40]})[k] = c
+                P.setdefault(kn, {"n": nom[:40]})[kk] = c
     ix = {}; al = {}; ln = {}
     for key, v in P.items():
         fs = [key]
@@ -3303,7 +3315,9 @@ def fpr_calcul(day, J):
             T_ = S_[6]; L = _fpr_choisir(cands, flt, nmax, deja, cle=lambda x, T_=T_: (-_fpr_avantage(x, T_), -x["pe"]))
             o = {"k": key, "t": titre, "s": sous, "p": [dict(x, va=round(_fpr_avantage(x, T_), 3)) for x in L], "g": FPR_GROUPE[key], "b": S_[5], "T": T_}
         else:
-            L = _fpr_choisir(cands, flt, nmax, deja)
+            if key == "dec2":      # « decisif 2 fois » : souvent les memes joueurs que les buteurs (autre pari, plus risque) -> autorise
+                d2 = set(); L = _fpr_choisir(cands, flt, nmax, d2); deja |= d2
+            else: L = _fpr_choisir(cands, flt, nmax, deja)
             o = {"k": key, "t": titre, "s": sous, "p": [dict(x) for x in L]}
         sec.append(o)
     out = {"night": day, "maj": datetime.now(FUSEAU).strftime("%d/%m %H:%M"), "sec": sec, "nm": nm, "nc": len(cands), "att": 0, "lg": FPR_LG,
@@ -3354,6 +3368,11 @@ def _fpr_pret():
                 fin += 1; d = int(m.get("det") or 0)
                 if d == 1 or d <= -3: lu += 1
     return fin == 0 or lu >= 0.9 * fin
+FPR_UB_ATT = 900      # serveur demarre alors que le 1er match du jour a commence : on attend la 1re lecture Unibet (15 min au plus) avant de figer
+_fpr_dem = time.time()
+def _fpr_ub_attente():
+    """Vrai tant que la 1re lecture Unibet depuis le demarrage n'est pas finie (15 min au plus) : on ne fige pas des pronos sans les vraies cotes."""
+    return FUB_ON and _fub["ok"] is None and time.time() - _fpr_dem < FPR_UB_ATT
 def fpr_du_jour():
     """Les pronos du jour : recalcules (au plus toutes les 4 min) jusqu'au debut du 1er match, puis figes."""
     day, J = _fpr_jour()
@@ -3383,10 +3402,13 @@ def fpr_du_jour():
             X.update(k=None, d=None, t=0.0); return None           # saison en cours de chargement : pas encore de pronos
         if res is None:
             res = fpr_calcul(day, J)
+            ubw = commence and _fpr_ub_attente()
             if commence:
-                res["fige"] = 1; res["tard"] = 1      # publies apres le debut du 1er match : seulement les matchs pas encore commences
+                res["tard"] = 1      # publies apres le debut du 1er match : seulement les matchs pas encore commences
+                if ubw: res["ubw"] = 1          # pas encore figes : on attend les vraies cotes Unibet (ni enregistres, ni comptes)
+                else: res["fige"] = 1
             h = hashlib.sha256(json.dumps([res.get("sec"), res.get("alt")] + [res.get(k_) for k_, _T in FPR_CIBLES], sort_keys=True).encode("utf-8")).hexdigest()
-            if (res["sec"] and any(s["p"] for s in res["sec"])) or any(res.get(k_) for k_, _T in FPR_CIBLES):
+            if not ubw and ((res["sec"] and any(s["p"] for s in res["sec"])) or any(res.get(k_) for k_, _T in FPR_CIBLES)):
                 if commence or SV["k"] != day or SV["h"] != h or time.time() - SV["t"] > 600:
                     try:
                         _fpr_ecrit(day, res, 1 if commence else 0); SV.update(k=day, h=h, t=time.time())

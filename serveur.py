@@ -3040,9 +3040,9 @@ PR_KB=40.0        # suivi par tranche : il faut ~40 reussites attendues avant de
 PR_KR=12.0        # regularite : prudence sur peu de matchs
 PR_KM=30.0        # bilan des pronos par type de pari
 PR_BANDES=((0,10),(10,20),(20,30),(30,40),(40,50),(50,60),(60,70),(70,101))
-PR_CIBLES=(("c50",50.0),("c100",100.0),("c250",250.0),("c500",500.0))
+PR_CIBLES=(("c30",30.0),("c50",50.0),("c100",100.0),("c250",250.0),("c500",500.0))
 PR_NTK=3          # tickets proposes pour chaque cote visee (des joueurs differents d'un ticket a l'autre)
-PR_MAXJ={"c50":7,"c100":7,"c250":8,"c500":9}     # nombre de matchs maximum dans un ticket
+PR_MAXJ={"c30":6,"c50":7,"c100":7,"c250":8,"c500":9}     # nombre de matchs maximum dans un ticket
 PR_LEGK=("pid","n","eq","opp","dom","mid","h","utc","k","pf","pe","p0","c","cf","ub")
 def _pr_leg(x): return {k:x[k] for k in PR_LEGK if k in x}
 def _pr_tks(D):
@@ -3054,6 +3054,7 @@ def _pr_tks(D):
             if isinstance(t,dict): yield ck,t
 PR_SECTIONS=(("surs","Les plus sûrs","de grosses chances, une petite cote : l'idéal pour débuter",lambda x:x["pe"]>=55 and x["c"]>=1.25,4),
              ("buteurs","Buteurs à tenter","marque un but pendant le match",lambda x:x["k"]=="b" and x["pe"]>=28,4),
+             ("dec2","Décisif 2 fois ou +","2 points ou + : au moins 2 buts ou passes décisives dans le match",lambda x:x["k"]=="2" and x["pe"]>=20,3),
              # grosses cotes en simple (1 seul pari, pas de combine) : dans chaque palier, les joueurs ou le site voit le plus de chances
              # par rapport a ce que suppose la cote (avantage), au plus pres de la cote visee
              ("c2","Cote autour de 2","un seul pari, cote de 1,75 à 2,40 : ça passe à peu près 1 fois sur 2",lambda x:1.75<=x["c"]<2.45 and x["pe"]>=33,3,"≈ 2",2.0),
@@ -3479,7 +3480,9 @@ def pr_calcul(d,lg="nhl"):
             T_=S_[6]; L=_pr_choisir(cands,flt,nmax,deja,cle=lambda x,T_=T_:(-_pr_avantage(x,T_),-x["pe"]))
             o={"k":key,"t":titre,"s":sous,"p":[dict(x,va=round(_pr_avantage(x,T_),3)) for x in L],"g":PR_GROUPE[key],"b":S_[5],"T":T_}
         else:
-            L=_pr_choisir(cands,flt,nmax,deja)
+            if key=="dec2":      # « decisif 2 fois » : souvent les memes joueurs que « les plus surs » (autre pari, plus risque) -> autorise
+                d2=set(); L=_pr_choisir(cands,flt,nmax,d2); deja|=d2
+            else: L=_pr_choisir(cands,flt,nmax,deja)
             o={"k":key,"t":titre,"s":sous,"p":[dict(x) for x in L]}
         sec.append(o)
     out={"night":d.get("night") or "","maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M"),"sec":sec,"nm":nm,"nc":len(cands),"att":att,"lg":lg}
@@ -3540,6 +3543,11 @@ def _pr_cle(lg,night):
     if lg=="khl": return (night,_kc.get("t"))
     if lg=="liiga": return (night,liiga._lc.get("t") if liiga is not None else 0)
     return (night,_cache.get("t"),_av.get("t"),_ub.get("tok"),_ub.get("ok"))
+PR_UB_ATT=900      # serveur demarre alors que le 1er match NHL a commence : on attend la 1re lecture Unibet (15 min au plus) avant de figer
+_pr_dem=time.time()
+def _pr_ub_attente(lg):
+    """Vrai tant que la 1re lecture Unibet depuis le demarrage n'est pas finie (15 min au plus) : on ne fige pas des pronos sans les vraies cotes."""
+    return lg=="nhl" and UB_ON and _ub["ok"] is None and time.time()-_pr_dem<PR_UB_ATT
 def pr_du_soir(lg="nhl"):
     """Les pronos de la soiree : recalcules jusqu'au debut du 1er match, puis figes (ce sont eux qui comptent dans le bilan)."""
     d=_pr_soiree(lg)
@@ -3569,10 +3577,13 @@ def pr_du_soir(lg="nhl"):
                 except Exception as e: print("pronostics fige KO",lg,e)
         if res is None:
             res=pr_calcul(d,lg)
+            ubw=commence and _pr_ub_attente(lg)
             if commence:
-                res["fige"]=1; res["tard"]=1      # publies apres le debut du 1er match : seulement les matchs pas encore commences
+                res["tard"]=1      # publies apres le debut du 1er match : seulement les matchs pas encore commences
+                if ubw: res["ubw"]=1          # pas encore figes : on attend les vraies cotes Unibet (ni enregistres, ni comptes)
+                else: res["fige"]=1
             h=hashlib.sha256(json.dumps([res.get("sec"),res.get("alt")]+[res.get(k_) for k_,_T in PR_CIBLES],sort_keys=True).encode("utf-8")).hexdigest()
-            if (res["sec"] and any(s["p"] for s in res["sec"])) or any(res.get(k_) for k_,_T in PR_CIBLES):
+            if not ubw and ((res["sec"] and any(s["p"] for s in res["sec"])) or any(res.get(k_) for k_,_T in PR_CIBLES)):
                 if commence or SV["k"]!=night or SV["h"]!=h or time.time()-SV["t"]>600:
                     try:
                         _pr_ecrit(night,res,1 if commence else 0,lg); SV.update(k=night,h=h,t=time.time())
