@@ -3040,9 +3040,12 @@ PR_KB=40.0        # suivi par tranche : il faut ~40 reussites attendues avant de
 PR_KR=12.0        # regularite : prudence sur peu de matchs
 PR_KM=30.0        # bilan des pronos par type de pari
 PR_BANDES=((0,10),(10,20),(20,30),(30,40),(40,50),(50,60),(60,70),(70,101))
-PR_CIBLES=(("c30",30.0),("c50",50.0),("c100",100.0),("c250",250.0),("c500",500.0))
+PR_PRUD=(("c5",5.0),("c10",10.0),("c15",15.0),("c20",20.0),("c25",25.0))      # tickets prudents : un seul ticket par cote
+PR_CIBLES=PR_PRUD+(("c30",30.0),("c50",50.0),("c100",100.0),("c250",250.0),("c500",500.0))
 PR_NTK=3          # tickets proposes pour chaque cote visee (des joueurs differents d'un ticket a l'autre)
-PR_MAXJ={"c30":6,"c50":7,"c100":7,"c250":8,"c500":9}     # nombre de matchs maximum dans un ticket
+PR_MAXJ={"c5":3,"c10":4,"c15":4,"c20":5,"c25":5,"c30":6,"c50":7,"c100":7,"c250":8,"c500":9}     # nombre de matchs maximum dans un ticket
+PR_NTKC={k_:1 for k_,_T in PR_PRUD}                  # tickets prudents : 1 ticket par cote (les autres : PR_NTK)
+PR_LOHI={k_:(0.9,1.12) for k_,_T in PR_PRUD}         # tickets prudents : cote totale bien serree autour de la cote visee
 PR_LEGK=("pid","n","eq","opp","dom","mid","h","utc","k","pf","pe","p0","c","cf","ub")
 def _pr_leg(x): return {k:x[k] for k in PR_LEGK if k in x}
 def _pr_tks(D):
@@ -3172,6 +3175,175 @@ def pr_tranches(lg="nhl"):
             o,e,n=C[k][j]
             if n>=30: L.append([a_,min(b_,100),round(100.0*e/n,1),round(100.0*o/n,1),n])
         if L: out[k]=L
+    return out
+# ---- RESULTATS REELS : ce qui passe vraiment, sans idee toute faite ----
+# Pour chaque type de pari, on reprend TOUS les cas suivis par le site (chaque joueur, chaque match : le % qu'on annoncait
+# avant le match, puis ce qui s'est vraiment passe) et on mesure, situation par situation, si ca passe plus ou moins
+# souvent qu'annonce : la tranche de %, le genre de match (gardien, defense, match ouvert...), le role du joueur, le contexte
+# de son equipe, et le joueur lui-meme (ceux qui passent souvent quand on ne l'attend pas, ceux qui ratent souvent).
+# On ne decide pas a l'avance ce qui « devrait » marcher : ce sont les resultats qui parlent.
+# Tout est estime ENSEMBLE (deux situations qui vont souvent ensemble ne comptent pas deux fois) et avec prudence :
+# peu de cas -> presque pas de correction ; beaucoup de cas -> ce sont les resultats qui decident.
+RR_BANDES=((0,5),(5,10),(10,15),(15,20),(20,25),(25,30),(30,35),(35,40),(40,50),(50,60),(60,70),(70,101))
+RR_K={"bd":25.0,"sit":30.0,"cx":30.0,"j":8.0}     # prudence, en « reussites attendues », par famille
+RR_LIM={"bd":(0.7,1.4),"sit":(0.75,1.35),"cx":(0.8,1.25),"j":(0.65,1.5)}
+RR_TOT=(0.6,1.6)  # toutes les corrections des resultats reels reunies
+RR_IT=3; RR_MAXL=15000
+RR_CX=frozenset(("attfort","attfaible","advmieux","advmoins","course","confort","advcourse","advloin","forme","mal","advmal"))
+# references (pas d'etiquette) : a l'exterieur, 2e ligne, attaquant, match « moyen » -> chaque etiquette se compare a elles
+RR_LAB={"dom":"à domicile","l1":"1re ligne ou 1re paire","l34":"bas de l'alignement (3e-4e ligne, 3e paire)","D":"défenseur",
+        "perm":"défense adverse perméable","solide":"défense adverse solide","gfaible":"gardien adverse en difficulté","gsolide":"gardien adverse solide",
+        "ouvert":"match ouvert (beaucoup de buts attendus)","ferme":"match fermé (peu de buts attendus)","fav":"son équipe favorite","outs":"son équipe outsider",
+        "fat":"son équipe joue son 2e match en 2 soirs","advfat":"l'adversaire joue son 2e match en 2 soirs",
+        "attfort":"son équipe a une des meilleures attaques","attfaible":"son équipe a une des attaques les plus faibles",
+        "advmieux":"adversaire bien mieux classé","advmoins":"adversaire bien moins bien classé","course":"son équipe joue sa place en séries",
+        "confort":"son équipe est déjà presque qualifiée","advcourse":"l'adversaire joue sa place en séries","advloin":"l'adversaire n'a presque plus rien à jouer",
+        "forme":"son équipe en forme","mal":"son équipe en difficulté","advmal":"l'adversaire en difficulté"}
+def _rr_bd(v):
+    for j,(a_,b_) in enumerate(RR_BANDES):
+        if a_<=v<b_: return j
+    return len(RR_BANDES)-1
+def _rr_fam(c): return "j" if c.startswith("j:") else ("bd" if c.startswith("bd") else ("cx" if c in RR_CX else "sit"))
+def _rr_cles(x,Q):
+    """Les etiquettes d'un cas (ligne du suivi ou pari de ce soir) : situation du match, role, contexte de l'equipe, le joueur."""
+    k=[c for c in _pep_facteurs(x,Q) if c!="l2"]      # dom, l1, l34, defense, gardien, match ouvert/ferme, fatigue, favori/outsider
+    if x.get("pos")=="D": k.append("D")
+    k+=[c for c in (x.get("ck") or []) if c in RR_CX]
+    if x.get("pid"): k.append("j:"+str(x["pid"]))
+    return k
+def _rr_situ(a,cote,eq,C):
+    """La situation d'une equipe ce soir, calculee comme dans le suivi des joueurs (pj_enregistre)."""
+    dom_=cote=="d"; moi,lui=(a.get("dom"),a.get("ext")) if dom_ else (a.get("ext"),a.get("dom"))
+    rep,orep=(a.get("rd"),a.get("re")) if dom_ else (a.get("re"),a.get("rd"))
+    pd_=a.get("pd") or 50
+    try: ck=_rq_cles_cx_j(_cx_joueur(C,moi,lui)) if C else []
+    except Exception: ck=[]
+    return {"dom":1 if dom_ else 0,"xg":a.get("xd") if dom_ else a.get("xe"),"obcm":((eq or {}).get(lui) or {}).get("bcm"),
+            "osv":_sv01(a.get("ge") if dom_ else a.get("gd")),"rep":rep if isinstance(rep,int) else None,"orep":orep if isinstance(orep,int) else None,
+            "pw":int(round(pd_ if dom_ else 100-pd_)),"ck":ck}
+def _rr_modele(lg):
+    nhl=lg=="nhl"; M={"n":0,"Q":None,"t":{}}
+    debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
+    c3=("fb","fa","fp") if nhl else ("pb","pa","pp")      # NHL : le % final (celui des pronos) ; KHL et Liiga : le % affiche
+    try:
+        rows=DB.q("SELECT pid,dom,pos,ln,xg,obcm,osv,rep,orep,pw,"+",".join(c3)+",g,a,cx,nom FROM pj WHERE lg=? AND jou=1 AND "+" AND ".join(c_+" IS NOT NULL" for c_ in c3)+
+                  " AND night>=? ORDER BY night DESC LIMIT "+str(RR_MAXL),(lg,debut),"all") or []
+    except Exception as e:
+        print("resultats reels lecture KO",lg,e); rows=[]
+    R=[]
+    for r in rows:
+        g,a=int(r[13] or 0),int(r[14] or 0); vp=int(r[12] or 0)
+        R.append({"pid":str(r[0]),"dom":r[1],"pos":r[2],"ln":r[3],"xg":r[4],"obcm":r[5],"osv":r[6],"rep":r[7],"orep":r[8],"pw":r[9],
+                  "v":(int(r[10] or 0),int(r[11] or 0),vp,_p2(vp)),"ok":(g>0,a>0,g+a>0,g+a>=2),"ck":_rq_cles_cx_j(_jl(r[15])),"nom":r[16]})
+    M["n"]=len(R)
+    if not R: return M
+    Q,_vrai=_rq_Q(R,lg); M["Q"]=Q; noms={}
+    for x in R:
+        x["kk"]=_rr_cles(x,Q)
+        if x.get("nom") and x["pid"] not in noms: noms[x["pid"]]=str(x["nom"])[:40]
+    for k,_f,i,_l in PR_M:
+        base=[]; okl=[]; idx={}
+        for x in R:
+            v=x["v"][i]
+            if v<=0: continue
+            n_=len(base); base.append(min(0.95,v/100.0)); okl.append(1 if x["ok"][i] else 0)
+            for c in ["bd%d"%_rr_bd(v)]+x["kk"]: idx.setdefault(c,[]).append(n_)
+        fams={f_:[c for c in idx if _rr_fam(c)==f_] for f_ in ("bd","sit","cx","j")}
+        L={c:1.0 for c in idx}; P_=[1.0]*len(base)
+        for _it in range(RR_IT):
+            for f_ in ("bd","sit","cx","j"):
+                K=RR_K[f_]; lo_,hi_=RR_LIM[f_]
+                for c in fams[f_]:
+                    sub=idx[c]; old=L[c]
+                    e_=sum(min(0.97,base[n_]*P_[n_]/old) for n_ in sub); o_=sum(okl[n_] for n_ in sub)
+                    new=max(lo_,min(hi_,(o_+K)/(e_+K)))
+                    if abs(new-old)>1e-9:
+                        r_=new/old
+                        for n_ in sub: P_[n_]*=r_
+                        L[c]=new
+        T={"L":{c:round(l_,3) for c,l_ in L.items() if abs(l_-1)>=0.005},"nb":len(base),"plus":[],"moins":[],"surp":[],"rates":[],"J":{}}
+        for c in fams["sit"]+fams["cx"]:
+            sub=idx[c]; n=len(sub); l_=L[c]
+            if n<80 or abs(l_-1)<0.04: continue
+            o_=sum(okl[n_] for n_ in sub); att=100.0*sum(base[n_] for n_ in sub)/n
+            d={"k":c,"lab":RR_LAB.get(c,c),"m":round(l_,3),"n":n,"att":round(att,1),"reel":round(100.0*o_/n,1)}
+            (T["plus"] if l_>1 else T["moins"]).append(d)
+        T["plus"].sort(key=lambda d:-d["m"]); T["moins"].sort(key=lambda d:d["m"])
+        T["plus"]=T["plus"][:4]; T["moins"]=T["moins"][:4]
+        for c in fams["j"]:
+            l_=L[c]
+            if abs(l_-1)<0.03: continue
+            sub=idx[c]; o_=sum(okl[n_] for n_ in sub); att=sum(base[n_] for n_ in sub); pid=c[2:]
+            T["J"][pid]=[o_,len(sub),int(round(100.0*att/len(sub)))]
+            d={"pid":pid,"n":noms.get(pid,""),"o":o_,"sur":len(sub),"att":round(att,1),"m":round(l_,3)}
+            if l_>=1.1 and o_>=3 and o_>=att+2: T["surp"].append(d)        # passe sans qu'on l'attende (vraiment plus que prevu)
+            elif l_<=0.85 and att>=3: T["rates"].append(d)                 # rate souvent (on en attendait au moins 3)
+        T["surp"].sort(key=lambda d:(-d["m"],-d["o"])); T["rates"].sort(key=lambda d:(d["m"],-d["sur"]))
+        T["surp"]=T["surp"][:4]; T["rates"]=T["rates"][:3]
+        M["t"][k]=T
+    return M
+_rr={}; _rr_lk=threading.Lock()
+def pr_reel(lg="nhl"):
+    """Le modele des resultats reels (recalcule toutes les 30 min, en arriere-plan une fois le 1er calcul fait)."""
+    c=_rr.get(lg)
+    if c and time.time()-c[0]<1800: return c[1]
+    if c:
+        if _rr_lk.acquire(blocking=False):
+            def job():
+                try: _rr[lg]=(time.time(),_rr_modele(lg))
+                except Exception as e: print("resultats reels recalcul KO",lg,e)
+                finally: _rr_lk.release()
+            try: threading.Thread(target=job,daemon=True).start()
+            except Exception: _rr_lk.release()
+        return c[1]
+    try: M=_rr_modele(lg)
+    except Exception as e:
+        print("resultats reels KO",lg,type(e).__name__,e); M={"n":0,"Q":None,"t":{}}
+    _rr[lg]=(time.time(),M)
+    return M
+def _rr_app(p,m):
+    """Applique la correction m au « rythme » de reussite (comme un nombre de buts attendus multiplie par m) :
+    pour un petit % c'est presque p x m ; pour un gros %, ca monte moins vite (un 60 % ne devient jamais 95 %)."""
+    p=max(0.0,min(0.97,float(p)))
+    return 1.0-(1.0-p)**m if p>0 else 0.0
+def _rr_lift(M,k,v,kk):
+    """Par combien les resultats reels multiplient la chance de ce pari, et les etiquettes qui comptent le plus."""
+    T=((M or {}).get("t") or {}).get(k)
+    if not T: return 1.0,[]
+    L=T["L"]; m=1.0; det=[]
+    for c in ["bd%d"%_rr_bd(v)]+list(kk):
+        l_=L.get(c)
+        if l_ is None: continue
+        m*=l_
+        if abs(l_-1)>=0.03: det.append((c,l_))
+    det.sort(key=lambda z:-abs(math.log(z[1])))
+    return max(RR_TOT[0],min(RR_TOT[1],m)),det
+def _rr_lab(M,k,c):
+    if c.startswith("j:"):
+        J=((((M or {}).get("t") or {}).get(k) or {}).get("J") or {}).get(c[2:])
+        return "lui-même : %d fois sur %d alors qu'on l'annonçait à %d\u00a0%%"%(J[0],J[1],J[2]) if J else "lui-même"
+    if c.startswith("bd"):
+        a_,b_=RR_BANDES[int(c[2:])]
+        return "nos %% de %d à %d\u00a0%%"%(a_,min(b_,100))
+    return RR_LAB.get(c,c)
+def _rr_txt(M,k,m,det):
+    """Une phrase simple : ce que disent les resultats reels pour ce pari."""
+    if abs(m-1)<0.04: return None
+    up=m>1; L=[_rr_lab(M,k,c) for c,l_ in det if (l_>1)==up][:2]
+    return ("Résultats réels : les cas comme le sien passent %s souvent qu'annoncé (%s%d\u00a0%%)"%("plus" if up else "moins","+" if up else "\u2212",int(round(abs(m-1)*100))))+(" : "+", ".join(L) if L else "")
+def pr_reel_resume(lg="nhl"):
+    """Pour la page : ce qui passe le plus, le moins, et les joueurs qui surprennent (par type de pari)."""
+    M=pr_reel(lg); out={"n":M.get("n",0),"t":{}}
+    for k,_f,_i,_l in PR_M:
+        T=(M.get("t") or {}).get(k)
+        if not T: continue
+        o={"nb":T["nb"]}
+        for z in ("plus","moins"):
+            if T[z]: o[z]=[[d["lab"],int(round((d["m"]-1)*100)),d["n"]] for d in T[z][:3]]
+        su=[d for d in T["surp"] if d.get("n")][:3]; ra=[d for d in T["rates"] if d.get("n")][:2]     # sans nom connu : on ne l'affiche pas
+        if su: o["surp"]=[[d["n"],d["o"],d["sur"],int(round(100*d["att"]/d["sur"])) if d["sur"] else 0,d["pid"]] for d in su]
+        if ra: o["rates"]=[[d["n"],d["o"],d["sur"],int(round(100*d["att"]/d["sur"])) if d["sur"] else 0,d["pid"]] for d in ra]
+        if len(o)>1: out["t"][k]=o
     return out
 # -- pourquoi ce joueur (phrases simples) --
 def _pr_why(p,k,i,R,cb,a_b):
@@ -3341,6 +3513,11 @@ def pr_candidats(d,now=None,lg="nhl"):
     except Exception as e:
         print("pronostics bilan KO",lg,e); MK={}
     out=[]; nm=0; att=0
+    RM=pr_reel(lg); Qr=RM.get("Q") or _pep_Q_ligue(lg,None)      # resultats reels (ce qui passe vraiment)
+    eqd=(d or {}).get("eq") or (_pr_donnees(lg) or {}).get("eq") or {}
+    try: CXd=ctx_ligue(lg,eqd)
+    except Exception as e:
+        print("pronostics contexte KO",lg,e); CXd={}
     # Unibet : seulement les paris vraiment proposes, avec leur vraie cote (si la liste Unibet est lue ; sinon cotes estimees)
     # KHL et Liiga : Unibet ne propose pas de paris sur les joueurs -> cotes estimees ; regularite = matchs suivis par le site
     if nhl:
@@ -3361,6 +3538,7 @@ def pr_candidats(d,now=None,lg="nhl"):
         nm+=1; vus=set()
         for cote,L in (("d",a.get("jd")),("e",a.get("je"))):
             moi,lui=(a.get("dom"),a.get("ext")) if cote=="d" else (a.get("ext"),a.get("dom"))
+            sx=_rr_situ(a,cote,eqd,CXd)
             for p in L or []:
                 pid=str(p.get("id") or "")
                 o=_ub_joueur(M,p.get("nom") or "") if M else None
@@ -3374,6 +3552,7 @@ def pr_candidats(d,now=None,lg="nhl"):
                     if R is None: att+=1
                 else: R=RS.get(pid)
                 b0=p.get("b0") if isinstance(p.get("b0"),list) and len(p.get("b0"))>=4 else None
+                kr=_rr_cles(dict(sx,pos="D" if str(p.get("poste") or "").startswith("Def") else "F",ln=_ligne(p.get("poste") or ""),pid=pid),Qr)
                 for k,f,i,lab in PR_M:
                     pf=int(p.get(f) or 0)
                     if pf<PR_MIN[k]: continue
@@ -3381,10 +3560,11 @@ def pr_candidats(d,now=None,lg="nhl"):
                     pbase=int(_n(b0[i])) if b0 else pf
                     fr=_pr_freg(R,i)
                     j=_pr_bande(pf); cb=C[k][j]; fbd=max(0.8,min(1.2,(cb[0]+PR_KB)/(cb[1]+PR_KB)))
+                    frr,det=_rr_lift(RM,k,pf,kr)       # resultats reels : tranche de %, situation, role, contexte, le joueur lui-meme
                     mk=MK.get(k) or [0,0.0,0]; fm=max(0.85,min(1.15,(mk[0]+PR_KM)/(mk[1]+PR_KM)))
                     fc=1.0 if p.get("cf")==2 else 0.97
-                    lo,hi=pf/100.0*0.75,pf/100.0*1.25          # toutes corrections reunies : jamais plus de 25 % d'ecart avec le % final
-                    p0=min(0.95,max(lo,min(hi,pf/100.0*fr*fbd*fc)))
+                    lo,hi=pf/100.0*RR_TOT[0],pf/100.0*RR_TOT[1]          # ce sont les resultats reels qui decident, dans ces limites
+                    p0=min(0.95,max(lo,min(hi,_rr_app(pf/100.0*fr*fc,frr))))
                     pe=min(0.95,max(lo,min(hi,p0*fm)))
                     # le site de paris connait aussi les vraies chances (la correction du suivi s'applique a sa cote) ;
                     # la regularite du joueur et le bilan de nos pronos restent l'avantage propre du site
@@ -3394,6 +3574,9 @@ def pr_candidats(d,now=None,lg="nhl"):
                     x={"pid":pid,"n":(p.get("nom") or "")[:40],"eq":moi,"opp":lui,"dom":cote=="d","mid":a.get("id"),"h":a.get("heure") or "","utc":a.get("utc") or "",
                        "k":k,"pf":pf,"pe":round(pe*100,1),"p0":round(p0*100,1),"pb":round(pb*100,1),"c":c,"ev":round(pe*c,3),"cf":p.get("cf"),"po":"D" if str(p.get("poste") or "").startswith("Def") else "F",
                        "why":_pr_why(p,k,i,R,cb,PR_BANDES[j])}
+                    tr=_rr_txt(RM,k,frr,det)
+                    if tr: x["why"]=x["why"][:1]+[tr]+x["why"][1:4]
+                    if abs(frr-1)>=0.005: x["rr"]=round(frr,3)
                     if not nhl: x.pop("cf",None)
                     if R and (R.get("n") or 0)>=5: x["reg"]=[R["h"][i],R["n"],R["h10"][i],R["n10"]]
                     if abs(fr-1)>=0.005: x["fr"]=round(fr,3)
@@ -3454,9 +3637,9 @@ def pr_combine(cands,T,lo=0.88,hi=1.2,maxj=7):
     return {"T":int(T),"legs":[dict(x) for x in ch],"c":round(best[2],2),"pe":round(100*P,2),"n":max(1,int(round(1/P))) if P>0 else None}
 def pr_tickets(cands,ck,T):
     """Jusqu'a PR_NTK tickets autour de la cote T : le meilleur, puis le meilleur sans les joueurs deja pris, etc."""
-    out=[]; pris=set()
-    for i in range(PR_NTK):
-        t=pr_combine([x for x in cands if x["pid"] not in pris],T,maxj=PR_MAXJ.get(ck,7))
+    out=[]; pris=set(); lo,hi=PR_LOHI.get(ck,(0.88,1.2))
+    for i in range(PR_NTKC.get(ck,PR_NTK)):
+        t=pr_combine([x for x in cands if x["pid"] not in pris],T,lo=lo,hi=hi,maxj=PR_MAXJ.get(ck,7))
         if not t: break
         t["legs"]=[_pr_leg(x) for x in t["legs"]]; t["i"]=i+1
         out.append(t); pris|={x["pid"] for x in t["legs"]}
@@ -3711,6 +3894,8 @@ def pr_payload(lg="nhl"):
     except Exception as e:
         print("pronostics bilan KO",lg,e); B=None
     out={"ok":res is not None,"lg":lg,"bil":{k:v for k,v in (B or {}).items() if k!="mk"},"tb":pr_tranches(lg),"lab":PR_LAB}
+    try: out["rr"]=pr_reel_resume(lg)
+    except Exception as e: print("resultats reels resume KO",lg,e)
     if res: out.update({k:v for k,v in res.items()})
     return out
 # ---- rattrapage : les anciennes soirees NHL n'avaient pas de contexte -> classement de la veille ----
@@ -4094,6 +4279,18 @@ def nhl_diag():
                               " · régularité des joueurs : %d lue(s), %d ratée(s), %d en attente"%(_prg_st["ok"],_prg_st["ko"],len(_prg_q))+" · bilan : %d soirée(s)"%int(B_.get("nuits") or 0)))
     except Exception as e:
         rep["lignes"].append(("Pronostics du site",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
+    try:      # pronostics : ce que les resultats reels ont appris (3 ligues)
+        z_=[]
+        for lg_ in PR_LGS:
+            c_=_rr.get(lg_)
+            if not c_: z_.append("%s : pas encore calculé"%lg_.upper()); continue
+            M_=c_[1]; T_=(M_.get("t") or {}).get("p") or {}
+            pl_=(T_.get("plus") or [{}])[0]; mo_=(T_.get("moins") or [{}])[0]
+            z_.append("%s : %d cas"%(lg_.upper(),int(M_.get("n") or 0))+(" (1 point ou + : %d joueurs qui surprennent"%len(T_.get("surp") or [])+
+                      ((", passe plus : %s %+d %%"%(pl_["lab"],int(round((pl_["m"]-1)*100)))) if pl_ else "")+((", passe moins : %s %+d %%"%(mo_["lab"],int(round((mo_["m"]-1)*100)))) if mo_ else "")+")" if T_ else ""))
+        rep["lignes"].append(("Pronos : résultats réels"," · ".join(z_)))
+    except Exception as e:
+        rep["lignes"].append(("Pronos : résultats réels",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
     for lg_,nom_ in (("khl","KHL"),("liiga","Liiga")):      # KHL et Liiga : memes pronos, cotes estimees (pas de paris joueurs sur Unibet)
         try:
             pr_=_prx[lg_].get("d") or {}; B_=_prb[lg_].get("d") or {}

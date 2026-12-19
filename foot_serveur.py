@@ -2822,7 +2822,8 @@ def robot_mini():
 # ===================== PRONOSTICS DU SITE (tout le foot) =====================
 # Comme pour le hockey : les joueurs a tenter du jour (Buteur, Buteur ou passeur, Passeur decisif, Double,
 # Buteur et passeur, 2 passes decisives ou +), une rubrique « Decisif 2 fois ou + », des grosses cotes en simple,
-# et des tickets ~30 / ~50 / ~100 / ~250 / ~500 (un seul joueur par match).
+# des tickets prudents ~5 / ~10 / ~15 / ~20 / ~25 (un par cote, peu de joueurs) et des tickets ~30 / ~50 / ~100 / ~250 / ~500
+# (un seul joueur par match). Les chances tiennent compte des RESULTATS REELS (ce qui passe vraiment, cas par cas).
 # Une seule liste pour tout le foot : les 5 championnats et les 3 coupes d'Europe du jour, melanges.
 # Recalcules jusqu'au debut du 1er match du jour, puis figes (ce sont eux qui comptent dans le bilan),
 # et verifies tout seuls apres les matchs : passe, rate, ou rembourse (joueur absent ; remplacant pour
@@ -2839,9 +2840,12 @@ FPR_GAMMA = 0.88          # marge des sites : la chance « cachee » dans la cot
 FPR_EVMIN = 0.70          # vraie cote Unibet : chance x cote d'au moins 0,70 (sinon la cote paie bien trop peu pour la chance que voit le site)
 FPR_KB = 40.0; FPR_KR = 12.0; FPR_KM = 30.0
 FPR_BANDES = ((0, 10), (10, 20), (20, 30), (30, 40), (40, 50), (50, 60), (60, 70), (70, 101))
-FPR_CIBLES = (("c30", 30.0), ("c50", 50.0), ("c100", 100.0), ("c250", 250.0), ("c500", 500.0))
+FPR_PRUD = (("c5", 5.0), ("c10", 10.0), ("c15", 15.0), ("c20", 20.0), ("c25", 25.0))      # tickets prudents : petites cotes, peu de joueurs
+FPR_CIBLES = FPR_PRUD + (("c30", 30.0), ("c50", 50.0), ("c100", 100.0), ("c250", 250.0), ("c500", 500.0))
 FPR_NTK = 3
-FPR_MAXJ = {"c30": 6, "c50": 7, "c100": 7, "c250": 8, "c500": 9}
+FPR_NTKC = {ck: 1 for ck, _T in FPR_PRUD}          # un seul ticket par cote prudente
+FPR_LOHI = {ck: (0.9, 1.12) for ck, _T in FPR_PRUD}     # cote totale : de 0,9 a 1,12 fois la cote visee
+FPR_MAXJ = {"c5": 3, "c10": 4, "c15": 4, "c20": 5, "c25": 5, "c30": 6, "c50": 7, "c100": 7, "c250": 8, "c500": 9}
 FPR_MAXM = 16             # tickets : les 16 matchs les plus interessants du jour au plus (calcul leger)
 FPR_LEGK = ("pid", "n", "eq", "opp", "dom", "mid", "cp", "ph", "h", "utc", "k", "pf", "pe", "p0", "c", "ub")
 FPR_SECTIONS = (("surs", "Les plus sûrs", "de grosses chances, une petite cote : l'idéal pour débuter", lambda x: x["pe"] >= 45 and x["c"] >= 1.25, 4),
@@ -2939,6 +2943,193 @@ def fpr_tranches():
             if n >= 30: L.append([a_, min(b_, 100), round(100.0 * e / n, 1), round(100.0 * o / n, 1), n])
         if L: out[k] = L
     return out
+# -- RESULTATS REELS (tout le foot) : ce qui passe vraiment, sans idee toute faite --
+# Pour chaque type de pari, on reprend TOUS les cas suivis par le site (chaque joueur, chaque match : le % qu'on annoncait
+# avant le match, puis ce qui s'est vraiment passe) et on mesure, situation par situation, si ca passe plus ou moins
+# souvent qu'annonce : la tranche de %, le genre de match (defense adverse, buts attendus, favori...), le role du joueur,
+# le contexte de son equipe, et le joueur lui-meme (ceux qui passent souvent quand on ne l'attend pas, ceux qui ratent souvent).
+# On ne decide pas a l'avance ce qui « devrait » marcher : ce sont les resultats qui parlent.
+# Tout est estime ENSEMBLE (deux situations qui vont souvent ensemble ne comptent pas deux fois) et avec prudence :
+# peu de cas -> presque pas de correction ; beaucoup de cas -> ce sont les resultats qui decident.
+FRR_BANDES = ((0, 5), (5, 10), (10, 15), (15, 20), (20, 25), (25, 30), (30, 35), (35, 40), (40, 50), (50, 60), (60, 70), (70, 101))
+FRR_K = {"bd": 25.0, "sit": 30.0, "cx": 30.0, "j": 8.0}      # prudence, en « reussites attendues », par famille
+FRR_LIM = {"bd": (0.7, 1.4), "sit": (0.75, 1.35), "cx": (0.8, 1.25), "j": (0.65, 1.5)}
+FRR_TOT = (0.6, 1.6)      # toutes les corrections des resultats reels reunies
+FRR_IT = 3; FRR_MAXL = 20000
+# type de pari -> (colonne du % enregistre, reussi ?, seulement les joueurs restes au moins 46 min ?) ; « but et passe » et « 2 passes » : pas de % enregistre
+FRR_T = {"b": (8, lambda g, a: g > 0, False), "a": (9, lambda g, a: a > 0, True), "d": (10, lambda g, a: g + a > 0, True), "2": (11, lambda g, a: g >= 2, False)}
+FRR_CX = frozenset(("attfort", "attfaible", "advmieux", "advmoins", "forme", "mal", "advmal", "advmaint", "advventre", "eur"))
+# references (pas d'etiquette) : a l'exterieur, titulaire probable, attaquant, match « moyen » -> chaque etiquette se compare a elles
+FRR_LAB = {"dom": "à domicile", "inc": "pas sûr d'être titulaire", "D": "défenseur", "M": "milieu",
+           "perm": "défense adverse perméable", "solide": "défense adverse solide", "ouvert": "beaucoup de buts attendus pour son équipe",
+           "ferme": "peu de buts attendus pour son équipe", "fav": "son équipe favorite", "outs": "son équipe outsider",
+           "fat": "son équipe enchaîne les matchs", "advfat": "l'adversaire enchaîne les matchs",
+           "attfort": "son équipe a une des meilleures attaques", "attfaible": "son équipe a une des attaques les plus faibles",
+           "advmieux": "adversaire bien mieux classé", "advmoins": "adversaire bien moins bien classé", "forme": "son équipe en forme",
+           "mal": "son équipe en difficulté", "advmal": "l'adversaire en difficulté", "advmaint": "l'adversaire joue le maintien",
+           "advventre": "l'adversaire n'a plus rien à jouer", "eur": "son équipe joue aussi la Coupe d'Europe"}
+def _frr_bd(v):
+    for j, (a_, b_) in enumerate(FRR_BANDES):
+        if a_ <= v < b_: return j
+    return len(FRR_BANDES) - 1
+def _frr_fam(c): return "j" if c.startswith("j:") else ("bd" if c.startswith("bd") else ("cx" if c in FRR_CX else "sit"))
+def _frr_cles(x, Q):
+    """Les etiquettes d'un cas (ligne du suivi ou pari du jour) : situation du match, role, contexte de l'equipe, le joueur."""
+    k = [c for c in _pep_facteurs(x, Q) if c not in ("tit", "inc")]      # domicile, defense adverse, buts attendus, fatigue, favori/outsider
+    if x.get("tit") != 1: k.append("inc")
+    if x.get("pos") in ("D", "M"): k.append(x["pos"])
+    k += [c for c in (x.get("ck") or []) if c in FRR_CX]
+    if x.get("pid"): k.append("j:" + str(x["pid"]))
+    return k
+def _frr_situ(r, cote):
+    """La situation d'une equipe pour ce match, calculee comme dans le suivi des joueurs (_lignes_pj)."""
+    try: cxj = _cx_j(r, cote)
+    except Exception: cxj = {}
+    try: oga = _oga(r, cote)
+    except Exception: oga = None
+    return {"dom": 1 if cote == "h" else 0, "xg": r.get("xh") if cote == "h" else r.get("xa"), "oga": oga, "pw": r.get("p1") if cote == "h" else r.get("p2"),
+            "rep": cxj.get("rep"), "orep": cxj.get("orep"), "ck": _rq_cles_cx_j(cxj)}
+def _frr_modele():
+    M = {"n": 0, "Q": None, "t": {}}
+    debut = jour_plus(aujourdhui(), -400)
+    try:
+        rows = DB.q("SELECT pid,nom,dom,pos,tit,xg,oga,pw,pb,pa,pp,p2,g,a,mins,k,lg FROM ft_pj WHERE jou=1 AND pb IS NOT NULL AND date>=? ORDER BY date DESC LIMIT " + str(FRR_MAXL),
+                    (debut,), "all") or []
+    except Exception as e:
+        print("resultats reels foot lecture KO", e); rows = []
+    R = []
+    for r in rows:
+        c = _jl(r[15]) or {}
+        R.append({"pid": str(r[0]), "nom": r[1], "lg": r[16], "dom": r[2], "pos": r[3], "tit": r[4], "xg": r[5], "oga": r[6], "pw": r[7], "rep": c.get("rep"), "orep": c.get("orep"),
+                  "ck": _rq_cles_cx_j(c), "r": r})
+    M["n"] = len(R)
+    if not R: return M
+    Q, _vrai = _rq_Q(R); M["Q"] = Q; noms = {}; lgs = {}
+    for x in R:
+        x["kk"] = _frr_cles(x, Q)
+        if x.get("nom") and x["pid"] not in noms: noms[x["pid"]] = str(x["nom"])[:40]; lgs[x["pid"]] = x.get("lg") or ""
+    for k, (col, okf, tit46) in FRR_T.items():
+        base = []; okl = []; idx = {}
+        for x in R:
+            r = x["r"]; v = int(r[col] or 0)
+            if v <= 0: continue
+            if tit46 and int(r[14] or 0) < 46: continue          # rembourse s'il n'est pas titulaire (regle Unibet) : pas compte
+            n_ = len(base); base.append(min(0.95, v / 100.0)); okl.append(1 if okf(int(r[12] or 0), int(r[13] or 0)) else 0)
+            for c in ["bd%d" % _frr_bd(v)] + x["kk"]: idx.setdefault(c, []).append(n_)
+        if not base: continue
+        fams = {f_: [c for c in idx if _frr_fam(c) == f_] for f_ in ("bd", "sit", "cx", "j")}
+        L = {c: 1.0 for c in idx}; P_ = [1.0] * len(base)
+        for _it in range(FRR_IT):
+            for f_ in ("bd", "sit", "cx", "j"):
+                K = FRR_K[f_]; lo_, hi_ = FRR_LIM[f_]
+                for c in fams[f_]:
+                    sub = idx[c]; old = L[c]
+                    e_ = sum(min(0.97, base[n_] * P_[n_] / old) for n_ in sub); o_ = sum(okl[n_] for n_ in sub)
+                    new = max(lo_, min(hi_, (o_ + K) / (e_ + K)))
+                    if abs(new - old) > 1e-9:
+                        r_ = new / old
+                        for n_ in sub: P_[n_] *= r_
+                        L[c] = new
+        T = {"L": {c: round(l_, 3) for c, l_ in L.items() if abs(l_ - 1) >= 0.005}, "nb": len(base), "plus": [], "moins": [], "surp": [], "rates": [], "J": {}}
+        for c in fams["sit"] + fams["cx"]:
+            sub = idx[c]; n = len(sub); l_ = L[c]
+            if n < 80 or abs(l_ - 1) < 0.04: continue
+            o_ = sum(okl[n_] for n_ in sub); att = 100.0 * sum(base[n_] for n_ in sub) / n
+            d = {"k": c, "lab": FRR_LAB.get(c, c), "m": round(l_, 3), "n": n, "att": round(att, 1), "reel": round(100.0 * o_ / n, 1)}
+            (T["plus"] if l_ > 1 else T["moins"]).append(d)
+        T["plus"].sort(key=lambda d: -d["m"]); T["moins"].sort(key=lambda d: d["m"])
+        T["plus"] = T["plus"][:4]; T["moins"] = T["moins"][:4]
+        for c in fams["j"]:
+            l_ = L[c]
+            if abs(l_ - 1) < 0.03: continue
+            sub = idx[c]; o_ = sum(okl[n_] for n_ in sub); att = sum(base[n_] for n_ in sub); pid = c[2:]
+            T["J"][pid] = [o_, len(sub), int(round(100.0 * att / len(sub)))]
+            d = {"pid": pid, "n": noms.get(pid, ""), "lg": lgs.get(pid, ""), "o": o_, "sur": len(sub), "att": round(att, 1), "m": round(l_, 3)}
+            if l_ >= 1.1 and o_ >= 3 and o_ >= att + 2: T["surp"].append(d)        # passe sans qu'on l'attende (vraiment plus que prevu)
+            elif l_ <= 0.85 and att >= 3: T["rates"].append(d)                     # rate souvent (on en attendait au moins 3)
+        T["surp"].sort(key=lambda d: (-d["m"], -d["o"])); T["rates"].sort(key=lambda d: (d["m"], -d["sur"]))
+        T["surp"] = T["surp"][:4]; T["rates"] = T["rates"][:3]
+        M["t"][k] = T
+    return M
+_frr = {}; _frr_lk = threading.Lock()
+def fpr_reel():
+    """Le modele des resultats reels (recalcule toutes les 30 min, en arriere-plan une fois le 1er calcul fait)."""
+    c = _frr.get("d")
+    if c and time.time() - c[0] < 1800: return c[1]
+    if c:
+        if _frr_lk.acquire(blocking=False):
+            def job():
+                try: _frr["d"] = (time.time(), _frr_modele())
+                except Exception as e: print("resultats reels foot recalcul KO", e)
+                finally: _frr_lk.release()
+            try: threading.Thread(target=job, daemon=True).start()
+            except Exception: _frr_lk.release()
+        return c[1]
+    try: M = _frr_modele()
+    except Exception as e:
+        print("resultats reels foot KO", type(e).__name__, e); M = {"n": 0, "Q": None, "t": {}}
+    _frr["d"] = (time.time(), M)
+    return M
+def _frr_app(p, m):
+    """Applique la correction m au « rythme » de reussite (comme un nombre de buts attendus multiplie par m) :
+    pour un petit % c'est presque p x m ; pour un gros %, ca monte moins vite (un 60 % ne devient jamais 95 %)."""
+    p = max(0.0, min(0.97, float(p)))
+    return 1.0 - (1.0 - p) ** m if p > 0 else 0.0
+def _frr_lift(M, k, v, kk):
+    """Par combien les resultats reels multiplient la chance de ce pari, et les etiquettes qui comptent le plus (None : pas de modele pour ce pari)."""
+    T = ((M or {}).get("t") or {}).get(k)
+    if not T: return None, []
+    L = T["L"]; m = 1.0; det = []
+    for c in ["bd%d" % _frr_bd(v)] + list(kk):
+        l_ = L.get(c)
+        if l_ is None: continue
+        m *= l_
+        if abs(l_ - 1) >= 0.03: det.append((c, l_))
+    det.sort(key=lambda z: -abs(math.log(z[1])))
+    return max(FRR_TOT[0], min(FRR_TOT[1], m)), det
+def _frr_lab(M, k, c):
+    if c.startswith("j:"):
+        J = ((((M or {}).get("t") or {}).get(k) or {}).get("J") or {}).get(c[2:])
+        return "lui-même : %d fois sur %d alors qu'on l'annonçait à %d\u00a0%%" % (J[0], J[1], J[2]) if J else "lui-même"
+    if c.startswith("bd"):
+        a_, b_ = FRR_BANDES[int(c[2:])]
+        return "nos %% de %d à %d\u00a0%%" % (a_, min(b_, 100))
+    return FRR_LAB.get(c, c)
+def _frr_txt(M, k, m, det):
+    """Une phrase simple : ce que disent les resultats reels pour ce pari."""
+    if abs(m - 1) < 0.04: return None
+    up = m > 1; L = [_frr_lab(M, k, c) for c, l_ in det if (l_ > 1) == up][:2]
+    return ("Résultats réels : les cas comme le sien passent %s souvent qu'annoncé (%s%d\u00a0%%)" % ("plus" if up else "moins", "+" if up else "\u2212", int(round(abs(m - 1) * 100)))) + (" : " + ", ".join(L) if L else "")
+def fpr_reel_resume():
+    """Pour la page : ce qui passe le plus, le moins, et les joueurs qui surprennent (par type de pari)."""
+    M = fpr_reel(); out = {"n": M.get("n", 0), "t": {}}
+    for k, _f, _i, _l in FPR_M:
+        T = (M.get("t") or {}).get(k)
+        if not T: continue
+        o = {"nb": T["nb"]}
+        for z in ("plus", "moins"):
+            if T[z]: o[z] = [[d["lab"], int(round((d["m"] - 1) * 100)), d["n"]] for d in T[z][:3]]
+        su = [d for d in T["surp"] if d.get("n")][:3]; ra = [d for d in T["rates"] if d.get("n")][:2]      # sans nom connu : on ne l'affiche pas
+        if su: o["surp"] = [[d["n"], d["o"], d["sur"], int(round(100 * d["att"] / d["sur"])) if d["sur"] else 0, d["pid"], d.get("lg") or ""] for d in su]
+        if ra: o["rates"] = [[d["n"], d["o"], d["sur"], int(round(100 * d["att"] / d["sur"])) if d["sur"] else 0, d["pid"], d.get("lg") or ""] for d in ra]
+        if len(o) > 1: out["t"][k] = o
+    return out
+def fpr_diag_rr():
+    """Ligne du diagnostic : ce que disent les resultats reels (tout le foot)."""
+    c = _frr.get("d")
+    if not c: return "pas encore calculé"
+    M = c[1]; T = M.get("t") or {}
+    if not T: return "%d cas suivis : pas encore assez pour conclure" % M.get("n", 0)
+    P = []
+    for k, _f, _i, lab in FPR_M:
+        t = T.get(k)
+        if not t: continue
+        s = "%s : %d cas" % (lab, t["nb"])
+        if t["plus"]: s += ", passe plus : %s %+d\u00a0%%" % (t["plus"][0]["lab"], int(round((t["plus"][0]["m"] - 1) * 100)))
+        if t["moins"]: s += ", passe moins : %s %+d\u00a0%%" % (t["moins"][0]["lab"], int(round((t["moins"][0]["m"] - 1) * 100)))
+        if t["surp"]: s += ", %d joueur(s) qui surprennent" % len(t["surp"])
+        P.append(s)
+    return "%d cas suivis · " % M.get("n", 0) + " · ".join(P)
 # -- pourquoi ce joueur (phrases simples) --
 def _fpr_why(p, k, i, R, cb, a_b, xg, pep):
     w = []
@@ -3182,6 +3373,7 @@ def fpr_candidats(J, now=None):
     """Tous les paris possibles du jour (matchs pas encore commences), avec chance estimee et cote (Unibet ou estimee)."""
     now = now or maintenant()
     C = fpr_calib()
+    RM = fpr_reel(); Qr = RM.get("Q") or dict(Q_DEF)      # resultats reels (ce qui passe vraiment)
     try: MK = fpr_bilan().get("mk") or {}
     except Exception as e:
         print("pronostics foot bilan KO", e); MK = {}
@@ -3202,6 +3394,7 @@ def fpr_candidats(J, now=None):
         ph = phase_lab(lg, m) if est_eu(lg) else ""
         for cote, tid, opp in (("h", m["h"], m["a"]), ("a", m["a"], m["h"])):
             xg = r.get("xh") if cote == "h" else r.get("xa")
+            sx = _frr_situ(r, cote)
             peps = {str((v or {}).get("id")) for v in (PEP.get(cote) or {}).values() if isinstance(v, dict)}
             for p in r.get("j" + cote) or []:
                 pid = str(p.get("id") or "")
@@ -3212,6 +3405,7 @@ def fpr_candidats(J, now=None):
                 if ubm and not o: continue                  # joueur absent des paris Unibet
                 if not any(int(p.get(f) or 0) >= FPR_MIN[k] for k, f, _i, _l in FPR_M): continue
                 R = fpr_regul(pid, m["date"])
+                kr = _frr_cles(dict(sx, tit=1 if p.get("off") == 1 else p.get("tit"), pos=p.get("pos") or "", pid=pid), Qr)
                 for k, f, i, lab in FPR_M:
                     pf = int(p.get(f) or 0)
                     if pf < FPR_MIN[k]: continue
@@ -3220,8 +3414,13 @@ def fpr_candidats(J, now=None):
                     j = _fpr_bande(pf); cb = C[k][j]; fbd = max(0.8, min(1.2, (cb[0] + FPR_KB) / (cb[1] + FPR_KB)))
                     mk = MK.get(k) or [0, 0.0, 0]; fm = max(0.85, min(1.15, (mk[0] + FPR_KM) / (mk[1] + FPR_KM)))
                     fc = 1.0 if p.get("off") == 1 else 0.97        # composition officielle connue : un peu plus sur
-                    lo, hi = pf / 100.0 * 0.75, pf / 100.0 * 1.25
-                    p0 = min(0.95, max(lo, min(hi, pf / 100.0 * fr * fbd * fc)))
+                    frr, det = _frr_lift(RM, k, pf, kr)       # resultats reels : tranche de %, situation, role, contexte, le joueur lui-meme
+                    if frr is None:          # pas de modele pour ce pari (pas encore assez de cas, ou pas de % enregistre) : correction par tranche seule
+                        lo, hi = pf / 100.0 * 0.75, pf / 100.0 * 1.25
+                        p0 = min(0.95, max(lo, min(hi, pf / 100.0 * fr * fbd * fc)))
+                    else:
+                        lo, hi = pf / 100.0 * FRR_TOT[0], pf / 100.0 * FRR_TOT[1]      # ce sont les resultats reels qui decident, dans ces limites
+                        p0 = min(0.95, max(lo, min(hi, _frr_app(pf / 100.0 * fr * fc, frr))))
                     pe = min(0.95, max(lo, min(hi, p0 * fm)))
                     pb = min(0.95, pf / 100.0 * fbd); c = fpr_cote(pb)
                     if o is not None: c = round(float(o[k]), 2); pb = min(0.95, c ** (-1 / FPR_GAMMA))      # vraie cote Unibet
@@ -3234,6 +3433,10 @@ def fpr_candidats(J, now=None):
                     if R and (R.get("n") or 0) >= 5: x["reg"] = [R["h"][i], R["n"], R["h10"][i], R["n10"]]
                     if abs(fr - 1) >= 0.005: x["fr"] = round(fr, 3)
                     if abs(fbd - 1) >= 0.005: x["fb"] = round(fbd, 3)
+                    if frr is not None:
+                        tr = _frr_txt(RM, k, frr, det)
+                        if tr: x["why"] = x["why"][:1] + [tr] + x["why"][1:4]
+                        if abs(frr - 1) >= 0.005: x["rr"] = round(frr, 3)
                     if cb[2] >= 30: x["tb"] = [FPR_BANDES[j][0], min(FPR_BANDES[j][1], 100), round(100.0 * cb[0] / cb[2], 1), cb[2]]
                     if o is not None: x["ub"] = 1
                     out.append(x)
@@ -3293,8 +3496,9 @@ def fpr_combine(cands, T, lo=0.88, hi=1.2, maxj=7):
 def fpr_tickets(cands, ck, T):
     """Jusqu'a FPR_NTK tickets autour de la cote T : le meilleur, puis le meilleur sans les joueurs deja pris, etc."""
     out = []; pris = set()
-    for i in range(FPR_NTK):
-        t = fpr_combine([x for x in cands if x["pid"] not in pris], T, maxj=FPR_MAXJ.get(ck, 7))
+    lo, hi = FPR_LOHI.get(ck, (0.88, 1.2))
+    for i in range(FPR_NTKC.get(ck, FPR_NTK)):
+        t = fpr_combine([x for x in cands if x["pid"] not in pris], T, lo=lo, hi=hi, maxj=FPR_MAXJ.get(ck, 7))
         if not t: break
         t["legs"] = [_fpr_leg(x) for x in t["legs"]]; t["i"] = i + 1
         out.append(t); pris |= {x["pid"] for x in t["legs"]}
@@ -3528,7 +3732,7 @@ def fpr_payload():
     try: B = fpr_bilan()
     except Exception as e:
         print("pronostics foot bilan KO", e); B = None
-    out = {"ok": res is not None, "lg": FPR_LG, "bil": {k: v for k, v in (B or {}).items() if k != "mk"}, "tb": safe(fpr_tranches) or {}, "lab": FPR_LAB}
+    out = {"ok": res is not None, "lg": FPR_LG, "bil": {k: v for k, v in (B or {}).items() if k != "mk"}, "tb": safe(fpr_tranches) or {}, "lab": FPR_LAB, "rr": safe(fpr_reel_resume) or {"n": 0, "t": {}}}
     if res is None: out["charge"] = 1
     if res:
         out.update({k: v for k, v in res.items()})
@@ -3683,7 +3887,7 @@ def diag_page(test=False):
         L.append("<p class='ko'>" + e(str(ex)[:200]) + "</p>")
     try:
         l1, l2 = fpr_diag()
-        L.append("<h3>Pronostics du site</h3><table><tr><td>Pronostics du site</td><td>%s</td></tr><tr><td>Unibet paris joueurs</td><td>%s</td></tr></table>" % (e(l1), e(l2)))
+        L.append("<h3>Pronostics du site</h3><table><tr><td>Pronostics du site</td><td>%s</td></tr><tr><td>Unibet paris joueurs</td><td>%s</td></tr><tr><td>Pronos : résultats réels</td><td>%s</td></tr></table>" % (e(l1), e(l2), e(fpr_diag_rr())))
     except Exception as ex:
         L.append("<p class='ko'>Pronostics du site : " + e(str(ex)[:200]) + "</p>")
     if test:
