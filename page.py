@@ -972,7 +972,8 @@ function accTile(cls,titre,go,corps){return '<div class="card acc-t '+cls+'"'+(g
 /* ---------- PRONOSTICS DU SITE (NHL) : joueurs a tenter, combines ~50 et ~100, bilan ---------- */
 /* une reserve de pronos par ligue (NHL, KHL, Liiga) : PRO = ceux de la ligue affichee */
 var PRO=null,PROT=0,PROW={},PROUT=null,PROC={},PROLG='';
-var PRML={b:'Buteur',p:'1 point ou +',a:'1 passe ou +','2':'2 points ou +'};
+var PRML={b:'Buteur',p:'1 point ou +',a:'1 passe ou +','2':'2 points ou +',db:'Double chance buteur',v:'Victoire (prolongation comprise)'};
+var PRVL={db:'double chance buteur',v:'victoire d&#39;une équipe',p:'point du joueur'};
 function proVue(){return LG==='nhl'?vue:kvue;}
 function prRe(){if(LG==='nhl')render();else kView(false);}
 function proSync(){if(PROLG===LG)return;var c=PROC[LG]||{};PRO=c.d||null;PROT=c.t||0;PROLG=LG;PRTK={k:'c30',i:0,st:0};}
@@ -1003,9 +1004,15 @@ return '<div class="pr-val"><span>La cote <b>'+prC(c)+'</b> suppose <b>'+prP(im)
 function prRrB(x){var r=+x.rr||0;if(!r||Math.abs(r-1)<0.04)return '';var v=Math.round((r-1)*100);return '<span class="pr-rrb '+(v>0?'up':'dn')+'">'+(v>0?'&#9650; vrais r\u00e9sultats +':'&#9660; vrais r\u00e9sultats &minus;')+Math.abs(v)+'&nbsp;%</span>';}
 /* la « flamme » : en serie contre l'adversaire de ce soir (au moins 2 matchs de suite avec un point, ou avec un but pour un pari buteur) */
 function prFl(x){var f=x.fl;if(!f||f.length<2)return '';var b=x.k==='b'&&f[1]>=2,n=b?f[1]:f[0];if(n<2)return '';return '<span class="pr-rrb" style="background:rgba(255,128,32,.16);color:#f07a1f">'+(b?'&#127919; ':'&#128293; ')+n+' de suite</span>';}
+/* variantes : la double chance buteur montre les 2 joueurs (chacun cliquable), la victoire montre l'equipe */
+function prVar(x){return x&&(x.k==='db'||x.k==='v');}
+function prWho(x){if(x.k==='db'&&x.p2&&x.nn)return '<span class="pr-dbn" style="font-size:15px;line-height:1.4">'+x.p2.map(function(p,i){return '<b class="pl" data-pid="'+esc(p)+'">'+esc(x.nn[i]||'?')+'</b>'+(x.pp?'&nbsp;<small style="opacity:.8">'+prP(x.pp[i])+'&nbsp;%</small>':'');}).join(' <i style="font-style:normal;opacity:.7">ou</i> ')+'</span>';
+if(x.k==='v')return '<b>'+esc(x.n)+' gagne</b>';return '<b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b>';}
+function prMkS(k){return k==='db'?' style="background:rgba(255,99,146,.15);color:#ff7aa2"':(k==='v'?' style="background:rgba(64,160,255,.15);color:#5fb0ff"':'');}
+function prNv(x){if(x.k!=='v'||x.nv==null)return '';var c=['#2fcf7c','#f6c64a','#ff6b6b'][x.nv]||'#999';return '<span class="pr-rrb" style="background:rgba(127,127,127,.12);color:'+c+'">risque '+(['faible','moyen','élevé'][x.nv]||'?')+'</span>';}
 function prPick(x,gc){var k=x.pid+'|'+x.k,op=!!PROW[k],w=x.why||[];
-return '<div class="pr-pk'+(x.r?' res-'+x.r:'')+'"><div class="pr-top"><span class="pr-lg">'+accLogo(x.eq)+'</span><div class="pr-who"><b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b><small>'+prMatch(x)+'</small></div><div class="pr-cote"><b>'+prC(x.c)+'</b><small>'+prCt(x)+'</small></div></div>'+
-'<div class="pr-mid"><span class="pr-mk mk'+esc(x.k)+'">'+esc(PRML[x.k]||x.k)+'</span><span class="pr-ch"><b>'+prP(x.pe)+'&nbsp;%</b> de chances</span>'+prFl(x)+prRrB(x)+prRes(x.r)+'</div>'+
+return '<div class="pr-pk'+(x.r?' res-'+x.r:'')+'"><div class="pr-top"><span class="pr-lg">'+accLogo(x.eq)+'</span><div class="pr-who">'+prWho(x)+'<small>'+prMatch(x)+'</small></div><div class="pr-cote"><b>'+prC(x.c)+'</b><small>'+prCt(x)+'</small></div></div>'+
+'<div class="pr-mid"><span class="pr-mk mk'+esc(x.k)+'"'+prMkS(x.k)+'>'+esc(PRML[x.k]||x.k)+'</span><span class="pr-ch"><b>'+prP(x.pe)+'&nbsp;%</b> de chances</span>'+prFl(x)+prNv(x)+prRrB(x)+prRes(x.r)+'</div>'+
 '<div class="pr-bar"><span style="width:'+Math.max(2,Math.min(100,+x.pe||0))+'%"></span></div>'+(gc===true?prVal(x):'')+
 (w.length?'<div class="pr-why">'+esc(w[0])+'</div>'+(op&&w.length>1?'<ul class="pr-wl">'+w.slice(1).map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ul>':'')+(w.length>1?'<button class="pr-more" data-prw="'+esc(k)+'">'+(op?'Moins de détails':'+ '+(w.length-1)+' autre'+(w.length>2?'s':'')+' raison'+(w.length>2?'s':''))+'</button>':''):'')+'</div>';}
 /* les tickets du site : ~30, ~50, ~100, ~250, ~500 ; plusieurs tickets par cote, on touche la carte pour passer au suivant (comme les fiches des matchs) */
@@ -1073,11 +1080,12 @@ ks.forEach(function(k){h+='<div class="pr-tbk"><div class="pr-tbt"><span class="
 return '<div class="pr-tbr"><span class="pr-tba">'+r[0]+'&ndash;'+r[1]+'&nbsp;% annoncés</span><span class="pr-tbv '+cl+'"><b>'+prP(r[3])+'&nbsp;%</b> réels</span><small>'+r[4]+' cas</small></div>';}).join('')+'</div>';});
 return h+'<div class="small">En vert : la tranche passe plus souvent qu&#39;annoncé. En rouge : moins souvent. Le site en tient compte tout seul.</div></div>';}
 function prTkDc(t){var w=t[0]||0,r=t[1]||0,p=t[2]||0;return '<i class="pr-dc '+(w?'g':(r>=p?'p':'a'))+'">&#127903; '+w+'/'+p+' ticket'+(p>1?'s':'')+(r<p?' &hellip;':'')+'</i>';}
+function prVk(B){var V=B.vk||{};return ['db','v','p'].filter(function(k){return V[k]&&V[k].n;}).map(function(k){var o=V[k];return '<div class="pr-bsr" style="padding-left:14px;opacity:.85"><span>&middot; '+PRVL[k]+'</span><b>'+o.g+'/'+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>';}).join('');}
 function prBil(B){var h='<h2>Bilan des pronos du site</h2>';
 if(!B||!B.nuits)return h+'<div class="card pr-bil"><div class="pr-e">Le bilan démarre avec la première '+prJourMot(1)+' : les pronos sont figés au début du 1er match, puis vérifiés automatiquement après les matchs (passé, raté, ou remboursé si le joueur n&#39;a pas joué).</div></div>';
 var s=B.s||{n:0,g:0,gain:0},tx=s.n?Math.round(100*s.g/s.n):0;
 h+='<div class="card pr-bil"><div class="pr-bg"><div><b>'+s.g+'/'+s.n+'</b><small>pronos passés ('+tx+'&nbsp;%)</small></div><div><b>'+prP(s.att)+'&nbsp;%</b><small>chance annoncée en moyenne</small></div><div class="'+(s.gain>=0?'up':'dn')+'"><b>'+(s.gain>=0?'+':'&minus;')+prE(Math.abs(s.gain))+'&nbsp;€</b><small>gain fictif (1&nbsp;€ par prono)</small></div></div>';
-var S_=B.sec||{},OR=['surs','buteurs','dec2','serie','c2','c3','c4','risques'];Object.keys(S_).forEach(function(k){if(OR.indexOf(k)<0)OR.push(k);});h+='<div class="pr-bs">'+OR.filter(function(k){return S_[k]&&S_[k].n;}).map(function(k){var o=S_[k];return '<div class="pr-bsr"><span>'+esc(o.t||k)+'</span><b>'+o.g+'/'+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>';}).join('');
+var S_=B.sec||{},OR=['surs','buteurs','dec2','serie','var','c2','c3','c4','risques'];Object.keys(S_).forEach(function(k){if(OR.indexOf(k)<0)OR.push(k);});h+='<div class="pr-bs">'+OR.filter(function(k){return S_[k]&&S_[k].n;}).map(function(k){var o=S_[k];return '<div class="pr-bsr"><span>'+esc(o.t||k)+'</span><b>'+o.g+'/'+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>'+(k==='var'?prVk(B):'');}).join('');
 PRPC.concat(PRCIB).forEach(function(z){var o=B[z[0]]||{n:0};if(!o.n)return;h+='<div class="pr-bsr"><span>'+(z[1]<30?'Ticket prudent ~':'Tickets ~')+z[1]+'</span><b>'+o.g+' gagné'+(o.g>1?'s':'')+' sur '+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>';});
 h+='</div>';
 if((B.der||[]).length){h+='<div class="pr-der">'+B.der.map(function(n){var p=String(n.d||'').split('-');return '<div class="pr-dr"><span>'+(p.length===3?p[2]+'/'+p[1]:esc(n.d))+'</span><b>'+n.g+'/'+n.n+' passés</b>'+(n.tk?prTkDc(n.tk):[['c50','~50'],['c100','~100']].map(function(z){var c=n[z[0]];if(!c)return '';var r=c[1];return '<i class="pr-dc '+(r||'a')+'">'+z[1]+' '+(r==='g'?'&#10003;':(r==='p'?'&#10007;':(r==='r'?'&#8634;':'&hellip;')))+'</i>';}).join(''))+'</div>';}).join('')+'</div>';}
@@ -1091,7 +1099,7 @@ if(P&&P.ok&&P.att>0&&!P.fige)h+='<div class="pr-st">Lecture de la régularité d
 h+=prUb(P)+'</div>';
 if(!P)return h+'<div class="status ld">Calcul des pronostics&hellip;</div></div>';
 if(!P.ok)return h+'<div class="status">Pronostics indisponibles pour le moment. Réessaie dans un instant.</div></div>';
-var npk=0,ngc=0,agc=false,pvu={};(P.sec||[]).forEach(function(s){if(s.g==='cotes'){agc=true;ngc+=(s.p||[]).length;}else (s.p||[]).forEach(function(x){if(!pvu[x.pid]){pvu[x.pid]=1;npk++;}});});
+var npk=0,ngc=0,agc=false,pvu={};(P.sec||[]).forEach(function(s){if(s.g==='cotes'){agc=true;ngc+=(s.p||[]).length;}else (s.p||[]).forEach(function(x){if(!prVar(x)&&!pvu[x.pid]){pvu[x.pid]=1;npk++;}});});
 var ntk=prTkN(P)+prPdN(P);
 if(npk||ngc||ntk){
 h+='<div class="pr-sum'+(agc?'':' q2')+'"><button data-prgo="pr-sel"><b>'+npk+'</b><small>joueurs à tenter</small></button>'+(agc?'<button data-prgo="pr-gc"><b>'+ngc+'</b><small>grosses cotes en simple</small></button>':'')+'<button data-prgo="'+(prPdOk(P)?'pr-pd':'pr-tk')+'"><b>'+ntk+'</b><small>tickets de ~'+(prPdOk(P)?5:30)+' à ~500</small></button></div>';
@@ -1109,7 +1117,7 @@ return h+'</div>';}
 function accPro(){proSync();var P=PRO;if(!P)loadPro();
 if(!P)return accTile('acc-wide acc-pr','Le prono du site','tips','<div class="acc-e">calcul en cours&hellip;</div>');
 if(!P.ok)return accTile('acc-wide acc-pr','Le prono du site','tips','<div class="acc-e">indisponible pour le moment</div>');
-var x=null;(P.sec||[]).forEach(function(s){(s.p||[]).forEach(function(y){if(!x)x=y;});});
+var x=null;(P.sec||[]).forEach(function(s){(s.p||[]).forEach(function(y){if(!x&&!prVar(y))x=y;});});
 var c='';
 if(x)c+='<div class="acc-prp"><span class="pr-lg">'+accLogo(x.eq)+'</span><div class="pr-who"><b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b><small><em class="mk'+esc(x.k)+'">'+esc(PRML[x.k]||x.k)+'</em> &middot; '+prP(x.pe)+'&nbsp;% de chances</small></div><div class="pr-cote"><b>'+prC(x.c)+'</b><small>'+prCt(x)+'</small></div></div>';
 else c+='<div class="acc-e">Pas de prono pour l&#39;instant : aucun match pas encore commencé.</div>';
