@@ -4680,8 +4680,43 @@ def compos_diag():
 _cd={"t":0.0,"d":None}; _lk_cd=threading.Lock()
 # ===================== NHL : controle des types de match reellement recus =====================
 GT_NOM={1:"Pré-saison",2:"Saison régulière",3:"Séries"}
+DB_CAUSES=(("no module named","module psycopg2 absent : requirements.txt doit contenir psycopg2-binary"),
+           ("modulenotfound","module psycopg2 absent : requirements.txt doit contenir psycopg2-binary"),
+           ("import of psycopg2","module psycopg2 absent : requirements.txt doit contenir psycopg2-binary"),
+           ("could not translate host name","adresse de la base introuvable : base Postgres supprimée ou expirée ?"),
+           ("name or service not known","adresse de la base introuvable : base Postgres supprimée ou expirée ?"),
+           ("nodename nor servname","adresse de la base introuvable : base Postgres supprimée ou expirée ?"),
+           ("password authentication failed","mot de passe refusé : DATABASE_URL n'est plus à jour"),
+           ("no pg_hba.conf entry","connexion refusée par la base"),
+           ("does not exist","base ou utilisateur introuvable : DATABASE_URL n'est plus à jour"),
+           ("timeout","la base ne répond pas (délai dépassé)"),
+           ("timed out","la base ne répond pas (délai dépassé)"),
+           ("connection refused","connexion refusée : base Postgres arrêtée ou suspendue ?"),
+           ("suspend","base Postgres suspendue"),
+           ("expire","base Postgres expirée"),
+           ("too many connections","trop de connexions ouvertes sur la base"),
+           ("ssl","connexion sécurisée refusée"),
+           ("invalid dsn","DATABASE_URL mal écrite"),
+           ("missing \"=\"","DATABASE_URL mal écrite"))
+def db_etat():
+    """Pour le diag : quelle base, conservee ou pas, et si elle repond. Jamais l'adresse ni le mot de passe (seulement une cause en clair)."""
+    nat=DB.kind+(" (conservée)" if DB.persistent else " (TEMPORAIRE : tout est effacé à chaque mise en ligne)")+(" · DATABASE_URL présente" if DB_URL else " · DATABASE_URL absente")
+    try:
+        n_=DB.q("SELECT COUNT(*),SUM(CASE WHEN jou IS NOT NULL THEN 1 ELSE 0 END),MIN(night),MAX(night) FROM pj",(),"one") or (0,0,None,None)
+        np_=(DB.q("SELECT COUNT(*) FROM prono WHERE regle=1",(),"one") or (0,))[0]
+        nv_=(DB.q("SELECT COUNT(*) FROM prev WHERE res IS NOT NULL",(),"one") or (0,))[0]
+    except Exception as e:
+        brut=((DB.err or "")+" "+type(e).__name__+" "+str(e)).lower()
+        cause=next((m for k,m in DB_CAUSES if k in brut),"autre erreur")
+        return "KO : la base ne répond pas · cause probable : "+cause+" ("+type(e).__name__+") · "+nat
+    def jj(d): return (d[8:10]+"/"+d[5:7]+"/"+d[:4]) if d and len(d)>=10 else "?"
+    t_=nat+" · répond ✓ · suivi des joueurs : %d ligne(s), dont %d avec résultat"%(int(n_[0] or 0),int(n_[1] or 0))
+    if n_[2]: t_+=", du "+jj(n_[2])+" au "+jj(n_[3])
+    return t_+" · pronos réglés : %d soirée(s) · matchs suivis (vainqueur) : %d"%(int(np_ or 0),int(nv_ or 0))
 def nhl_diag():
     rep={"etapes":[],"resume":{},"lignes":[]}; R=rep["resume"]
+    try: rep["lignes"].append(("Base de données",db_etat()))
+    except Exception as e: rep["lignes"].append(("Base de données","vérification KO : "+type(e).__name__))
     def add(st,j,n=600):
         st["cles"]=list(j.keys())[:25] if isinstance(j,dict) else None
         rep["etapes"].append(st); return j
