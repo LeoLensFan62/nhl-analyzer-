@@ -276,18 +276,21 @@ def _effectifs(ps, codes):
                                       "pts": g + a, "rg": g / gp, "ra": a / gp, "rp": (g + a) / gp,
                                       "but": round((1 - math.exp(-(g / gp))) * 100),
                                       "passe": round((1 - math.exp(-(a / gp))) * 100),
-                                      "point": round((1 - math.exp(-((g + a) / gp))) * 100)})
+                                      "point": round((1 - math.exp(-((g + a) / gp))) * 100), "mj": int(gp)})
     cl = {}
     tr = ["1er trio", "2e trio", "3e trio", "4e trio"]
     pa = ["1re paire", "2e paire", "3e paire"]
     for c, L in par.items():
-        fw = sorted([x for x in L if x["pos"] == "F"], key=lambda z: -z["pts"])[:12]
-        df = sorted([x for x in L if x["pos"] == "D"], key=lambda z: -z["pts"])[:6]
+        fwa = sorted([x for x in L if x["pos"] == "F"], key=lambda z: -z["pts"])
+        dfa = sorted([x for x in L if x["pos"] == "D"], key=lambda z: -z["pts"])
+        fw, df = fwa[:12], dfa[:6]
+        for x in fw + df:
+            x.pop("mj", None)
         for i, x in enumerate(fw):
             x["poste"] = "Att, " + tr[min(i // 3, 3)]
         for i, x in enumerate(df):
             x["poste"] = "Def, " + pa[min(i // 2, 2)]
-        cl[c] = {"sk": fw + df, "g": None}
+        cl[c] = {"sk": fw + df, "g": None, "sx": fwa[12:] + dfa[6:]}      # les autres joueurs : un % quand meme (affichage)
     return cl
 
 

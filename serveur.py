@@ -71,6 +71,8 @@ def club_data(team):
         for i,p in enumerate(fwd[:12]): p["poste"]="Att, "+tr[min(i//3,4)]; sk.append(p)
         for i,p in enumerate(dfn[:6]): p["poste"]="Def, "+pa[min(i//2,3)]; sk.append(p)
         res["sk"]=sk; res["ok"]=bool(sk)
+        res["sx"]=[{"nom":p["nom"],"id":p.get("id"),"pos":p.get("pos") or "","pts":p.get("pts"),"rg":p.get("rg"),"ra":p.get("ra"),"rp":p.get("rp"),"mj":int(p.get("_gp") or 0)}
+                   for p in fwd[12:]+dfn[6:] if p.get("id") and p.get("rg") is not None]      # les autres : un % quand meme (affichage seulement)
         gl=None
         for go in d.get("goalies") or []:
             if gl is None or _n(go.get("gamesPlayed"))>_n(gl.get("gamesPlayed")): gl=go
@@ -620,14 +622,14 @@ def club_cached(team):
         if r.get("ok"):
             _clc[team]=(time.time()+600,r)
             if time.time()-_clsave.get(team,0)>1800:
-                _clsave[team]=time.time(); _kv_set("club:"+team,{"sk":r["sk"],"g":r["g"],"last5":r["last5"],"gk":r.get("gk") or []})
+                _clsave[team]=time.time(); _kv_set("club:"+team,{"sk":r["sk"],"g":r["g"],"last5":r["last5"],"gk":r.get("gk") or [],"sx":r.get("sx") or []})
             return r
         old=c[1] if c and c[1].get("sk") else None
         if old is None:
             kv=_kv_get("club:"+team)
             if kv and time.time()-kv[1]<4*86400: old=kv[0]
         if old:
-            r=dict(r); r["sk"]=old.get("sk") or []; r["g"]=r.get("g") or old.get("g"); r["last5"]=r.get("last5") or old.get("last5") or []; r["gk"]=r.get("gk") or old.get("gk") or []; r["vieux"]=True
+            r=dict(r); r["sk"]=old.get("sk") or []; r["g"]=r.get("g") or old.get("g"); r["last5"]=r.get("last5") or old.get("last5") or []; r["gk"]=r.get("gk") or old.get("gk") or []; r["sx"]=r.get("sx") or old.get("sx") or []; r["vieux"]=True
             print("stats equipe",team,": derniers joueurs connus repris en attendant")
         _clc[team]=(time.time()+60,r)
         return r
@@ -718,6 +720,36 @@ def adj_players(sk,xg,bpm):
         for k in ("rg","ra","rp","pos","pts")+RAW_K: q.pop(k,None)
         out.append(q)
     return out
+HX_K=10.0      # peu de matchs : poids (en matchs) du % des joueurs les moins utilises de l'equipe
+_hx_ros={"t":0.0}
+def _hors18(c,xg,bpm,team=None):
+    """Joueurs hors des 18 habituels (moins utilises, rappeles, defenseurs peu offensifs) : un % quand meme, pour l'affichage
+    (but ou passe en direct, tableau des chances). Ils ne servent ni aux pronos, ni aux pepites, ni aux cartes, ni au suivi.
+    Peu de matchs : % rapproche de celui des joueurs les moins utilises de son equipe (1 but en 2 matchs ne fait pas 40 %)."""
+    c=c or {}; sx=c.get("sx") or []
+    if not sx: return []
+    sk=[p for p in (c.get("sk") or []) if p.get("rg") is not None]
+    ids=None
+    if team:      # NHL : seulement les joueurs encore dans l'effectif (pas ceux echanges ou envoyes en ligue mineure)
+        R_=_ros.get(team)
+        if R_ and R_[1]: ids={str(x.get("id")) for x in R_[1]}
+        elif time.time()-_hx_ros["t"]>600:
+            _hx_ros["t"]=time.time(); threading.Thread(target=lambda: safe(players_index),daemon=True).start()
+    out=[]
+    for d_ in (False,True):
+        base=[p for p in sk if (p.get("pos")=="D")==d_][-2 if d_ else -3:]
+        pg=sum(p["rg"] for p in base)/len(base) if base else None
+        pa=sum(p.get("ra") or 0.0 for p in base)/len(base) if base else None
+        for p in sx:
+            if (p.get("pos")=="D")!=d_ or not p.get("id") or p.get("rg") is None: continue
+            if ids is not None and str(p["id"]) not in ids: continue
+            n=max(1.0,float(p.get("mj") or 1)); rg=float(p["rg"]); ra=float(p.get("ra") or 0.0)
+            if pg is not None: rg=(rg*n+pg*HX_K)/(n+HX_K); ra=(ra*n+pa*HX_K)/(n+HX_K)
+            out.append({"nom":p.get("nom"),"id":p["id"],"poste":"Def" if d_ else "Att","mj":int(n),"rg":rg,"ra":ra,"rp":rg+ra,"pts":p.get("pts")})
+    out=adj_players(out,xg,bpm)
+    for q in out: q["rs"]=1
+    out.sort(key=lambda q:-(q.get("point") or 0))
+    return out[:20]
 def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None,lg="nhl"):
     d=eq[dom]; x=eq[ext]
     gd=cl.get(dom,{}).get("g"); ge=cl.get(ext,{}).get("g")
@@ -740,6 +772,12 @@ def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None,lg="nhl"):
         try: nhl_final(r,eq,cl)      # NHL : un seul % par joueur, qui reunit tous les autres calculs
         except Exception as e: print("% final KO",type(e).__name__,e)
     for p in r["jd"]+r["je"]: p.pop("_r",None)
+    try:      # les autres joueurs de chaque equipe (hors des 18 habituels) : un % pour l'affichage seulement
+        for k_,t_,xg_,e_ in (("jxd",dom,xd,d),("jxe",ext,xe,x)):
+            L_=_hors18(cl.get(t_),xg_,e_.get("bpm"),t_ if lg=="nhl" else None)
+            if L_: r[k_]=L_
+    except Exception as e:
+        print("autres joueurs KO",lg,type(e).__name__,e)
     try:
         pp_=pepites(r,lg,eq)
         if pp_: r["pep"]=pp_
@@ -1426,12 +1464,14 @@ def k_build(core):
                 continue
             g_=knum(pst.get("g"),knum(r.get("g"))); a_=knum(pst.get("a"),knum(r.get("a")))
             if pgp<=0: continue
-            sk.append({"nom":P_["n"],"pts":g_+a_,"pos":P_["pos"],"but":round((1-math.exp(-(g_/pgp)))*100),"passe":round((1-math.exp(-(a_/pgp)))*100),"point":round((1-math.exp(-((g_+a_)/pgp)))*100),"rg":g_/pgp,"ra":a_/pgp,"rp":(g_+a_)/pgp,"id":pid})
-        fw=sorted([x for x in sk if x["pos"]=="F"],key=lambda z:-z["pts"])[:12]; df=sorted([x for x in sk if x["pos"]=="D"],key=lambda z:-z["pts"])[:6]
+            sk.append({"nom":P_["n"],"pts":g_+a_,"pos":P_["pos"],"but":round((1-math.exp(-(g_/pgp)))*100),"passe":round((1-math.exp(-(a_/pgp)))*100),"point":round((1-math.exp(-((g_+a_)/pgp)))*100),"rg":g_/pgp,"ra":a_/pgp,"rp":(g_+a_)/pgp,"id":pid,"mj":int(pgp)})
+        fwa=sorted([x for x in sk if x["pos"]=="F"],key=lambda z:-z["pts"]); dfa=sorted([x for x in sk if x["pos"]=="D"],key=lambda z:-z["pts"])
+        fw=fwa[:12]; df=dfa[:6]
+        for x in fw+df: x.pop("mj",None)
         tr=["1er trio","2e trio","3e trio","4e trio"]; pa=["1re paire","2e paire","3e paire"]
         for i,x in enumerate(fw): x["poste"]="Att, "+tr[min(i//3,3)]
         for i,x in enumerate(df): x["poste"]="Def, "+pa[min(i//2,2)]
-        cl[c]={"sk":fw+df,"g":gk}
+        cl[c]={"sk":fw+df,"g":gk,"sx":fwa[12:]+dfa[6:]}      # les autres joueurs : un % quand meme (affichage seulement)
     today=datetime.now(MSK).strftime("%Y-%m-%d"); days={}
     for g in games: days.setdefault(kday(g["t"]),[]).append(g)
     def ana(g,jour):
