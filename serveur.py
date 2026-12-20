@@ -3095,6 +3095,8 @@ def _pr_tks(D):
 PR_SECTIONS=(("surs","Les plus sûrs","de grosses chances, une petite cote : l'idéal pour débuter",lambda x:x["pe"]>=55 and x["c"]>=1.25,4),
              ("buteurs","Buteurs à tenter","marque un but pendant le match",lambda x:x["k"]=="b" and x["pe"]>=28,4),
              ("dec2","Décisif 2 fois ou +","2 points ou + : au moins 2 buts ou passes décisives dans le match",lambda x:x["k"]=="2" and x["pe"]>=20,3),
+             ("serie","\U0001F525 En série contre l'adversaire","au moins 1 point lors de ses 2 derniers matchs (ou +) contre l'équipe de ce soir : la « flamme » du face-à-face, un coup à tenter",
+              lambda x:x["k"]=="p" and (x.get("fl") or [0])[0]>=H2_SERIE,5),
              # grosses cotes en simple (1 seul pari, pas de combine) : dans chaque palier, les joueurs ou le site voit le plus de chances
              # par rapport a ce que suppose la cote (avantage), au plus pres de la cote visee
              ("c2","Cote autour de 2","un seul pari, cote de 1,75 à 2,40 : ça passe à peu près 1 fois sur 2",lambda x:1.75<=x["c"]<2.45 and x["pe"]>=33,3,"≈ 2",2.0),
@@ -3126,7 +3128,7 @@ def pr_regul(pid,lire=True):
     if c and time.time()-c[0]<6*3600: return c[1]
     if lire:
         with _prg_lk:
-            if pid not in _prg_q and len(_prg_q)<400: _prg_q.append(pid)
+            if pid not in _prg_q and len(_prg_q)<700: _prg_q.append(pid)
             th=_prg_st["th"]
             if th is None or not th.is_alive():
                 th=threading.Thread(target=_prg_worker,daemon=True); _prg_st["th"]=th; th.start()
@@ -3146,7 +3148,7 @@ def _prg_worker():
         if c and time.time()-c[0]<6*3600: continue
         try:
             L,_ps=_glog(pid,_saison_nhl(),2)
-            r=_prg_calc(L)
+            r=_prg_calc(L); r["vs"]=_h2_index(L); r["ps"]=_h2_ps(_ps)      # series face-a-face : matchs de cette saison contre chaque equipe
             if r["n"]: _prg[pid]=(time.time(),r); _prg_st["ok"]+=1
             else:
                 _prg[pid]=(time.time()-5*3600,c[1] if c else None); _prg_st["ko"]+=1     # nouvel essai dans 1 h
@@ -3162,6 +3164,146 @@ def _pr_freg(R,i):
     lam=(t[0],t[1],t[2],t[2])[i]/n
     e=n*((1-math.exp(-lam)) if i<3 else (1-math.exp(-lam)*(1+lam)))
     return max(0.88,min(1.12,(h+PR_KR)/(e+PR_KR)))
+# -- series face-a-face : les derniers matchs d'un joueur contre l'equipe de ce soir (la « flamme » de la case face-a-face) --
+# NHL : journaux de matchs officiels (cette saison : lue avec la regularite ; saisons passees : lues une seule fois, gardees en base)
+# KHL et Liiga : matchs suivis par le site
+H2_SAISONS=4                      # comme la case face-a-face : cette saison + les 3 precedentes (saison reguliere et series)
+H2_SERIE=2                        # en serie = au moins 2 matchs de suite decisif contre l'adversaire
+H2_MIN={"p":25}                   # « 1 point ou + » : % final minimum d'un joueur propose QUE grace a sa serie (sinon PR_MIN : 35)
+H2_GARDE=12                       # matchs gardes par adversaire pour les saisons passees
+H2_ICO=("🔥","🎯")    # debut des phrases « en serie » (flamme, cible)
+_h2p={}; _h2po={}; _h2_ess={}; _h2_q=[]; _h2_lk=threading.Lock(); _h2_st={"th":None,"ok":0,"ko":0,"req":0,"lg":{}}; _h2s={}
+def _h2_d(v):
+    d="".join(ch for ch in str(v or "")[:10] if ch.isdigit())
+    return int(d) if len(d)==8 else 0
+def _h2_index(L):
+    """{adversaire: [[AAAAMMJJ, buts, passes], ...]} du plus recent au plus ancien, d'apres un journal de matchs NHL."""
+    out={}
+    for x in L or []:
+        if not isinstance(x,dict): continue
+        o=pname(x.get("opponentAbbrev")).upper(); d=_h2_d(x.get("gameDate"))
+        if o and d: out.setdefault(o,[]).append([d,_i(x.get("goals")),_i(x.get("assists"))])
+    for v in out.values(): v.sort(key=lambda z:-z[0])
+    return out
+def _h2_ps(ps):
+    """playerStatsSeasons -> [[saison, [types]]] (None si absent)."""
+    if not isinstance(ps,list): return None
+    out=[]
+    for x in ps:
+        try: out.append([str(int(x.get("season"))),[int(t_) for t_ in (x.get("gameTypes") or [2]) if int(t_) in (2,3)]])
+        except Exception: continue
+    return out
+def _h2_saisons(cur,ps):
+    """Les saisons passees a lire (les memes que la case face-a-face) : [(saison, type)]."""
+    if ps is not None: todo=[(s_,t_) for s_,T_ in ps if s_<cur for t_ in T_]
+    else:
+        try: y=int(str(cur)[:4])
+        except Exception: return []
+        todo=[("%d%d"%(y-j,y-j+1),2) for j in (1,2,3)]
+    seas=sorted({s_ for s_,_t in todo},reverse=True)[:H2_SAISONS-1]
+    return sorted([x for x in todo if x[0] in seas],reverse=True)
+def _h2_passe(pid):
+    """Matchs des saisons passees contre chaque equipe (gardes en base : ils ne changent plus). None = pas encore lus."""
+    cur=_saison_nhl(); c=_h2p.get(pid)
+    if c and c[1]==cur and (c[2] is not None or time.time()-c[0]<600): return c[2]
+    v=_kv_get("h2:"+pid); m=None
+    if v and isinstance(v[0],dict) and v[0].get("s")==cur and isinstance(v[0].get("m"),dict): m=v[0]["m"]
+    _h2p[pid]=(time.time(),cur,m); _purge(_h2p,3000,600)
+    return m
+def h2_demande(pid,ps,po=False):
+    """Lecture en arriere-plan des saisons passees d'un joueur (et de ses matchs de series cette saison)."""
+    with _h2_lk:
+        if len(_h2_q)<800 and not any(q[0]==pid for q in _h2_q): _h2_q.append((pid,ps,po))
+        th=_h2_st["th"]
+        if th is None or not th.is_alive():
+            th=threading.Thread(target=_h2_worker,daemon=True); _h2_st["th"]=th; th.start()
+def _h2_worker():
+    while True:
+        with _h2_lk:
+            if not _h2_q:
+                _h2_st["th"]=None; return
+            pid,ps,po=_h2_q.pop(0)
+        if time.time()-_h2_ess.get((pid,po),0)<600: continue        # deja essaye il y a moins de 10 min
+        _h2_ess[(pid,po)]=time.time()
+        if len(_h2_ess)>4000: _h2_ess.clear()
+        cur=_saison_nhl()
+        try:
+            if po:
+                c=_h2po.get(pid)
+                if c is None or time.time()-c[0]>3*3600:
+                    L,_ps=_glog(pid,cur,3); _h2po[pid]=(time.time(),_h2_index(L)); _purge(_h2po,800,200); time.sleep(0.5)
+            if _h2_passe(pid) is None:
+                m={}; ok=True
+                for s_,t_ in _h2_saisons(cur,ps):
+                    try:
+                        _h2_st["req"]+=1
+                        j=getj(NHL+"/player/"+pid+"/game-log/"+s_+"/"+str(t_),tries=2,timeout=12)
+                        for o,L in _h2_index((j if isinstance(j,dict) else {}).get("gameLog")).items(): m.setdefault(o,[]).extend(L)
+                    except Exception as e:
+                        if "HTTP 404" not in str(e):
+                            ok=False; print("series face-a-face KO",pid,s_,t_,type(e).__name__,str(e)[:80]); break
+                    time.sleep(0.5)
+                if ok:
+                    for v in m.values():
+                        v.sort(key=lambda z:-z[0]); del v[H2_GARDE:]
+                    _kv_set("h2:"+pid,{"s":cur,"m":m}); _h2p[pid]=(time.time(),cur,m); _h2_st["ok"]+=1
+                else:
+                    _h2_st["ko"]+=1; _h2p[pid]=(time.time(),cur,None)          # nouvel essai dans 10 min
+        except Exception as e:
+            _h2_st["ko"]+=1; print("series face-a-face KO",pid,type(e).__name__,str(e)[:80])
+def _h2_serie(L):
+    """L : [[date, buts, passes], ...] du plus recent au plus ancien -> [serie avec point, serie avec but, matchs, matchs avec point]."""
+    sp=0
+    for z in L:
+        if z[1]+z[2]>0: sp+=1
+        else: break
+    sg=0
+    for z in L:
+        if z[1]>0: sg+=1
+        else: break
+    return [sp,sg,len(L),sum(1 for z in L if z[1]+z[2]>0)]
+def h2_nhl(pid,opp,R,po=False):
+    """Serie du joueur contre opp (journaux NHL) : ([serie point, serie but, matchs, avec point], complet).
+    Pas complet = saisons passees pas encore lues alors que la serie de cette saison n'est pas cassee (c'est alors un minimum)."""
+    L=list(((R or {}).get("vs") or {}).get(opp) or [])
+    c=_h2po.get(pid) if po else None
+    if c: L=list(c[1].get(opp) or [])+L
+    po_ok=not po or (c is not None and time.time()-c[0]<3*3600)
+    vu=set(); L2=[]
+    for z in sorted(L,key=lambda z:-z[0]):
+        if z[0] not in vu: vu.add(z[0]); L2.append(z)
+    s=_h2_serie(L2)
+    if s[0]<len(L2) and s[1]<len(L2): return s,po_ok        # les deux series sont deja cassees cette saison : le passe n'y change rien
+    P=_h2_passe(pid)
+    if P is None: return s,False
+    for z in sorted(P.get(opp) or [],key=lambda z:-z[0]):
+        if z[0] not in vu: vu.add(z[0]); L2.append(z)
+    return _h2_serie(L2),po_ok
+def h2_suivi(lg):
+    """{joueur: {adversaire: [(AAAAMMJJ, buts, passes), ...]}} d'apres les matchs suivis par le site (garde 1 h)."""
+    o=_h2s.get(lg)
+    if o and time.time()-o[0]<3600: return o[1]
+    H={}
+    try:
+        debut=(datetime.now(FUSEAU)-timedelta(days=3*365)).strftime("%Y-%m-%d")
+        for pid,opp,night,g,a in DB.q("SELECT pid,opp,night,g,a FROM pj WHERE lg=? AND jou=1 AND night>=? ORDER BY night DESC LIMIT 200000",(lg,debut),"all") or []:
+            d=_h2_d(night)
+            if opp and d: H.setdefault(str(pid),{}).setdefault(str(opp),[]).append((d,int(g or 0),int(a or 0)))
+    except Exception as e:
+        print("series face-a-face (suivi) KO",lg,e)
+        if o:
+            _h2s[lg]=(time.time()-3000,o[1]); return o[1]
+    _h2s[lg]=(time.time(),H); return H
+def _h2_txt(fl,k,opp):
+    sp,sg=fl[0],fl[1]
+    if k=="b" and sg>=H2_SERIE or sp<H2_SERIE: return "\U0001F3AF A marqué lors de ses %d derniers matchs contre %s"%(sg,opp)
+    return "\U0001F525 %d matchs de suite avec au moins 1 point contre %s"%(sp,opp)+(" (et un but lors des %d derniers)"%sg if sg>=H2_SERIE else "")
+def _h2_mesure(lg):
+    """Ce que le site a deja mesure sur les joueurs en serie (pari « 1 point ou + ») : une phrase pour la section."""
+    try: f=(((pr_reel(lg).get("t") or {}).get("p") or {}).get("fl") or {}).get("flp")
+    except Exception: f=None
+    if not f or f[0]<20: return " · le site mesure match après match si ces séries passent vraiment plus souvent"
+    return " · déjà mesuré par le site : %d sur %d sont passés (%d\u00a0%%, on annonçait %d\u00a0%%)"%(f[1],f[0],int(round(100.0*f[1]/f[0])),int(round(f[2])))
 # -- KHL et Liiga : pas de journal de matchs officiel -> la regularite vient des matchs suivis par le site cette saison --
 _prj={}
 def pr_regul_suivi(lg):
@@ -3226,7 +3368,7 @@ RR_K={"bd":25.0,"sit":30.0,"cx":30.0,"j":8.0}     # prudence, en « reussites at
 RR_LIM={"bd":(0.7,1.4),"sit":(0.75,1.35),"cx":(0.8,1.25),"j":(0.65,1.5)}
 RR_TOT=(0.6,1.6)  # toutes les corrections des resultats reels reunies
 RR_IT=3; RR_MAXL=15000
-RR_CX=frozenset(("attfort","attfaible","advmieux","advmoins","course","confort","advcourse","advloin","forme","mal","advmal"))
+RR_CX=frozenset(("attfort","attfaible","advmieux","advmoins","course","confort","advcourse","advloin","forme","mal","advmal","flp","flb"))
 # references (pas d'etiquette) : a l'exterieur, 2e ligne, attaquant, match « moyen » -> chaque etiquette se compare a elles
 RR_LAB={"dom":"à domicile","l1":"1re ligne ou 1re paire","l34":"bas de l'alignement (3e-4e ligne, 3e paire)","D":"défenseur",
         "perm":"défense adverse perméable","solide":"défense adverse solide","gfaible":"gardien adverse en difficulté","gsolide":"gardien adverse solide",
@@ -3235,7 +3377,8 @@ RR_LAB={"dom":"à domicile","l1":"1re ligne ou 1re paire","l34":"bas de l'aligne
         "attfort":"son équipe a une des meilleures attaques","attfaible":"son équipe a une des attaques les plus faibles",
         "advmieux":"adversaire bien mieux classé","advmoins":"adversaire bien moins bien classé","course":"son équipe joue sa place en séries",
         "confort":"son équipe est déjà presque qualifiée","advcourse":"l'adversaire joue sa place en séries","advloin":"l'adversaire n'a presque plus rien à jouer",
-        "forme":"son équipe en forme","mal":"son équipe en difficulté","advmal":"l'adversaire en difficulté"}
+        "forme":"son équipe en forme","mal":"son équipe en difficulté","advmal":"l'adversaire en difficulté",
+        "flp":"en série : au moins 1 point lors de ses 2 derniers matchs (ou +) contre cet adversaire","flb":"en série : un but lors de ses 2 derniers matchs (ou +) contre cet adversaire"}
 def _rr_bd(v):
     for j,(a_,b_) in enumerate(RR_BANDES):
         if a_<=v<b_: return j
@@ -3263,7 +3406,7 @@ def _rr_modele(lg):
     debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
     c3=("fb","fa","fp") if nhl else ("pb","pa","pp")      # NHL : le % final (celui des pronos) ; KHL et Liiga : le % affiche
     try:
-        rows=DB.q("SELECT pid,dom,pos,ln,xg,obcm,osv,rep,orep,pw,"+",".join(c3)+",g,a,cx,nom FROM pj WHERE lg=? AND jou=1 AND "+" AND ".join(c_+" IS NOT NULL" for c_ in c3)+
+        rows=DB.q("SELECT pid,dom,pos,ln,xg,obcm,osv,rep,orep,pw,"+",".join(c3)+",g,a,cx,nom,opp,night FROM pj WHERE lg=? AND jou=1 AND "+" AND ".join(c_+" IS NOT NULL" for c_ in c3)+
                   " AND night>=? ORDER BY night DESC LIMIT "+str(RR_MAXL),(lg,debut),"all") or []
     except Exception as e:
         print("resultats reels lecture KO",lg,e); rows=[]
@@ -3271,12 +3414,20 @@ def _rr_modele(lg):
     for r in rows:
         g,a=int(r[13] or 0),int(r[14] or 0); vp=int(r[12] or 0)
         R.append({"pid":str(r[0]),"dom":r[1],"pos":r[2],"ln":r[3],"xg":r[4],"obcm":r[5],"osv":r[6],"rep":r[7],"orep":r[8],"pw":r[9],
-                  "v":(int(r[10] or 0),int(r[11] or 0),vp,_p2(vp)),"ok":(g>0,a>0,g+a>0,g+a>=2),"ck":_rq_cles_cx_j(_jl(r[15])),"nom":r[16]})
+                  "v":(int(r[10] or 0),int(r[11] or 0),vp,_p2(vp)),"ok":(g>0,a>0,g+a>0,g+a>=2),"ck":_rq_cles_cx_j(_jl(r[15])),"nom":r[16],"opp":r[17],"night":r[18]})
     M["n"]=len(R)
     if not R: return M
     Q,_vrai=_rq_Q(R,lg); M["Q"]=Q; noms={}
+    try: H2=h2_suivi(lg)
+    except Exception as e:
+        print("resultats reels series KO",lg,e); H2={}
     for x in R:
         x["kk"]=_rr_cles(x,Q)
+        L2=(H2.get(x["pid"]) or {}).get(str(x.get("opp") or ""))       # etait-il en serie contre cet adversaire AVANT ce match ?
+        if L2:
+            dn=_h2_d(x.get("night")); s2=_h2_serie([z for z in L2 if z[0]<dn])
+            if s2[0]>=H2_SERIE: x["kk"].append("flp")
+            if s2[1]>=H2_SERIE: x["kk"].append("flb")
         if x.get("nom") and x["pid"] not in noms: noms[x["pid"]]=str(x["nom"])[:40]
     for k,_f,i,_l in PR_M:
         base=[]; okl=[]; idx={}
@@ -3305,6 +3456,10 @@ def _rr_modele(lg):
             o_=sum(okl[n_] for n_ in sub); att=100.0*sum(base[n_] for n_ in sub)/n
             d={"k":c,"lab":RR_LAB.get(c,c),"m":round(l_,3),"n":n,"att":round(att,1),"reel":round(100.0*o_/n,1)}
             (T["plus"] if l_>1 else T["moins"]).append(d)
+        T["fl"]={}
+        for c in ("flp","flb"):       # joueurs en serie contre l'adversaire : cas, reussites, % annonce en moyenne
+            sub=idx.get(c) or []
+            if sub: T["fl"][c]=[len(sub),sum(okl[n_] for n_ in sub),round(100.0*sum(base[n_] for n_ in sub)/len(sub),1)]
         T["plus"].sort(key=lambda d:-d["m"]); T["moins"].sort(key=lambda d:d["m"])
         T["plus"]=T["plus"][:4]; T["moins"]=T["moins"][:4]
         for c in fams["j"]:
@@ -3562,6 +3717,10 @@ def pr_candidats(d,now=None,lg="nhl"):
         _prub.update(m=ubm,hors=[],nr=[],nl=[])
     else:
         UBV={}; ubm=False; RS=pr_regul_suivi(lg)
+    try: H2S=h2_suivi(lg) if not nhl else {}
+    except Exception as e:
+        print("pronostics series KO",lg,e); H2S={}
+    vfl=set(); vsx=set()
     for a in (d or {}).get("an") or []:
         if a.get("gt") not in (None,3) or not a.get("id"): continue
         try:
@@ -3583,16 +3742,28 @@ def pr_candidats(d,now=None,lg="nhl"):
                 if ubm and not o: continue                                  # joueur absent des paris Unibet
                 if not pid: continue
                 if nhl and (p.get("cf") is None or p.get("cf")==0 or p.get("ab") or p.get("mq") or p.get("bl")): continue
-                if not any(int(p.get(f) or 0)>=PR_MIN[k] for k,f,_i,_l in PR_M): continue
+                nrm=any(int(p.get(f) or 0)>=PR_MIN[k] for k,f,_i,_l in PR_M)
+                if not nrm and not any(int(p.get(f) or 0)>=H2_MIN[k] for k,f,_i,_l in PR_M if k in H2_MIN): continue
+                fl=None
                 if nhl:
                     R=pr_regul(pid)
-                    if R is None: att+=1
-                else: R=RS.get(pid)
+                    if R is None:
+                        if nrm: att+=1
+                    else:      # serie contre l'adversaire de ce soir (journaux NHL)
+                        po=a.get("gt")==3; fl,comp=h2_nhl(pid,str(lui or "").upper(),R,po)
+                        if not comp: h2_demande(pid,R.get("ps"),po)
+                else:
+                    R=RS.get(pid); fl=_h2_serie((H2S.get(pid) or {}).get(str(lui or "")) or [])
+                if not nrm and not (fl and fl[0]>=H2_SERIE): continue      # % trop bas : seulement s'il est en serie contre l'adversaire
                 b0=p.get("b0") if isinstance(p.get("b0"),list) and len(p.get("b0"))>=4 else None
                 kr=_rr_cles(dict(sx,pos="D" if str(p.get("poste") or "").startswith("Def") else "F",ln=_ligne(p.get("poste") or ""),pid=pid),Qr)
+                if fl and fl[0]>=H2_SERIE: kr.append("flp")
+                if fl and fl[1]>=H2_SERIE: kr.append("flb")
                 for k,f,i,lab in PR_M:
-                    pf=int(p.get(f) or 0)
-                    if pf<PR_MIN[k]: continue
+                    pf=int(p.get(f) or 0); sxk=False
+                    if pf<PR_MIN[k]:      # en serie contre l'adversaire : garde avec un % plus bas (seulement dans la section « en serie »)
+                        if not (fl and k in H2_MIN and pf>=H2_MIN[k] and fl[0]>=H2_SERIE): continue
+                        sxk=True
                     if o is not None and not o.get(k): continue                   # ce pari-la n'est pas propose sur Unibet
                     pbase=int(_n(b0[i])) if b0 else pf
                     fr=_pr_freg(R,i)
@@ -3614,6 +3785,10 @@ def pr_candidats(d,now=None,lg="nhl"):
                     tr=_rr_txt(RM,k,frr,det)
                     if tr: x["why"]=x["why"][:1]+[tr]+x["why"][1:4]
                     if abs(frr-1)>=0.005: x["rr"]=round(frr,3)
+                    if fl and max(fl[0],fl[1])>=H2_SERIE:       # la « flamme » : en serie contre l'adversaire de ce soir
+                        x["fl"]=list(fl[:4]); vfl.add(pid); j_=2 if tr else 1         # apres la saison et les resultats reels (en tete dans la section « en serie »)
+                        x["why"]=x["why"][:j_]+[_h2_txt(fl,k,lui)]+x["why"][j_:]
+                    if sxk: x["sx"]=1; vsx.add(pid)
                     if not nhl: x.pop("cf",None)
                     if R and (R.get("n") or 0)>=5: x["reg"]=[R["h"][i],R["n"],R["h10"][i],R["n10"]]
                     if abs(fr-1)>=0.005: x["fr"]=round(fr,3)
@@ -3627,6 +3802,7 @@ def pr_candidats(d,now=None,lg="nhl"):
                 if "p" not in v or key in vus: continue
                 L_=_prub["nr"] if any(t in noms for t in key.split() if len(t)>2) else _prub["nl"]     # nom proche d'un joueur suivi : ecrit autrement
                 if len(L_)<8 and v["n"] not in L_: L_.append(v["n"])
+    _h2_st["lg"][lg]=(len(vfl),len(vsx))
     return out,nm,att
 def _pr_choisir(cands,flt,nmax,deja,par_match=2,cle=None):
     out=[]; pm={}
@@ -3693,24 +3869,30 @@ def _pr_t0(d):
     return t0
 def pr_calcul(d,lg="nhl"):
     cands,nm,att=pr_candidats(d,lg=lg)
+    cn=[x for x in cands if not x.get("sx")]      # « sx » : propose seulement grace a sa serie -> uniquement dans la section « en serie »
     sec=[]; deja=set()
     for S_ in PR_SECTIONS:
         key,titre,sous,flt,nmax=S_[:5]
         if key in PR_GROUPE:
-            T_=S_[6]; L=_pr_choisir(cands,flt,nmax,deja,cle=lambda x,T_=T_:(-_pr_avantage(x,T_),-x["pe"]))
+            T_=S_[6]; L=_pr_choisir(cn,flt,nmax,deja,cle=lambda x,T_=T_:(-_pr_avantage(x,T_),-x["pe"]))
             o={"k":key,"t":titre,"s":sous,"p":[dict(x,va=round(_pr_avantage(x,T_),3)) for x in L],"g":PR_GROUPE[key],"b":S_[5],"T":T_}
         else:
             if key=="dec2":      # « decisif 2 fois » : souvent les memes joueurs que « les plus surs » (autre pari, plus risque) -> autorise
-                d2=set(); L=_pr_choisir(cands,flt,nmax,d2); deja|=d2
-            else: L=_pr_choisir(cands,flt,nmax,deja)
+                d2=set(); L=_pr_choisir(cn,flt,nmax,d2); deja|=d2
+            elif key=="serie":   # en serie : les plus longues series d'abord ; un joueur deja propose plus haut sur un AUTRE pari peut revenir (jamais 2 fois le meme pari)
+                d2={y["pid"] for s0 in sec for y in s0["p"] if y["k"]=="p"}
+                L=_pr_choisir(cands,flt,nmax,d2,cle=lambda x:(-min(x["fl"][0],5),-x["pe"])); deja|={x["pid"] for x in L}
+                sous=sous+_h2_mesure(lg)
+                L=[dict(x,why=[w for w in x["why"] if w[:1] in H2_ICO]+[w for w in x["why"] if w[:1] not in H2_ICO]) for x in L]      # la serie en 1re raison
+            else: L=_pr_choisir(cn,flt,nmax,deja)
             o={"k":key,"t":titre,"s":sous,"p":[dict(x) for x in L]}
         sec.append(o)
-    out={"night":d.get("night") or "","maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M"),"sec":sec,"nm":nm,"nc":len(cands),"att":att,"lg":lg}
+    out={"night":d.get("night") or "","maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M"),"sec":sec,"nm":nm,"nc":len(cn),"att":att,"lg":lg}
     if lg!="nhl": out["ubna"]=1          # Unibet ne propose pas de paris sur les joueurs dans cette ligue : cotes estimees
     elif UB_ON: out["ub"]=dict(ub_etat(),m=1 if _prub["m"] else 0,hors=len(_prub["hors"]))
     out["alt"]={}
     for k,T in PR_CIBLES:
-        L=pr_tickets(cands,k,T)
+        L=pr_tickets(cn,k,T)
         out[k]=L[0] if L else None
         if len(L)>1: out["alt"][k]=L[1:]
     t0=_pr_t0(d)
@@ -4316,6 +4498,13 @@ def nhl_diag():
                               " · régularité des joueurs : %d lue(s), %d ratée(s), %d en attente"%(_prg_st["ok"],_prg_st["ko"],len(_prg_q))+" · bilan : %d soirée(s)"%int(B_.get("nuits") or 0)))
     except Exception as e:
         rep["lignes"].append(("Pronostics du site",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
+    try:      # series face-a-face (la « flamme ») : joueurs en serie ce soir, lecture des saisons passees
+        pr_=_prx["nhl"].get("d") or {}
+        nfl=sum(len(s.get("p") or []) for s in pr_.get("sec") or [] if s.get("k")=="serie")
+        rep["lignes"].append(("Séries face-à-face",("ce soir : %d joueur(s) en série vu(s), dont %d proposé(s) seulement grâce à leur série · %d dans la section 🔥"%(tuple(_h2_st["lg"].get("nhl") or (0,0))+(nfl,)) if pr_ else "pronos pas encore calculés")+
+                              " · saisons passées : %d joueur(s) lu(s), %d raté(s), %d en attente, %d lecture(s) NHL · %d en mémoire"%(_h2_st["ok"],_h2_st["ko"],len(_h2_q),_h2_st["req"],sum(1 for v in list(_h2p.values()) if v[2] is not None))))
+    except Exception as e:
+        rep["lignes"].append(("Séries face-à-face",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
     try:      # pronostics : ce que les resultats reels ont appris (3 ligues)
         z_=[]
         for lg_ in PR_LGS:
