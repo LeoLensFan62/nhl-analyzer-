@@ -1628,48 +1628,63 @@ UNAME_RE=re.compile(r"^[A-Za-z0-9_.-]{3,20}$")
 NIGHT_RE=re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SESS_DAYS=30; MAX_BUT=3; PW_ITER=200000
 def utcnow(): return datetime.now(timezone.utc)
+HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono")
 class Store:
     def __init__(self):
         self.lk=threading.RLock(); self.cx=None; self.ready=False; self.fail_t=0.0; self.err=""
         self.kind="postgres" if DB_URL.startswith(("postgres://","postgresql://")) else "sqlite"
         self.persistent=(self.kind=="postgres") or bool(os.environ.get("DB_PATH"))
+        self.eco=None
+        if self.kind=="postgres":     # MODE ECONOME (fichier econome.py) : copie locale, Neon lu au demarrage, sauvegarde toutes les heures
+            try:
+                import econome
+                if econome.actif(): self.eco=econome.copie("hockey",os.path.join(os.environ.get("ECO_DOSSIER") or ".","eco_hockey.db"),HOCKEY_TABLES,self)
+            except ImportError: pass
+            except Exception as e: print("mode econome indisponible :",type(e).__name__)
+        self.pg=(self.kind=="postgres" and self.eco is None)    # True : chaque requete part directement vers Postgres
     def _connect(self):
         if time.time()-self.fail_t<20: raise Exception("base injoignable, nouvel essai dans quelques secondes")
         try:
-            if self.kind=="postgres":
+            if self.pg:
                 import psycopg2
                 cx=psycopg2.connect(DB_URL,connect_timeout=10); cx.autocommit=True
             else:
                 import sqlite3
-                cx=sqlite3.connect(os.environ.get("DB_PATH") or "nhl_paris.db",check_same_thread=False,timeout=10); cx.isolation_level=None
+                if self.eco is not None and self.eco.preparer(): self.ready=False     # copie telechargee depuis Neon
+                cx=sqlite3.connect(self.eco.chemin if self.eco is not None else (os.environ.get("DB_PATH") or "nhl_paris.db"),check_same_thread=False,timeout=10); cx.isolation_level=None
             self.cx=cx
             if not self.ready:
-                pk="SERIAL PRIMARY KEY" if self.kind=="postgres" else "INTEGER PRIMARY KEY AUTOINCREMENT"
-                for q in ("CREATE TABLE IF NOT EXISTS users(id "+pk+",uname TEXT NOT NULL,uname_lc TEXT NOT NULL UNIQUE,pw TEXT NOT NULL,created BIGINT NOT NULL,last_login BIGINT,last_seen BIGINT,logins INTEGER NOT NULL DEFAULT 0,device TEXT)",
-                          "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,created BIGINT NOT NULL,expires BIGINT NOT NULL)",
-                          "CREATE TABLE IF NOT EXISTS picks(id "+pk+",user_id INTEGER NOT NULL,night TEXT NOT NULL,kind TEXT NOT NULL,game_id BIGINT NOT NULL,sel TEXT NOT NULL,label TEXT NOT NULL,team TEXT,opp TEXT,prob INTEGER,cote REAL,start_utc TEXT,status TEXT NOT NULL DEFAULT 'attente',points INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,UNIQUE(user_id,kind,game_id,sel))",
-                          "CREATE INDEX IF NOT EXISTS picks_night ON picks(night)",
-                          "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY,n INTEGER NOT NULL DEFAULT 0)",
-                          "CREATE TABLE IF NOT EXISTS prev(lg TEXT NOT NULL,gid TEXT NOT NULL,night TEXT NOT NULL,dom TEXT,ext TEXT,pd INTEGER NOT NULL,res TEXT,created BIGINT NOT NULL,PRIMARY KEY(lg,gid))",
-                          "CREATE INDEX IF NOT EXISTS prev_night ON prev(night)",
-                          "CREATE TABLE IF NOT EXISTS pj(lg TEXT NOT NULL,gid TEXT NOT NULL,pid TEXT NOT NULL,night TEXT NOT NULL,mid TEXT,nom TEXT,eq TEXT,opp TEXT,dom INTEGER,pos TEXT,ln INTEGER,xg REAL,obcm REAL,osv REAL,rep INTEGER,orep INTEGER,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,g INTEGER,a INTEGER,jou INTEGER,created BIGINT NOT NULL,PRIMARY KEY(lg,gid,pid))",
-                          "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)",
-                          "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)",
-                          "CREATE TABLE IF NOT EXISTS prono(lg TEXT NOT NULL,night TEXT NOT NULL,data TEXT NOT NULL,fige INTEGER NOT NULL DEFAULT 0,regle INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,maj BIGINT NOT NULL,PRIMARY KEY(lg,night))"):
-                    self._run(q)
-                for c_ in ("pep","fb","fa","fp","cb","ca","cp"):     # cb, ca, cp : % final avant la correction automatique     # fb, fa, fp : % final NHL (but, passe, point) affiche sur les cartes
-                    try: self._run("ALTER TABLE pj ADD COLUMN IF NOT EXISTS "+c_+" INTEGER" if self.kind=="postgres" else "ALTER TABLE pj ADD COLUMN "+c_+" INTEGER")
-                    except Exception: pass   # deja la
-                for t_ in ("prev","pj"):
-                    try: self._run("ALTER TABLE "+t_+" ADD COLUMN IF NOT EXISTS cx TEXT" if self.kind=="postgres" else "ALTER TABLE "+t_+" ADD COLUMN cx TEXT")
-                    except Exception: pass   # deja la
-                self.ready=True
+                self._schema(); self.ready=True
+            if self.eco is not None: self.eco.apres_schema()
             self.err=""
         except Exception as e:
+            if self.cx is not None:
+                try: self.cx.close()
+                except Exception: pass
             self.cx=None; self.fail_t=time.time(); self.err=str(e)[:200]
             print("base de donnees KO:",self.err); raise
+    def _schema(self):
+        pk="SERIAL PRIMARY KEY" if self.pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        for q in ("CREATE TABLE IF NOT EXISTS users(id "+pk+",uname TEXT NOT NULL,uname_lc TEXT NOT NULL UNIQUE,pw TEXT NOT NULL,created BIGINT NOT NULL,last_login BIGINT,last_seen BIGINT,logins INTEGER NOT NULL DEFAULT 0,device TEXT)",
+                  "CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,created BIGINT NOT NULL,expires BIGINT NOT NULL)",
+                  "CREATE TABLE IF NOT EXISTS picks(id "+pk+",user_id INTEGER NOT NULL,night TEXT NOT NULL,kind TEXT NOT NULL,game_id BIGINT NOT NULL,sel TEXT NOT NULL,label TEXT NOT NULL,team TEXT,opp TEXT,prob INTEGER,cote REAL,start_utc TEXT,status TEXT NOT NULL DEFAULT 'attente',points INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,UNIQUE(user_id,kind,game_id,sel))",
+                  "CREATE INDEX IF NOT EXISTS picks_night ON picks(night)",
+                  "CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY,n INTEGER NOT NULL DEFAULT 0)",
+                  "CREATE TABLE IF NOT EXISTS prev(lg TEXT NOT NULL,gid TEXT NOT NULL,night TEXT NOT NULL,dom TEXT,ext TEXT,pd INTEGER NOT NULL,res TEXT,created BIGINT NOT NULL,PRIMARY KEY(lg,gid))",
+                  "CREATE INDEX IF NOT EXISTS prev_night ON prev(night)",
+                  "CREATE TABLE IF NOT EXISTS pj(lg TEXT NOT NULL,gid TEXT NOT NULL,pid TEXT NOT NULL,night TEXT NOT NULL,mid TEXT,nom TEXT,eq TEXT,opp TEXT,dom INTEGER,pos TEXT,ln INTEGER,xg REAL,obcm REAL,osv REAL,rep INTEGER,orep INTEGER,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,g INTEGER,a INTEGER,jou INTEGER,created BIGINT NOT NULL,PRIMARY KEY(lg,gid,pid))",
+                  "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)",
+                  "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)",
+                  "CREATE TABLE IF NOT EXISTS prono(lg TEXT NOT NULL,night TEXT NOT NULL,data TEXT NOT NULL,fige INTEGER NOT NULL DEFAULT 0,regle INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,maj BIGINT NOT NULL,PRIMARY KEY(lg,night))"):
+            self._run(q)
+        for c_ in ("pep","fb","fa","fp","cb","ca","cp"):     # cb, ca, cp : % final avant la correction automatique     # fb, fa, fp : % final NHL (but, passe, point) affiche sur les cartes
+            try: self._run("ALTER TABLE pj ADD COLUMN IF NOT EXISTS "+c_+" INTEGER" if self.pg else "ALTER TABLE pj ADD COLUMN "+c_+" INTEGER")
+            except Exception: pass   # deja la
+        for t_ in ("prev","pj"):
+            try: self._run("ALTER TABLE "+t_+" ADD COLUMN IF NOT EXISTS cx TEXT" if self.pg else "ALTER TABLE "+t_+" ADD COLUMN cx TEXT")
+            except Exception: pass   # deja la
     def _run(self,q,args=(),fetch=None):
-        if self.kind=="postgres": q=q.replace("?","%s")
+        if self.pg: q=q.replace("?","%s")
         cur=self.cx.cursor()
         try:
             cur.execute(q,tuple(args))
@@ -1683,7 +1698,9 @@ class Store:
             for attempt in (0,1):
                 if self.cx is None: self._connect()
                 try:
-                    return self._run(q,args,fetch)
+                    r=self._run(q,args,fetch)
+                    if self.eco is not None and q.lstrip()[:6].upper() in ("INSERT","DELETE","UPDATE"): self.eco.note(q)
+                    return r
                 except Exception as e:
                     if type(e).__name__ not in ("OperationalError","InterfaceError") or attempt==1: raise
                     try: self.cx.close()
@@ -4680,7 +4697,9 @@ def compos_diag():
 _cd={"t":0.0,"d":None}; _lk_cd=threading.Lock()
 # ===================== NHL : controle des types de match reellement recus =====================
 GT_NOM={1:"Pré-saison",2:"Saison régulière",3:"Séries"}
-DB_CAUSES=(("no module named","module psycopg2 absent : requirements.txt doit contenir psycopg2-binary"),
+DB_CAUSES=(("exceeded the","limite du plan gratuit de Neon atteinte (quota dépassé) : attendre la remise à zéro du mois ou changer de projet"),
+           ("quota","limite du plan gratuit de Neon atteinte (quota dépassé) : attendre la remise à zéro du mois ou changer de projet"),
+           ("no module named","module psycopg2 absent : requirements.txt doit contenir psycopg2-binary"),
            ("modulenotfound","module psycopg2 absent : requirements.txt doit contenir psycopg2-binary"),
            ("import of psycopg2","module psycopg2 absent : requirements.txt doit contenir psycopg2-binary"),
            ("could not translate host name","adresse de la base introuvable : base Postgres supprimée ou expirée ?"),
@@ -4701,6 +4720,11 @@ DB_CAUSES=(("no module named","module psycopg2 absent : requirements.txt doit co
 def db_etat():
     """Pour le diag : quelle base, conservee ou pas, et si elle repond. Jamais l'adresse ni le mot de passe (seulement une cause en clair)."""
     nat=DB.kind+(" (conservée)" if DB.persistent else " (TEMPORAIRE : tout est effacé à chaque mise en ligne)")+(" · DATABASE_URL présente" if DB_URL else " · DATABASE_URL absente")
+    if DB.eco is not None:
+        try:
+            import econome
+            nat+=" · "+econome.texte("hockey")
+        except Exception: pass
     try:
         n_=DB.q("SELECT COUNT(*),SUM(CASE WHEN jou IS NOT NULL THEN 1 ELSE 0 END),MIN(night),MAX(night) FROM pj",(),"one") or (0,0,None,None)
         np_=(DB.q("SELECT COUNT(*) FROM prono WHERE regle=1",(),"one") or (0,))[0]
@@ -5190,7 +5214,7 @@ PORT=int(os.environ.get("PORT","8090"))
 socketserver.ThreadingTCPServer.allow_reuse_address=True
 socketserver.ThreadingTCPServer.daemon_threads=True
 threading.Thread(target=settle_loop,daemon=True).start()
-print("Comptes :",DB.kind,"(conserves)" if DB.persistent else "(TEMPORAIRE : ajoute DATABASE_URL)","| admin :",ADMIN_USER or "aucun (ajoute ADMIN_USER)")
+print("Comptes :",DB.kind,"(conserves)" if DB.persistent else "(TEMPORAIRE : ajoute DATABASE_URL)","| mode econome (copie locale + sauvegardes Neon)" if DB.eco is not None else "","| admin :",ADMIN_USER or "aucun (ajoute ADMIN_USER)")
 # ===================== ROBOT ANTI-VEILLE (fichier robot.py a cote de serveur.py) =====================
 def _nhl_live(): return any(isinstance(g,dict) and g.get("etat") in ("LIVE","CRIT") for g in (_sc.get("d") or []))
 def _khl_live(): return any(isinstance(g,dict) and g.get("etat")=="LIVE" for g in (_klv.get("d") or []))
@@ -5243,5 +5267,9 @@ except ImportError as e:
 except Exception as e:
     print("Site foot KO :",type(e).__name__,e)
 print("Serveur lance sur le port",PORT,"(multi-connexions)")
+try:
+    import econome     # a l'arret (mise en ligne, redemarrage) : derniere copie envoyee a Neon
+    if econome.installer_arret(): print("Mode econome : derniere copie envoyee a Neon a chaque arret")
+except ImportError: pass
 with socketserver.ThreadingTCPServer(("0.0.0.0",PORT),H_SITE) as s:
     s.serve_forever()

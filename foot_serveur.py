@@ -185,31 +185,46 @@ TABLES = (
     "CREATE INDEX IF NOT EXISTS ft_pj_jou ON ft_pj(lg,jou,date)",
     "CREATE TABLE IF NOT EXISTS ft_prono(lg TEXT NOT NULL,night TEXT NOT NULL,data TEXT NOT NULL,fige INTEGER NOT NULL DEFAULT 0,regle INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,maj BIGINT NOT NULL,PRIMARY KEY(lg,night))",
 )
+FOOT_TABLES = tuple(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", " ".join(TABLES)))
 class Store:
     def __init__(self):
         self.lk = threading.RLock(); self.cx = None; self.ready = False; self.fail_t = 0.0; self.err = ""
         self.kind = "postgres" if DB_URL.startswith(("postgres://", "postgresql://")) else "sqlite"
         self.persistent = (self.kind == "postgres") or bool(os.environ.get("DB_PATH"))
+        self.eco = None
+        if self.kind == "postgres":   # MODE ECONOME (fichier econome.py) : copie locale, Neon lu au demarrage, sauvegarde toutes les heures
+            try:
+                import econome
+                if econome.actif(): self.eco = econome.copie("foot", os.path.join(os.environ.get("ECO_DOSSIER") or ".", "eco_foot.db"), FOOT_TABLES, self)
+            except ImportError: pass
+            except Exception as e: print("mode econome indisponible :", type(e).__name__)
+        self.pg = (self.kind == "postgres" and self.eco is None)   # True : chaque requete part directement vers Postgres
     def _connect(self):
         if time.time() - self.fail_t < 20: raise Exception("base injoignable, nouvel essai dans quelques secondes")
         try:
-            if self.kind == "postgres":
+            if self.pg:
                 import psycopg2
                 cx = psycopg2.connect(DB_URL, connect_timeout=10); cx.autocommit = True
             else:
                 import sqlite3
-                cx = sqlite3.connect(os.environ.get("DB_PATH") or "foot.db", check_same_thread=False, timeout=15); cx.isolation_level = None
+                if self.eco is not None and self.eco.preparer(): self.ready = False   # copie telechargee depuis Neon
+                cx = sqlite3.connect(self.eco.chemin if self.eco is not None else (os.environ.get("DB_PATH") or "foot.db"), check_same_thread=False, timeout=15); cx.isolation_level = None
             self.cx = cx
             if not self.ready:
-                pk = "SERIAL PRIMARY KEY" if self.kind == "postgres" else "INTEGER PRIMARY KEY AUTOINCREMENT"
-                for q in TABLES: self._run(q.replace("{PK}", pk))
-                self.ready = True
+                self._schema(); self.ready = True
+            if self.eco is not None: self.eco.apres_schema()
             self.err = ""
         except Exception as e:
+            if self.cx is not None:
+                try: self.cx.close()
+                except Exception: pass
             self.cx = None; self.fail_t = time.time(); self.err = str(e)[:200]
             print("base de donnees KO:", self.err); raise
+    def _schema(self):
+        pk = "SERIAL PRIMARY KEY" if self.pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        for q in TABLES: self._run(q.replace("{PK}", pk))
     def _run(self, q, args=(), fetch=None):
-        if self.kind == "postgres": q = q.replace("?", "%s")
+        if self.pg: q = q.replace("?", "%s")
         cur = self.cx.cursor()
         try:
             cur.execute(q, tuple(args))
@@ -223,7 +238,9 @@ class Store:
             for attempt in (0, 1):
                 if self.cx is None: self._connect()
                 try:
-                    return self._run(q, args, fetch)
+                    r = self._run(q, args, fetch)
+                    if self.eco is not None and q.lstrip()[:6].upper() in ("INSERT", "DELETE", "UPDATE"): self.eco.note(q)
+                    return r
                 except Exception as e:
                     if type(e).__name__ not in ("OperationalError", "InterfaceError") or attempt == 1: raise
                     try: self.cx.close()
@@ -4254,6 +4271,21 @@ def diag_espn():
         except Exception as e:
             out.append((nom, "KO", False, (type(e).__name__ + " " + str(e))[:120], url.split("//", 1)[-1] + _qs(p)))
     return out
+def _err_base():
+    """Erreur de la base pour le diag : seulement une cause en clair, jamais l'adresse, l'IP ni le mot de passe."""
+    if not DB.err: return "aucune"
+    try:
+        import econome
+        return "oui : cause probable : " + econome.cause(DB.err)
+    except ImportError:
+        return "oui (détail masqué)"
+def _eco_txt():
+    if DB.eco is None: return "non (chaque page lit directement la base)" if DB.kind == "postgres" else "non (base locale)"
+    try:
+        import econome
+        return econome.texte("foot")
+    except Exception as ex:
+        return "état illisible (" + type(ex).__name__ + ")"
 def diag_page(test=False):
     e = _html.escape
     def ago(t): return "jamais" if not t else ("il y a %d s" % (time.time() - t) if time.time() - t < 120 else "il y a %d min" % ((time.time() - t) / 60))
@@ -4261,8 +4293,8 @@ def diag_page(test=False):
          "<style>body{font-family:system-ui,sans-serif;background:#0a0e14;color:#e6edf3;padding:14px;max-width:760px;margin:auto;font-size:14px}h2{font-size:18px}h3{font-size:15px;margin-top:22px;color:#7ee0a1}"
          "table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #223;padding:6px 4px;text-align:left;vertical-align:top}.tw{overflow-x:auto;margin:0 -4px;padding:0 4px}td small{overflow-wrap:anywhere}.ok{color:#7ee0a1}.ko{color:#ff7b72}a{color:#79c0ff}small{color:#8b949e}</style></head><body>",
          "<h2>Diagnostic du site foot</h2><p><a href='./'>&larr; Retour au site</a> &middot; <a href='diag?test=1'>Tester ESPN maintenant</a></p>"]
-    L.append("<h3>Base de données</h3><table><tr><td>Type</td><td>%s</td></tr><tr><td>Conservée après redémarrage</td><td class='%s'>%s</td></tr><tr><td>Erreur</td><td>%s</td></tr></table>" % (
-        e(DB.kind), "ok" if DB.persistent else "ko", "oui" if DB.persistent else "NON : ajoute DATABASE_URL sur Render", e(DB.err or "aucune")))
+    L.append("<h3>Base de données</h3><table><tr><td>Type</td><td>%s</td></tr><tr><td>Conservée après redémarrage</td><td class='%s'>%s</td></tr><tr><td>Mode économe</td><td>%s</td></tr><tr><td>Erreur</td><td>%s</td></tr></table>" % (
+        e(DB.kind), "ok" if DB.persistent else "ko", "oui" if DB.persistent else "NON : ajoute DATABASE_URL sur Render", e(_eco_txt()), e(_err_base())))
     L.append("<h3>Collecte des données (ESPN)</h3><table><tr><td>Appels réussis / ratés</td><td>%d / %d</td></tr><tr><td>Dernière réussite</td><td>%s</td></tr><tr><td>Tour de collecte</td><td>n°%d (%s), %s</td></tr><tr><td>Feuilles de match à lire</td><td>%d</td></tr><tr><td>Coupes nationales (fatigue)</td><td>%d matchs, %s</td></tr><tr><td>Suivi des pronostics</td><td>%d recalculés, %d avant match, %d mis à jour, reste %d %s</td></tr><tr><td>Démarré</td><td>%s</td></tr><tr><td>Robot</td><td>%s</td></tr></table>" % (
         NET["ok"], NET["ko"], ago(NET["t"]), COL["cycle"], e(COL["etat"]), ago(COL["t"]), COL["det_reste"], CUP.get("n", 0), ago(CUP.get("t")),
         SUIVI["recalc"], SUIVI["avant"], SUIVI["maj"], SUIVI["reste"], ("<span class='ko'>" + e(SUIVI["err"]) + "</span>") if SUIVI["err"] else "", ago(COL["debut"]), e(robot_mini()["txt"])))
@@ -4525,6 +4557,10 @@ def lancer():
     else: safe(charger)
     if ROBOT_ON: threading.Thread(target=robot, daemon=True).start()
     print("Serveur foot lancé sur le port", PORT)
+    try:
+        import econome
+        econome.installer_arret()
+    except ImportError: pass
     with socketserver.ThreadingTCPServer(("0.0.0.0", PORT), H) as s:
         s.serve_forever()
 # ===================== FOOT BRANCHE DANS LE SITE HOCKEY =====================
