@@ -2545,23 +2545,55 @@ def joueur(lg, pid):
         out["eq"] = eq_multi(list({tid} | {x["o"] for x in der if x["o"]} | {x["o"] for x in out["hist"] if x["o"]} | ({out["next"]["o"]} if out.get("next") else set())), [lg])
         return out
     return _cache(("pl", lg, pid, tuple(E[x].ver for x in LG_IDS), tuple(_rq_ver.get(x, 0) for x in LG_IDS)), go, maxn=2500)
-# ---------------- photos des joueurs : Wikipedia, quand ESPN n'en a pas ----------------
+# ---------------- photos des joueurs : Wikipedia (ESPN n'a pas de photos de footballeurs) ----------------
+# 1) recherche groupee par titre (10 joueurs par demande, francais puis anglais puis la langue du championnat) ;
+# 2) si rien : recherche plein texte « nom + club » (a la demande seulement, plus couteuse pour Wikipedia).
+# Wikipedia limite les robots (2026) : il faut un User-Agent avec un contact, peu de demandes a la fois, et respecter Retry-After.
 WIKI_BASE = (os.environ.get("WIKI_BASE") or "").strip().rstrip("/")        # ne pas toucher (sert aux tests)
-WUA = {"User-Agent": "foot-analyzer/1.0 (site perso de pronostics ; photos de joueurs)", "Accept": "application/json"}
 PHO = {}                                       # pid -> (url photo, page wikipedia, quand)
-PHO_ST = {"n": 0, "ok": 0, "t": [], "err": ""}
-_pho_sem = threading.Semaphore(2)
+PHO_ST = {"n": 0, "ok": 0, "t": [], "err": "", "pause": {}, "lots": 0, "pf": 0, "pf_t": 0.0, "pf_run": False, "pf_reste": 0}
+PHO_V = "v2"                                   # « pas de photo » note avec cette version ; les plus anciens sont recherches de nouveau
+_pho_sem = threading.Semaphore(2)              # au plus 2 demandes a Wikipedia en meme temps
+PHO_PAS = float(os.environ.get("PHO_PAS") or 4)
+PHO_LOTS = int(os.environ.get("PHO_LOTS") or 6)  # lots par minute (ne pas toucher : sert aux tests)  # secondes entre deux lots preparés a l'avance (ne pas toucher : sert aux tests)
+_PH_VAR = {"fr": "footballeur", "en": "footballer", "es": "futbolista", "de": "Fußballspieler", "it": "calciatore"}
+_PH_LG = {"liga": "es", "bl": "de", "sa": "it"}
+_PH_FOOT = ("football", "soccer", "futbol", "fussball", "calciat")
+_PH_ANCIEN = ("ancien footballeur", "ancien joueur", "former professional", "former footballer", "is a retired", "ehemaliger", "ex calciatore",
+              "exfutbolista", "fue un futbolista", "etait un footballeur", "was a footballer", "was a professional")
+_PH_GEN = set(("fc cf ac as sc rc ss us ud cd sd sv vfb vfl tsg rb bv afc ogc losc aj aja club real city united sporting athletic atletico "
+               "olympique stade racing saint calcio deportivo borussia hotspur football futbol association").split())
 def _sans_acc(s):
-    s = unicodedata.normalize("NFKD", str(s or "")); s = "".join(c for c in s if not unicodedata.combining(c))
+    s = str(s or "").replace("ß", "ss")
+    s = unicodedata.normalize("NFKD", s); s = "".join(c for c in s if not unicodedata.combining(c))
     return " ".join(re.sub(r"[^a-z0-9]+", " ", s.lower()).split())
-def _wiki(lang, q):
+def _wua():
+    """User-Agent conforme a la regle de Wikimedia : un nom, une version et un contact (l'adresse publique du site)."""
+    u = (os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+    c = ("+" + u + (PREFIXE or "") + "/") if u.startswith("https://") else "site perso de pronostics foot"
+    return {"User-Agent": "FootAnalyzer/1.1 (%s) python-requests/%s" % (c, getattr(requests, "__version__", "2")), "Accept": "application/json"}
+def _wk_get(lang, params):
+    """Une demande a Wikipedia. Trop de demandes (429/503) : cette langue est mise en pause (Retry-After, 1 a 15 min)."""
+    now = time.time()
+    if PHO_ST["pause"].get(lang, 0) > now: raise HttpErr(429, "wikipedia %s en pause (trop de demandes)" % lang)
     base = (WIKI_BASE + "/" + lang) if WIKI_BASE else "https://%s.wikipedia.org" % lang
-    r = requests.get(base + "/w/api.php", params={"action": "query", "format": "json", "formatversion": "2", "generator": "search",
-                     "gsrsearch": q, "gsrlimit": "6", "gsrnamespace": "0", "prop": "pageimages|description", "piprop": "thumbnail",
-                     "pithumbsize": "250"}, headers=WUA, timeout=10)
+    p = {"action": "query", "format": "json", "formatversion": "2"}; p.update(params)
+    r = requests.get(base + "/w/api.php", params=p, headers=_wua(), timeout=10)
+    if r.status_code in (429, 503):
+        ra = str(r.headers.get("Retry-After") or "").strip()
+        PHO_ST["pause"][lang] = time.time() + min(900, max(60, int(ra) if ra.isdigit() else 300))
+        raise HttpErr(r.status_code, "HTTP %d sur wikipedia (%s) : pause" % (r.status_code, lang))
     if r.status_code != 200: raise HttpErr(r.status_code, "HTTP %d sur wikipedia (%s)" % (r.status_code, lang))
-    P = ((r.json() or {}).get("query") or {}).get("pages") or []
-    return sorted([p for p in P if isinstance(p, dict)], key=lambda p: p.get("index", 99)), base
+    j = r.json() or {}
+    if j.get("error"): raise HttpErr(503, "wikipedia (%s) : %s" % (lang, str((j["error"] or {}).get("code") or "erreur")[:40]))
+    return j, base
+def _img_ok(u):
+    u = str(u or "")
+    return u.startswith("https://upload.wikimedia.org/") or u.startswith("https://thumb.wikimedia.org/")
+def _ph_foot(p):
+    """Un footballeur, avec une photo libre."""
+    d = _sans_acc(p.get("description")) + " " + _sans_acc(str(p.get("extract") or "")[:400])
+    return any(m in d for m in _PH_FOOT) and _img_ok((p.get("thumbnail") or {}).get("source"))
 def _wiki_bon(p, nom):
     """Meme nom (sans les accents ni la parenthese du titre), un footballeur, et une photo."""
     t = _sans_acc(re.sub(r"\s*\([^)]*\)\s*$", "", str(p.get("title") or ""))); n = _sans_acc(nom)
@@ -2569,54 +2601,226 @@ def _wiki_bon(p, nom):
     if t != n:
         tn, nn = t.split(), n.split()
         if len(nn) < 2 or not set(nn) <= set(tn): return False
-    d = _sans_acc(p.get("description"))
-    u = str((p.get("thumbnail") or {}).get("source") or "")
-    return ("football" in d or "soccer" in d) and u.startswith("https://upload.wikimedia.org/")
-def photo_wiki(nom, club):
-    """1) le nom + son club (sur sa page, c'est bien lui) ; 2) sinon le nom + footballeur, s'il n'y en a qu'un."""
+    return _ph_foot(p)
+_PH_ALIAS = {"internazionale": "inter", "olympiacos": "olympiakos", "munchen": "munich", "koln": "cologne"}
+_PH_POS = {"G": ("gardien", "goalkeeper", "portero", "torwart", "torhuter", "portiere"),
+           "D": ("defenseur", "arriere", "lateral", "defender", "full back", "centre back", "defensa", "verteidiger", "innenverteidiger", "difensore", "terzino"),
+           "A": ("milieu", "attaquant", "ailier", "avant centre", "meneur", "midfielder", "forward", "winger", "striker", "centrocampista", "delantero",
+                 "extremo", "mittelfeld", "sturmer", "attaccante", "ala ", "trequartista")}
+def _club_mots(club):
+    L = [w for w in _sans_acc(club).split() if len(w) >= 4 and w not in _PH_GEN]
+    return L + ["=" + _PH_ALIAS[w] for w in L if w in _PH_ALIAS]
+def _ph_club(p, mots):
+    """Le club du joueur est cite au debut de sa page (Barcelona = Barcelone : on compare le debut des mots)."""
+    if not mots: return False
+    W = (_sans_acc(p.get("description")) + " " + _sans_acc(p.get("extract"))).split()
+    return any((m[1:] in W) if m.startswith("=") else any(w.startswith(m[:max(4, len(m) - 2)]) for w in W) for m in mots)
+def _ph_poste_ko(p, pos):
+    """La page decrit un autre poste (un gardien alors que notre joueur est attaquant...) : sans doute un homonyme."""
+    g = {"G": "G", "D": "D", "M": "A", "F": "A"}.get(pos)
+    if not g: return False
+    x = " " + _sans_acc(str(p.get("extract") or "")[:600]) + " "
+    vus = {k for k, mots in _PH_POS.items() if any((" " + m) in x for m in mots)}       # debut de mot (« carriere » n'est pas « arriere »)
+    return bool(vus) and g not in vus
+_PH_CLUBS = {"t": 0.0, "L": []}
+def _ph_clubs():
+    """Les clubs connus du site et leurs mots distinctifs (relus toutes les 10 min)."""
+    if time.time() - _PH_CLUBS["t"] > 600:
+        L = {}
+        for lg in LG_IDS:
+            for tid, e_ in list(E[lg].eq.items()):
+                m = [x for x in _club_mots(e_.get("nom") or "") if not x.startswith("=")]
+                if m: L[tid] = m
+        _PH_CLUBS.update(t=time.time(), L=list(L.items()))
+    return _PH_CLUBS["L"]
+def _ph_autre_club(p, tid):
+    """La page cite un AUTRE club connu (tous ses mots) : c'est sans doute un homonyme qui joue la-bas."""
+    W = (_sans_acc(p.get("description")) + " " + _sans_acc(p.get("extract"))).split()
+    for t, mots in _ph_clubs():
+        if t != tid and all(any(w.startswith(m[:max(4, len(m) - 2)]) for w in W) for m in mots): return True
+    return False
+def _ph_choix(pages, mots, pos="", tid=None):
+    """Parmi les pages trouvees pour un nom : celle qui cite son club ; sinon la seule page de footballeur en activite,
+    au meme poste, qui ne cite pas un autre club connu du site (sinon c'est sans doute un homonyme)."""
+    C = [p for p in pages if _ph_foot(p)]
+    if not C: return None
+    fort = [p for p in C if _ph_club(p, mots)]
+    if fort: return fort[0]
+    if (len(C) == 1 and not any(m in _sans_acc(C[0].get("extract")) for m in _PH_ANCIEN) and not _ph_poste_ko(C[0], pos)
+            and not _ph_autre_club(C[0], tid)): return C[0]
+    return None
+def _wk_titres(lang, noms):
+    """Recherche groupee par titre : « Nom » et « Nom (footballeur) » pour 10 noms, en une seule demande. -> ({nom: [pages]}, base)"""
+    var = _PH_VAR.get(lang, "footballer"); T = []
+    for n in noms: T += [n, "%s (%s)" % (n, var)]
+    j, base = _wk_get(lang, {"titles": "|".join(T), "redirects": "1", "prop": "pageimages|description|extracts", "piprop": "thumbnail",
+                             "pithumbsize": "250", "exintro": "1", "explaintext": "1", "exchars": "600", "exlimit": "20"})
+    q = j.get("query") or {}
+    red = {}
+    for x in (q.get("normalized") or []) + (q.get("redirects") or []):
+        if isinstance(x, dict) and x.get("from"): red[x["from"]] = x.get("to")
+    pages = {p.get("title"): p for p in q.get("pages") or [] if isinstance(p, dict)}
+    out = {}
+    for n in noms:
+        L, vus = [], set()
+        for t in (n, "%s (%s)" % (n, var)):
+            for _i in range(4):
+                if t in red: t = red[t]
+                else: break
+            p = pages.get(t)
+            if p and not p.get("missing") and not p.get("invalid") and p.get("pageid") not in vus:
+                vus.add(p.get("pageid")); L.append(p)
+        out[n] = L
+    return out, base
+def _wk_page(base, p):
+    return base + "/wiki/" + urllib.parse.quote(str(p.get("title") or "").replace(" ", "_"))
+def _ph_info(pid):
+    """Nom, club et championnat d'un joueur (le plus recent si plusieurs competitions)."""
+    info = None; lg_ = ""
+    for x in LG_IDS:
+        o = E[x].pl.get(pid)
+        if o and (info is None or (o.get("d") or "") > (info.get("d") or "")): info = o; lg_ = x
+    if not info or not info.get("nom"): return None
+    club = eq_multi([info.get("tid")]).get(info.get("tid")) or {}
+    return {"nom": str(info["nom"]).strip(), "club": club.get("nom") or "", "court": club.get("court") or "", "lg": lg_, "pos": info.get("pos") or "",
+            "tid": info.get("tid")}
+def _ph_nom_ok(n):
+    return bool(n) and len(n) <= 80 and not any(c in n for c in "#<>[]{}|_")
+def photos_lot(J):
+    """J = {pid: info} (10 au plus). Recherche groupee ; renvoie {pid: (url, page)} pour ceux qui ont une photo.
+    Une langue en pause (trop de demandes) est sautee : ces joueurs restent « a chercher »."""
+    res, reste, bloque = {}, dict(J), False
+    for lang in ("fr", "en", "es", "de", "it"):
+        R = {pid: i for pid, i in reste.items() if lang in ("fr", "en") or _PH_LG.get(i.get("lg")) == lang}
+        if not R: continue
+        noms = sorted({i["nom"] for i in R.values()})
+        try: P, base = _wk_titres(lang, noms)
+        except HttpErr as e:
+            PHO_ST["err"] = str(e)[:160]; bloque = True; continue
+        PHO_ST["lots"] += 1
+        for pid, i in R.items():
+            p = _ph_choix(P.get(i["nom"]) or [], _club_mots(i["club"]) + _club_mots(i["court"]), i.get("pos"), i.get("tid"))
+            if p:
+                res[pid] = (p["thumbnail"]["source"], _wk_page(base, p)); reste.pop(pid, None)
+    if not bloque: PHO_ST["err"] = ""                    # tout a repondu : l'ancienne erreur (pause...) n'est plus d'actualite
+    return res, bloque
+def photo_wiki(nom, club, pos="", tid=None):
+    """Recherche plein texte (si la recherche par titre n'a rien donne) : le nom + son club, sinon le nom + footballeur s'il n'y en a qu'un."""
+    saute = False
     for lang, mot in (("fr", "footballeur"), ("en", "footballer")):
+        if PHO_ST["pause"].get(lang, 0) > time.time(): saute = True; continue
         P = []
+        def cherche(q):
+            j, base = _wk_get(lang, {"generator": "search", "gsrsearch": q, "gsrlimit": "6", "gsrnamespace": "0",
+                                     "prop": "pageimages|description|extracts", "piprop": "thumbnail", "pithumbsize": "250",
+                                     "exintro": "1", "explaintext": "1", "exchars": "600", "exlimit": "20"})
+            L = sorted([p for p in ((j.get("query") or {}).get("pages") or []) if isinstance(p, dict)], key=lambda p: p.get("index", 99))
+            return [p for p in L if _wiki_bon(p, nom)], base
         if club:
-            P, base = _wiki(lang, '"%s" %s' % (nom, club)); P = [p for p in P if _wiki_bon(p, nom)]
+            P, base = cherche('"%s" %s' % (nom, club))
         if not P:
-            P, base = _wiki(lang, '"%s" %s' % (nom, mot)); P = [p for p in P if _wiki_bon(p, nom)]
+            P, base = cherche('"%s" %s' % (nom, mot))
             if len(P) > 1: P = []                      # plusieurs footballeurs de ce nom : on ne devine pas
+            P = [p for p in P if not _ph_poste_ko(p, pos) and not any(m in _sans_acc(p.get("extract")) for m in _PH_ANCIEN) and not _ph_autre_club(p, tid)]
         if P:
-            p = P[0]
-            return p["thumbnail"]["source"], base + "/wiki/" + urllib.parse.quote(str(p["title"]).replace(" ", "_"))
+            return P[0]["thumbnail"]["source"], _wk_page(base, P[0])
+    if saute: raise HttpErr(429, "wikipedia en pause : on reessaiera")
     return "", ""
-def photo_joueur(pid):
-    now = time.time(); c = PHO.get(pid)
+def _ph_memo(pid, u, pg, now, titres_seuls=False):
+    if u: PHO_ST["ok"] += 1
+    c = PHO[pid] = (u, pg if u else (PHO_V + "t" if titres_seuls else PHO_V), now)
+    try: DB.many("INSERT INTO ft_photo(pid,url,page,t) VALUES", [(pid, u, c[1], int(now))], "ON CONFLICT(pid) DO UPDATE SET url=excluded.url,page=excluded.page,t=excluded.t")
+    except Exception as e: print("photo enregistrement KO", e)
+    return c
+def photo_connue(pid):
+    """Ce qu'on sait deja (memoire, puis base), sans rien demander a Wikipedia. -> (url, page, quand) ou None"""
+    c = PHO.get(pid)
     if c is None:
         try:
             row = DB.q("SELECT url,page,t FROM ft_photo WHERE pid=?", (pid,), "one")
             if row: c = PHO[pid] = (row[0] or "", row[1] or "", float(row[2] or 0))
         except Exception: pass
-    if c and now - c[2] < (60 if c[0] else 20) * 86400: return c
-    info = None
-    for x in LG_IDS:
-        o = E[x].pl.get(pid)
-        if o and (info is None or (o.get("d") or "") > (info.get("d") or "")): info = o
-    if not info or not info.get("nom"): return c or ("", "", 0)
+    return c
+def _ph_frais(c, now, demande=False):
+    """Encore valable : photo trouvee (60 jours) ; « pas de photo » de la recherche actuelle (14 jours).
+    Pour une fiche ouverte (demande=True), « rien par titre » ne suffit pas : on tente aussi la recherche plein texte."""
+    if not c: return False
+    if c[0]: return now - c[2] < 60 * 86400
+    if now - c[2] >= 14 * 86400: return False
+    return c[1] == PHO_V or (c[1] == PHO_V + "t" and not demande)
+def photo_joueur(pid):
+    now = time.time(); c = photo_connue(pid)
+    if _ph_frais(c, now, True): return c
+    info = _ph_info(pid)
+    if not info or not _ph_nom_ok(info["nom"]): return c or ("", "", 0)
     PHO_ST["t"] = [t for t in PHO_ST["t"] if now - t < 600]
     if len(PHO_ST["t"]) >= 40: return c or ("", "", 0)                  # beaucoup de demandes : on attendra
     if not _pho_sem.acquire(timeout=8): return c or ("", "", 0)
     try:
         c2 = PHO.get(pid)
-        if c2 and c2 is not c and now - c2[2] < 86400: return c2
+        if c2 is not c and _ph_frais(c2, now, True): return c2
         PHO_ST["t"].append(now); PHO_ST["n"] += 1
-        club = (eq_multi([info.get("tid")]).get(info.get("tid")) or {}).get("nom") or ""
         try:
-            u, pg = photo_wiki(info["nom"], club); PHO_ST["err"] = ""
+            if not _ph_frais(c, now):                                   # (deja « rien par titre » recemment : directement la recherche plein texte)
+                R, bloque = photos_lot({pid: info})
+                if pid in R: PHO_ST["err"] = ""; return _ph_memo(pid, R[pid][0], R[pid][1], now)
+                if bloque: return c or ("", "", 0)                      # Wikipedia en pause : pas de memo
+            u, pg = photo_wiki(info["nom"], info["club"], info.get("pos"), info.get("tid")); PHO_ST["err"] = ""
         except Exception as e:
             PHO_ST["err"] = (type(e).__name__ + " " + str(e))[:160]; return c or ("", "", 0)   # reseau : pas de memo
-        if u: PHO_ST["ok"] += 1
-        c = PHO[pid] = (u, pg, now)
-        try: DB.many("INSERT INTO ft_photo(pid,url,page,t) VALUES", [(pid, u, pg, int(now))], "ON CONFLICT(pid) DO UPDATE SET url=excluded.url,page=excluded.page,t=excluded.t")
-        except Exception as e: print("photo enregistrement KO", e)
-        return c
+        return _ph_memo(pid, u, pg, now)
     finally:
         _pho_sem.release()
+def _ph_a_chercher():
+    """Joueurs a preparer, les plus utiles d'abord : ceux des pronos du jour, puis les plus utilises de chaque competition."""
+    vus, L = set(), []
+    def add(pid):
+        pid = str(pid or "")
+        if pid.isdigit() and pid not in vus: vus.add(pid); L.append(pid)
+    for x in _fpr_jambes(_fprx.get("d") or {}):
+        add(x.get("pid")); add(x.get("p2"))
+    M = {}
+    for r in joueurs_index() or []: M[str(r[0])] = M.get(str(r[0]), 0) + (r[9] or 0)       # minutes jouees cette saison
+    for pid, _m in sorted(M.items(), key=lambda kv: -kv[1]): add(pid)
+    return L
+def photos_fond(lots_max=None):
+    """Tache de fond : prepare les photos par lots de 10 (une demande par langue), au plus 6 lots par minute."""
+    now = time.time(); lots_max = lots_max or PHO_LOTS
+    try:
+        todo = []
+        for pid in _ph_a_chercher():
+            if not _ph_frais(photo_connue(pid), now): todo.append(pid)
+        PHO_ST["pf_reste"] = len(todo)
+        n_lots = 0
+        while todo and n_lots < lots_max:
+            J = {}
+            while todo and len(J) < 10:
+                pid = todo.pop(0); i = _ph_info(pid)
+                if i and _ph_nom_ok(i["nom"]): J[pid] = i
+            if not J: continue
+            if not _pho_sem.acquire(timeout=30): break
+            try: R, bloque = photos_lot(J)
+            except Exception as e:
+                PHO_ST["err"] = (type(e).__name__ + " " + str(e))[:160]; break
+            finally: _pho_sem.release()
+            t = time.time()
+            for pid in J:
+                if pid in R: _ph_memo(pid, R[pid][0], R[pid][1], t); PHO_ST["pf"] += 1
+                elif not bloque: _ph_memo(pid, "", "", t, titres_seuls=True)
+            n_lots += 1; PHO_ST["pf_reste"] = len(todo)
+            if bloque: break
+            time.sleep(PHO_PAS)
+    finally:
+        PHO_ST["pf_run"] = False
+def photos_fond_lancer():
+    """Depuis le cycle de collecte : lance la preparation des photos a part (le cycle n'attend pas), au plus une fois par minute."""
+    now = time.time()
+    if PHO_ST["pf_run"] or now - PHO_ST["pf_t"] < 60: return
+    if any(PHO_ST["pause"].get(l, 0) > now for l in ("fr", "en")): return
+    if not all(E[lg].sync.get("init") for lg in LG_IDS): return
+    PHO_ST["pf_run"] = True; PHO_ST["pf_t"] = now
+    try: threading.Thread(target=safe, args=(photos_fond,), daemon=True).start()
+    except Exception: PHO_ST["pf_run"] = False
 def joueurs_index():
     """Tous les joueurs (une ligne par joueur ET par competition : classements des buteurs / passeurs de chaque competition)."""
     def go():
@@ -2910,6 +3114,7 @@ def cycle():
         for lg in LG_IDS: safe(fiabilite, lg)
     settle()
     safe(fpr_fond)        # pronostics du site : figes a l'heure, verifies apres les matchs
+    safe(photos_fond_lancer)   # photos Wikipedia preparees a l'avance (a part, sans ralentir le cycle)
 def collecte():
     time.sleep(1)
     try: charger()
@@ -4326,8 +4531,14 @@ def diag_page(test=False):
                 n1, n2, na, sum(1 for r in Tb["rows"] if r["z"] in ("enc", "qual", "win"))))
         except Exception as e_:
             L.append("<p class='ko'>Coupe de France : " + e(str(e_)[:120]) + "</p>")
-    L.append("<p><small>Photos Wikipédia (quand ESPN n'en a pas) : %d recherches, %d trouvées%s</small></p>" % (
-        PHO_ST["n"], PHO_ST["ok"], (" &middot; <span class='ko'>" + e(PHO_ST["err"]) + "</span>") if PHO_ST["err"] else ""))
+    try: n_ph = DB.q("SELECT COUNT(*),SUM(CASE WHEN url<>'' THEN 1 ELSE 0 END) FROM ft_photo", (), "one") or (0, 0)
+    except Exception: n_ph = (0, 0)
+    pz = [l for l, t in PHO_ST["pause"].items() if t > time.time()]
+    L.append("<p><small>Photos des joueurs (Wikipédia) : %d joueur(s) avec photo sur %d vérifié(s) &middot; préparées à l'avance : %d (encore %d à vérifier) &middot; "
+             "%d demande(s) groupée(s), %d recherche(s) à la demande%s%s</small></p>" % (
+        int(n_ph[1] or 0), int(n_ph[0] or 0), PHO_ST["pf"], PHO_ST["pf_reste"], PHO_ST["lots"], PHO_ST["n"],
+        (" &middot; en pause (trop de demandes) : " + e(", ".join(sorted(pz)))) if pz else "",
+        (" &middot; <span class='ko'>" + e(PHO_ST["err"]) + "</span>") if PHO_ST["err"] else ""))
     L.append("<h3>Championnats des clubs étrangers (résultats seulement)</h3><p><small>Servent à mesurer le niveau, la forme et la fatigue des clubs étrangers en Coupe d'Europe (et des clubs de Ligue 2 en Coupe de France). "
              "Un championnat absent chez ESPN est ignoré (nouvel essai chaque jour).</small></p><table><tr><th>Championnat</th><th>État</th><th>Matchs</th><th>Clubs en coupe</th></tr>")
     try: eut = _eu_teams()
@@ -4420,13 +4631,17 @@ def r_team(qs):
     x = equipe(_lg(qs), _digits(qs.get("id"))); return {"ok": x is not None, "t": x}
 @route("/player.json")
 def r_player(qs):
-    x = joueur(_lg(qs), _digits(qs.get("id"))); return {"ok": x is not None, "p": x}
+    x = joueur(_lg(qs), _digits(qs.get("id")))
+    if x:
+        c = photo_connue(str(x.get("id") or ""))
+        if c and c[0]: x = dict(x, photo=c[0], phpg=c[1])          # photo Wikipedia deja trouvee : affichee tout de suite
+    return {"ok": x is not None, "p": x}
 @route("/photo.json")
 def r_photo(qs):
     pid = _digits(qs.get("id"))
     if not pid: return {"ok": False}
     u, pg, _t = photo_joueur(pid)
-    return {"ok": True, "u": u, "pg": pg}
+    return {"ok": True, "u": u, "pg": pg if u else ""}
 @route("/players.json")
 def r_players(qs): return {"ok": True, "p": joueurs_index(), "eq": {lg: eq_pub(lg) for lg in LG_IDS}}
 @route("/fiabilite.json")

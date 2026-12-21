@@ -694,7 +694,7 @@ document.addEventListener('input',function(e){if(!e.target||e.target.id!=='pq')r
 function rPlayer(id){var k=LG+'|'+id,C=PLC[k];var back='<button class="back" data-back="pl">&#8249; '+(plBack?'Retour':'Tous les joueurs')+'</button>';
 if(!C||Date.now()-C.t>120000){if(!C||!C.loading){PLC[k]=C||{t:0,d:null};PLC[k].loading=1;loadPl(LG,id);}if(!C||!C.d)return back+'<div class="status">Chargement de la fiche&hellip;</div>';}
 var p=C.d;if(!p)return back+'<div class="status">Fiche indisponible : ce joueur n’a pas encore joué cette saison.</div>';var S_=p.S;
-var pw=PHW[p.id],ini=esc(String(p.nom).charAt(0));
+if(p.phpg&&!PHW[p.id])PHW[p.id]={u:p.photo,pg:p.phpg};var pw=PHW[p.id],ini=esc(String(p.nom).charAt(0));
 var pim=pw&&!pw.u?'<i class="nl">'+ini+'</i>':'<img src="'+esc(pw?pw.u:p.photo)+'" alt="" data-ab="'+ini+'"'+(pw?' data-wkt="1"':' data-wk="'+esc(p.id)+'"')+'>';
 var h=back+'<div class="card tprof"><div class="teamhead"><div class="logo big ph">'+pim+'</div><div><h2>'+esc(p.nom)+'</h2><div class="tm" data-team="'+esc(p.t)+'" data-tlg="'+esc(p.lg||LG)+'">'+logo(p.t,'mini')+' '+esc(tnom(p.t))+' &middot; '+esc(POS[p.pos]||'')+'</div><div class="phcr" data-pid="'+esc(p.id)+'">'+(pw&&pw.u&&pw.pg?'<a href="'+esc(pw.pg)+'" target="_blank" rel="noopener">photo Wikipédia</a>':'')+'</div></div></div>';
 h+='<div class="fi-l" style="margin-top:10px">'+(p.ici?'En '+esc(lgNom(LG)):'Toutes compétitions')+' cette saison</div>';
