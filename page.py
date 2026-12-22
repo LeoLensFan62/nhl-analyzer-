@@ -253,13 +253,25 @@ return '<table class="rq-ctx"><tr><th></th><th>'+esc(a.ext)+'</th><th>'+esc(a.do
 function rqJp(J,X,i,v,poste){var b=0;[10,20,30,40,50].forEach(function(s,j){if(v>=s)b=j+1;});var c=((J.cal||[])[i]||[])[b]||1,m=/(\d)/.exec(poste||''),n=m?+m[1]:0,
 ln=n===1?'l1':(n===2?'l2':(n>=3?'l34':'')),ml=ln?(((J.ln||{})[ln]||[1,1,1])[i]||1):1;if(/^Def/.test(poste||''))ml*=(((J.ln||{}).D||[1,1,1])[i]||1);
 var r=Math.round(v*c*X.m[i]*ml);return Math.max(Math.max(1,Math.round(v/2)),Math.min(Math.min(95,v*2),r));}
+var RJV=[[1.15,'bien plus souvent'],[1.04,'un peu plus souvent'],[0.9601,'comme d&#39;habitude'],[0.85,'un peu moins souvent'],[-1,'bien moins souvent']];
+function rqMot(m){for(var i=0;i<RJV.length;i++)if(m>=RJV[i][0])return RJV[i][1];return RJV[RJV.length-1][1];}
+function rqCl(m){return m>=1.04?'up':(m<=0.96?'dn':'');}
+/* les % joueurs du match, en clair : un avis par equipe, le pourquoi, puis le % a retenir pour chaque joueur */
 function rqJ(a){var J=a.rq.j,h='';[['e',a.ext,a.je],['d',a.dom,a.jd]].forEach(function(s){var X=J[s[0]];if(!X)return;
-h+='<div class="rq-jt"><b>'+esc(s[1])+'</b>'+[['Buteurs',0],['Passeurs',1],['Points',2]].map(function(t){var m=X.m[t[1]];return '<span class="rq-m '+(m>=1.04?'up':(m<=0.96?'dn':''))+'">'+t[0]+' &times;'+fjN(m.toFixed(2))+'</span>';}).join('')+'</div>';
-var why=(X.k||[]).filter(function(z){return Math.abs(z[1]-1)>=0.02;}).slice(0,4).map(function(z){return '<span class="'+(z[1]>1?'up':'dn')+'">'+(z[1]>1?'&#9650; ':'&#9660; ')+(RJL[z[0]]||esc(z[0]))+(z[2]>=30?'':' <i>a priori</i>')+'</span>';}).join('');
-if(why)h+='<div class="rq-jw">'+why+'</div>';
-[['but',0,'Buteur'],['point',2,'Point']].forEach(function(t){var L=(s[2]||[]).filter(function(p){return p[t[0]]!=null&&p.id!=null&&!p.ab;}).sort(function(p,q){return q[t[0]]-p[t[0]];}).slice(0,3);if(!L.length)return;
-h+='<div class="rq-jl"><i>'+t[2]+'</i>'+L.map(function(p){var v=p.b0?p.b0[t[1]]:p[t[0]],r=p.b0?p[t[0]]:rqJp(J,X,t[1],v,p.poste);return '<span><span class="pl" data-pid="'+esc(String(p.id))+'">'+esc(shortN(p.nom))+'</span> '+v+'%'+(r!==v?' &rarr; <b class="'+(r>v?'up':'dn')+'">&asymp;'+r+'%</b>':'')+'</span>';}).join('')+'</div>';});});
-return h+'<div class="small">&times;1 = comme d&#39;habitude. &times;1,10 = dans ce match, les % de l&#39;équipe ont tendance à passer 10 % plus souvent. &laquo; a priori &raquo; = pas encore vérifié sur assez de matchs.</div>';}
+var moy=(X.m[0]+X.m[1]+X.m[2])/3,cl=rqCl(moy),t=S.eq[s[1]]||{};
+h+='<div class="rqj"><div class="rqj-h"><b>'+esc(s[1])+'</b>'+(t.nom&&t.nom!==s[1]?'<span>'+esc(t.nom)+'</span>':'')+'</div>';
+h+='<div class="rqj-v '+cl+'">'+(cl==='up'?'&#128200; Bon match pour ses joueurs':(cl==='dn'?'&#128201; Match plus dur pour ses joueurs':'&#10134; Match normal pour ses joueurs'))+'</div>'+
+'<div class="rqj-e">'+(cl==='up'?'D&#39;après les matchs déjà joués, dans ce genre de match, leurs % passent <b>plus souvent</b> que prévu.':
+(cl==='dn'?'D&#39;après les matchs déjà joués, dans ce genre de match, leurs % passent <b>moins souvent</b> que prévu.':'Dans ce genre de match, leurs % passent à peu près comme prévu.'))+'</div>';
+h+='<div class="rqj-m">'+[['Buts',0],['Passes',1],['Points',2]].map(function(z){var m=X.m[z[1]];return '<span class="'+rqCl(m)+'">'+z[0]+' : <b>'+rqMot(m)+'</b></span>';}).join('')+'</div>';
+var K=(X.k||[]).filter(function(z){return Math.abs(z[1]-1)>=0.02;}).slice(0,4),
+pq=function(up){var L=K.filter(function(z){return (z[1]>1)===up;});return L.length?'<div class="rqj-w '+(up?'up':'dn')+'"><b>'+(up?'&#9650; Ce qui fait monter':'&#9660; Ce qui fait baisser')+' :</b> '+L.map(function(z){return (RJL[z[0]]||esc(z[0]))+(z[2]>=30?'':' <i>(à confirmer)</i>');}).join(', ')+'</div>':'';};
+h+=pq(false)+pq(true);
+[['but',0,'Chances de marquer un but'],['point',2,'Chances de faire un point (but ou passe)']].forEach(function(u){var L=(s[2]||[]).filter(function(p){return p[u[0]]!=null&&p.id!=null&&!p.ab;}).sort(function(p,q){return q[u[0]]-p[u[0]];}).slice(0,3);if(!L.length)return;
+h+='<div class="rqj-l"><i>'+u[2]+'</i>'+L.map(function(p){var v=p.b0?p.b0[u[1]]:p[u[0]],r=p.b0?p[u[0]]:rqJp(J,X,u[1],v,p.poste);
+return '<div class="rqj-p"><span class="pl" data-pid="'+esc(String(p.id))+'">'+esc(shortN(p.nom))+'</span><span class="rqj-pc">'+(r!==v?'<small>au lieu de '+v+' %</small>':'')+'<b class="'+(r>v?'up':(r<v?'dn':''))+'">'+r+' %</b></span></div>';}).join('')+'</div>';});
+h+='</div>';});
+return h+'<div class="small rqj-n">Le % en gras est celui à retenir. Le petit % «&nbsp;au lieu de&nbsp;» est le calcul de base : le site le corrige avec ce qu&#39;il a vu sur les matchs déjà joués dans les mêmes situations. «&nbsp;à confirmer&nbsp;» = pas encore vu sur assez de matchs.</div>';}
 function rqHtml(a){var R=a&&a.rq;if(!R)return '<div class="small">Analyse indisponible pour ce match.</div>';var lg=fiabLg(),F=FIAB[lg];if(F===undefined)loadFiab(lg);
 var fav=R.fav==='d'?a.dom:a.ext,ft=S.eq[fav]||{},dif=R.pr-R.p;
 var h='<div class="rq-top"><div class="rq-big nv'+R.nv+'"><b>'+R.pr+'%</b><span>réaliste</span></div><div class="rq-sum">Favori annoncé : <b>'+esc(ft.nom||fav)+' '+R.p+' %</b>.<br>'+
@@ -275,7 +287,7 @@ var L=R.f||[];if(!L.length)h+='<div class="small">Rien de particulier.</div>';
 L.forEach(function(x){var k=x[0],v=x[1],n=x[2]||0,c=v>=0.3?'up':(v<=-0.3?'dn':'nt'),d=rqDet(k,a);
 h+='<div class="rq-f '+c+'"><span class="rq-ar">'+(c==='up'?'&#9650;':(c==='dn'?'&#9660;':'&bull;'))+'</span><span class="rq-fl">'+(RQL[k]||esc(k))+(d?'<small>'+d+'</small>':'')+'</span><span class="rq-fv">'+(c==='nt'?'sans effet':rqPt(v))+'<small>'+(n>=30?'vérifié sur '+n+' matchs':'a priori'+(n?' ('+n+' matchs)':''))+'</small></span></div>';});
 h+='<div class="fi-l">Le contexte</div>'+rqCtx(a);
-if(R.j)h+='<div class="fi-l">Les % joueurs de ce match</div>'+rqJ(a);
+if(R.j)h+='<div class="fi-l">Les chances des joueurs dans ce match</div>'+rqJ(a);
 return h+'<details class="fj-how"><summary>Comment c&#39;est calculé</summary><div class="small"><p><b>1.</b> Le % de base vient des buts attendus des deux équipes : attaque, défense, gardiens, domicile, fatigue.</p><p><b>2.</b> Avant chaque match, le site garde ce % avec le contexte : classement, course aux séries, forme sur 10 matchs, attaque et défense. Après le match, il note qui a gagné et qui a marqué.</p><p><b>3.</b> Pour chaque situation, il compare ce qui est arrivé à ce qui était annoncé. Si les favoris fatigués gagnent moins souvent que prévu, cette situation compte en négatif.</p><p><b>4.</b> Tant qu&#39;une situation a moins de 30 matchs suivis, son effet est une estimation de départ prudente (&laquo; a priori &raquo;), corrigée petit à petit par les vrais résultats.</p><p><b>Risque :</b> faible si le % réaliste est d&#39;au moins 68 %, modéré de 58 à 67 %, élevé en dessous. Même un risque faible n&#39;est jamais une certitude.</p></div></details>';}
 function rqLabel(a,op){var R=a.rq,fav=R.fav==='d'?a.dom:a.ext;return '<b>'+(op?'&#9662;':'&#9656;')+' Risque <i class="rq-nv nv'+R.nv+'">'+RQN[R.nv]+'</i></b><span>'+esc(fav)+' '+R.p+'% &rarr; &asymp;'+R.pr+'% réaliste</span>';}
 function rqBox(a,key){if(!a||!a.rq)return '';var k='rq'+key,op=!!rqOpen[k];RQX[k]={a:a,kp:S.kp||''};

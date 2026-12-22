@@ -622,6 +622,33 @@ table.gl10,table.ptab,table.stand{width:100%;border-collapse:collapse;font-size:
 .rq-jl{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px}
 .rq-jl>i{flex:0 0 100%;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
 .rq-jl .pl{cursor:pointer;font-weight:600}
+.rqj{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.rqj-h{display:flex;align-items:baseline;gap:8px;min-width:0}
+.rqj-h b{font-size:15px}
+.rqj-h span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rqj-v{margin-top:6px;font-size:14px;font-weight:800;line-height:1.3;color:var(--fg2)}
+.rqj-e{margin-top:2px;font-size:12px;line-height:1.35;color:var(--muted)}
+.rqj-e b{color:var(--fg2)}
+.rqj-v.up{color:var(--ok)}
+.rqj-v.dn{color:var(--bad)}
+.rqj-m{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:6px;font-size:12px;color:var(--muted)}
+.rqj-m b{font-weight:700;color:var(--fg2)}
+.rqj-m .up b{color:var(--ok)}
+.rqj-m .dn b{color:var(--bad)}
+.rqj-w{margin-top:4px;font-size:12px;line-height:1.35;color:var(--fg2)}
+.rqj-w.up b{color:var(--ok)}
+.rqj-w.dn b{color:var(--bad)}
+.rqj-w i{font-style:normal;color:var(--dim)}
+.rqj-l{margin-top:10px}
+.rqj-l>i{display:block;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-bottom:2px}
+.rqj-p{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 0;border-top:1px solid var(--line)}
+.rqj-p .pl{cursor:pointer;font-weight:600;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rqj-pc{white-space:nowrap}
+.rqj-pc small{margin-right:8px;font-size:11px;color:var(--dim)}
+.rqj-pc b{font-size:15px;font-weight:800}
+.rqj-pc b.up{color:var(--ok)}
+.rqj-pc b.dn{color:var(--bad)}
+.rqj-n{margin-top:8px}
 .rq-cnt{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
 .rq-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;width:100%;margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--panel2);color:var(--fg);font-size:13px;text-align:left}
 .rq-row.on{border-color:var(--acc)}
