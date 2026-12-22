@@ -333,7 +333,7 @@ def nhl_compo(gid, dom, ext, gardiens=None):
             for x in ((gi.get(cote) or {}).get("scratches") or []):
                 scr.append({"n": (_txt(x.get("firstName")) + " " + _txt(x.get("lastName"))).strip() or _txt(x.get("name")),
                             "s": "Écarté du match", "lieu": "", "retour": "", "com": ""})
-            if mes:
+            if mes and (len(mes) <= 20 or etat not in ("FUT", "PRE", "")):      # (avant la feuille de match, la NHL donne tout l'effectif : 22 ou 23 noms)
                 J = [{"id": s.get("playerId"), "n": (_txt(s.get("firstName")) + " " + _txt(s.get("lastName"))).strip(),
                       "no": s.get("sweaterNumber"), "pos": _pos(s.get("positionCode")), "ph": s.get("headshot") or ""} for s in mes]
                 equipes.append({"c": c, "statut": "officielle", "groupes": _grouper(J), "absents": scr + (bl.get(c) or []),

@@ -750,7 +750,73 @@ def _hors18(c,xg,bpm,team=None):
     for q in out: q["rs"]=1
     out.sort(key=lambda q:-(q.get("point") or 0))
     return out[:20]
+# ===================== NHL : LE NOUVEAU CALCUL (appris sur les saisons passees, voir nhl_match.py) =====================
+NC_V=2            # version du calcul notee avec chaque pronostic suivi (vide ou 1 : ancien calcul)
+_nc_t={"utc":{},"eff":0.0,"co":{}}
+def nc_ok():
+    """Le nouveau calcul est-il pret ? (la memoire est lue au 1er appel)"""
+    try: return nhl_match is not None and nhl_memoire.charge() and nhl_match.pret()
+    except Exception as e:
+        print("nouveau calcul NHL KO",type(e).__name__,e); return False
+def _vc(lg):
+    """Version du calcul en service : on n'apprend (et on ne juge) que sur les pronostics faits avec elle."""
+    return NC_V if lg=="nhl" and nc_ok() else 1
+def nc_effectif(t):
+    """Effectif officiel d'une equipe (fiches joueurs, relues toutes les 6 h) : {id: {n, p}}, ou None s'il n'est pas encore lu."""
+    R_=_ros.get(t)
+    if R_ and R_[1]: return {int(x["id"]):{"n":x.get("n") or "?","p":x.get("p") or "C"} for x in R_[1] if x.get("id")}
+    if time.time()-_nc_t["eff"]>300:
+        _nc_t["eff"]=time.time(); threading.Thread(target=lambda: safe(players_index),daemon=True).start()
+    return None
+NC_COMPO_AV=40*60      # composition officielle : demandee a la NHL seulement dans les 40 minutes avant le match
+def nc_compo(gid):
+    """Composition officielle (les 20 joueurs annonces par equipe) : {equipe: {ids}}, ou None tant que la NHL ne l'a pas publiee."""
+    k=str(gid); c=_nc_t["co"].get(k); now=time.time()
+    if c and (c[1] is not None or now-c[0]<170): return c[1]
+    try: deb=datetime.fromisoformat(str(_nc_t["utc"].get(k) or "").replace("Z","+00:00")).timestamp()
+    except Exception: return None
+    if not deb-NC_COMPO_AV<=now<=deb+4*3600: return None
+    r=None
+    try: r=nhl_match.composition(getj(NHL+"/gamecenter/"+k+"/play-by-play",tries=1,timeout=8))
+    except Exception as e: print("composition NHL KO",k,type(e).__name__,str(e)[:80])
+    _nc_t["co"][k]=(now,r)
+    if len(_nc_t["co"])>200: _nc_t["co"]={x:v for x,v in _nc_t["co"].items() if now-v[0]<86400}
+    return r
+def nc_apres():
+    """La memoire vient de lire de nouveaux matchs : les analyses sont refaites au prochain passage."""
+    _cache["t"]=0.0; _av["t"]=0.0
+def nc_vide(cle):
+    """Oublie les pronostics figes des vieilles soirees (cles « nf:AAAA-MM-JJ » avant celle-ci)."""
+    try: DB.q("DELETE FROM kv WHERE k>='nf:' AND k<?",(cle,))
+    except Exception as e: print("nettoyage KO",type(e).__name__)
+def nhl_neuf(dom,ext,heure,cl,extra=None,cal=None):
+    """Analyse d'un match NHL avec le nouveau calcul, ou None (l'ancien calcul prend alors le relais)."""
+    x=extra or {}
+    if not x.get("id") or not x.get("night") or not nc_ok(): return None
+    _nc_t["utc"][str(x["id"])]=x.get("utc") or ""
+    if len(_nc_t["utc"])>400: _nc_t["utc"]={str(x["id"]):x.get("utc") or ""}
+    r=nhl_match.match(dom,ext,x["id"],x["night"],x.get("gt") or 2,x.get("utc"),cl,cal,_blesses_nhl())
+    if not r: return None
+    r["heure"]=heure; r.update(x); return r
+def nc_preuve(quoi=None):
+    """Ce que le nouveau calcul a donne sur des matchs rejoues, jamais vus pendant l'apprentissage (tableaux de l'onglet Fiabilite)."""
+    if not nc_ok(): return None
+    P=nhl_memoire.M.get("P")
+    if not isinstance(P,dict): return None
+    if quoi: return P.get(quoi)
+    return dict(P,etu=nhl_memoire.M["E"].nb,jusq=nhl_memoire._iso(nhl_memoire.M["E"].date))
+def _nc_tranche(k,v):
+    """Ligne de la preuve (matchs rejoues) pour ce type de pari et ce % : [de, a, cas, annonce, arrive] ou None."""
+    K_=(nc_preuve("k") or {}).get(k) or {}
+    for z in K_.get("tf") or K_.get("tr") or []:
+        if z[0]<=v<z[1] or (z[1]>=100 and v>=z[0]): return z
+    return None
 def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None,lg="nhl"):
+    if lg=="nhl":
+        try: r=nhl_neuf(dom,ext,heure,cl,extra,(ctx or {}).get("cal"))
+        except Exception as e:
+            r=None; print("nouveau calcul NHL KO",dom,ext,type(e).__name__,e)
+        if r: return r
     d=eq[dom]; x=eq[ext]
     gd=cl.get(dom,{}).get("g"); ge=cl.get(ext,{}).get("g")
     ctx=ctx or {}
@@ -828,7 +894,7 @@ def avenir_data():
     try: rm=repos_map(tous)
     except Exception: rm={}
     return [{"date":dt_,"games":[analyse_match(dom,ext,heure,eq,cl,dict({"jour":jour,"id":gid,"utc":iso,"night":dt_},**gi),
-                                               {"rd":rm.get((dom,dt_)),"re":rm.get((ext,dt_))}) for dom,ext,heure,jour,iso,gid,gi in gl]} for dt_,gl in plan]
+                                               {"rd":rm.get((dom,dt_)),"re":rm.get((ext,dt_)),"cal":tous}) for dom,ext,heure,jour,iso,gid,gi in gl]} for dt_,gl in plan]
 _av={"t":0.0,"d":None,"ttl":1800}; _lk_av=threading.Lock()
 def avenir_cached():
     if _av["d"] is not None and time.time()-_av["t"]<_av["ttl"]: return _av["d"]
@@ -838,7 +904,7 @@ def avenir_cached():
         except Exception as e:
             print("matchs a venir KO",e); d=None
         if d is None: return _av["d"]
-        full=all(g["je"] and g["jd"] for day in d for g in day["games"])
+        full=all(g["je"] and g["jd"] and not g.get("fz") for day in d for g in day["games"])
         _av["d"]=d; _av["t"]=time.time(); _av["ttl"]=1800 if full else 180
         return d
 def _clk_info(m):
@@ -908,11 +974,13 @@ def get_data():
             for t in fu: cl[t]=fu[t].result()
     for ab in cl:
         if ab in eq: eq[ab]["last5"]=cl[ab].get("last5",[])
-    try: rm=repos_map(nhl_recents()+[(night,dom,ext) for dom,ext,_h,_g,_i,gi in base if gi.get("gt") in (None,3)])
+    cal_=[]
+    try:
+        cal_=nhl_recents()+[(night,dom,ext) for dom,ext,_h,_g,_i,gi in base if gi.get("gt") in (None,3)]; rm=repos_map(cal_)
     except Exception as e:
         print("repos KO",e); rm={}
     an=[analyse_match(dom,ext,heure,eq,cl,dict({"id":gid,"utc":iso,"night":night},**gi),
-                      {"rd":rm.get((dom,night)),"re":rm.get((ext,night))}) for dom,ext,heure,gid,iso,gi in base]
+                      {"rd":rm.get((dom,night)),"re":rm.get((ext,night)),"cal":cal_}) for dom,ext,heure,gid,iso,gi in base]
     def lead(c): return [{"nom":txt(p.get("lastName"),"?"),"prenom":txt(p.get("firstName"),""),"eq":txt(p.get("teamAbbrev"),""),"val":p.get("value",0),"photo":p.get("headshot",""),"id":p.get("id")} for p in ld.get(c,[])]
     return {"night":night,"eq":eq,"an":an,"but":lead("goals"),"pas":lead("assists"),"live":get_scores_cached(),"maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M")}
 
@@ -1022,6 +1090,11 @@ try:
 except Exception as _e:
     compos = None
     print("Compositions indisponibles (fichier compos.py absent ?) :", _e)
+try:      # NHL : calcul appris sur les saisons passees (nhl_calcul.py, nhl_memoire.py, nhl_match.py, nhl_depart.json). Sans eux, l'ancien calcul continue.
+    import nhl_calcul, nhl_memoire, nhl_match
+except Exception as _e:
+    nhl_calcul = nhl_memoire = nhl_match = None
+    print("Nouveau calcul NHL indisponible (fichiers nhl_*.py absents ?) :", type(_e).__name__, _e)
 
 # ===================== KHL : etape 1 = test de connexion a l'API de l'appli mobile KHL =====================
 KHL_API="https://khl.api.webcaster.pro/api/khl_mobile"
@@ -1683,6 +1756,9 @@ class Store:
         for t_ in ("prev","pj"):
             try: self._run("ALTER TABLE "+t_+" ADD COLUMN IF NOT EXISTS cx TEXT" if self.pg else "ALTER TABLE "+t_+" ADD COLUMN cx TEXT")
             except Exception: pass   # deja la
+        for t_,c_,ty_ in (("prev","vc","INTEGER"),("pj","vc","INTEGER"),("pj","ct","TEXT")):     # vc : version du calcul ; ct : cotes Unibet du joueur juste avant le match
+            try: self._run("ALTER TABLE "+t_+" ADD COLUMN "+("IF NOT EXISTS " if self.pg else "")+c_+" "+ty_)
+            except Exception: pass   # deja la
     def _run(self,q,args=(),fetch=None):
         if self.pg: q=q.replace("?","%s")
         cur=self.cx.cursor()
@@ -1867,6 +1943,15 @@ def settle(force=False):
         _lk_settle.release()
 # ---- suivi des pronostics : on garde le % d'avant match, puis le resultat ----
 def _clef(m): return (m.get("night") or "")+"|"+(m.get("ext") or "")+"@"+(m.get("dom") or "")
+_pv_vu={}
+def _debut_utc(a):
+    """Heure de debut d'un match (UTC), ou None."""
+    try:
+        d=datetime.fromisoformat(str((a or {}).get("utc") or "").replace("Z","+00:00"))
+        return d if d.tzinfo is not None else d.replace(tzinfo=timezone.utc)
+    except Exception: return None
+def _commence(a):
+    d=_debut_utc(a); return d is None or datetime.now(timezone.utc)>=d
 def suivi_une(lg,an,live,nuit,eq=None):
     """Enregistre les pronostics du jour (avec le contexte : classement, enjeux, forme...), puis note qui a gagne."""
     n_ins=n_maj=0
@@ -1876,10 +1961,15 @@ def suivi_une(lg,an,live,nuit,eq=None):
         print("suivi contexte KO",lg,e); C={}
     for a in an or []:
         gid=_clef({"night":a.get("night") or nuit,"ext":a.get("ext"),"dom":a.get("dom")})
-        cx=_jz(_cx_match(C,a.get("dom"),a.get("ext"),a.get("rd"),a.get("re"),a.get("xd"),a.get("xe")))
+        if a.get("ap"): continue      # calcule apres le debut du match : ce n'est pas un vrai pronostic
+        cx=_jz(_cx_match(C,a.get("dom"),a.get("ext"),a.get("rd"),a.get("re"),a.get("xd"),a.get("xe"))); neuf=NC_V if a.get("nc") else None; pd_=int(round(a.get("pd") or 50))
         try:
-            DB.q("INSERT INTO prev(lg,gid,night,dom,ext,pd,res,created,cx) VALUES(?,?,?,?,?,?,NULL,?,?) ON CONFLICT DO NOTHING",
-                 (lg,gid,a.get("night") or nuit,a.get("dom"),a.get("ext"),int(round(a.get("pd") or 50)),int(time.time()),cx))
+            DB.q("INSERT INTO prev(lg,gid,night,dom,ext,pd,res,created,cx,vc) VALUES(?,?,?,?,?,?,NULL,?,?,?) ON CONFLICT DO NOTHING",
+                 (lg,gid,a.get("night") or nuit,a.get("dom"),a.get("ext"),pd_,int(time.time()),cx,neuf))
+            if neuf and not _commence(a):      # NHL : le % peut encore bouger avant le match (absent, gardien annonce) -> c'est le dernier qui compte
+                if _pv_vu.get(gid)!=pd_:
+                    DB.q("UPDATE prev SET pd=?,vc=? WHERE lg=? AND gid=? AND res IS NULL AND (pd<>? OR COALESCE(vc,1)<>?)",(pd_,neuf,lg,gid,pd_,neuf)); _pv_vu[gid]=pd_
+                    if len(_pv_vu)>500: _pv_vu.clear()
             if cx: DB.q("UPDATE prev SET cx=? WHERE lg=? AND gid=? AND cx IS NULL AND res IS NULL",(cx,lg,gid))
             n_ins+=1
         except Exception as e:
@@ -1903,6 +1993,9 @@ def suivi():
         suivi_une("nhl",an_,get_scores_cached(),nuit,d.get("eq"))
         pj_enregistre("nhl",an_,d.get("eq"),nuit)
     except Exception as e: print("suivi NHL KO",e)
+    if nc_ok():
+        try: nhl_match.garde()      # les pronostics d'avant match (figes au coup d'envoi) survivent a un redemarrage du site
+        except Exception as e: print("pronostics figes KO",type(e).__name__,e)
     try:
         kc=k_cached()
         if kc and kc.get("K"):
@@ -1928,8 +2021,8 @@ TRANCHES=((50,60),(60,70),(70,80),(80,101))
 def fiabilite(lg=None,n=300):
     """Taux de reussite reel du favori annonce, en tout et par tranche de confiance."""
     try:
-        if lg: rows=DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL AND lg=? ORDER BY night DESC,created DESC LIMIT ?",(lg,n),"all")
-        else: rows=DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL ORDER BY night DESC,created DESC LIMIT ?",(n,),"all")
+        if lg: rows=DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL AND lg=? AND COALESCE(vc,1)=? ORDER BY night DESC,created DESC LIMIT ?",(lg,_vc(lg),n),"all")
+        else: rows=DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL AND (lg<>'nhl' OR COALESCE(vc,1)=?) ORDER BY night DESC,created DESC LIMIT ?",(_vc("nhl"),n),"all")
     except Exception as e:
         print("fiabilite KO",e); return None
     L=[]
@@ -1948,13 +2041,26 @@ def fiabilite(lg=None,n=300):
             tr.append({"a":a,"b":min(b,100),"n":len(sub),"taux":round(100.0*sum(1 for _p,ok_ in sub if ok_)/len(sub)),
                        "attendu":round(sum(p for p,_o in sub)/len(sub))})
     out["tranches"]=tr
-    if lg:
+    if lg and _vc(lg)==1:      # (NHL, nouveau calcul : les effets sont mesures sur les saisons passees, voir nc_preuve)
         try:
             mm=risque_modele(lg)["m"]; out["fac"]=mm["S"]; out["b5"]=mm["bandes"]; out["nc"]=mm["nc"]
         except Exception as e: print("fiabilite facteurs KO",e)
     return out
 # ---- suivi des % JOUEURS (buteur, passeur, point) : le % d'avant match, puis ce qui s'est passe ----
-_pj_vu=set(); _pj_essai={}; _pj_cache={}
+_pj_vu=set(); _pj_essai={}; _pj_cache={}; _pj_etape={}
+PJ_MAJ=("ON CONFLICT(lg,gid,pid) DO UPDATE SET "+",".join("%s=excluded.%s"%(c_,c_) for c_ in "night mid nom eq opp dom pos ln xg obcm osv rep orep pw pb pa pp created pep fb fa fp cb ca cp vc ct".split())+
+        " WHERE pj.jou IS NULL")
+def _ub_cotes_match(mid):
+    """Paris joueurs Unibet deja lus pour ce match ({} si rien) : gardes avec le suivi, pour mesurer un jour qui du site ou des cotes voit le plus juste."""
+    try:
+        M=(_ub.get("ev") or {}).get(mid)
+        return M if M and M.get("p") else {}
+    except Exception: return {}
+def _ub_cotes_joueur(M,nom):
+    try:
+        o=_ub_joueur(M,nom or ""); d={k_:round(float(o[k_]),2) for k_ in ("b","a","p","2") if o and o.get(k_)}
+        return json.dumps(d,separators=(",",":")) if d else None
+    except Exception: return None
 def _ligne(poste):
     m=re.search(r"(\d)",poste or "")
     return int(m.group(1)) if m else None
@@ -1969,16 +2075,19 @@ def pj_enregistre(lg,an,eq,nuit):
     for a in an or []:
         mid=a.get("id")
         if not mid: continue
-        gid=_clef({"night":a.get("night") or nuit,"ext":a.get("ext"),"dom":a.get("dom")})
-        if (lg,gid) in _pj_vu: continue
+        gid=_clef({"night":a.get("night") or nuit,"ext":a.get("ext"),"dom":a.get("dom")}); neuf=lg=="nhl" and bool(a.get("nc"))
+        if a.get("ap") or ((lg,gid) in _pj_vu and not neuf): continue
         try:
             dep=datetime.fromisoformat(str(a.get("utc") or "").replace("Z","+00:00"))
             if dep.tzinfo is None: dep=dep.replace(tzinfo=timezone.utc)
+            if neuf:      # NHL : garde a la 1re vue, puis remplace par les derniers % d'avant match (45 puis 15 minutes avant)
+                av_=(dep-datetime.now(timezone.utc)).total_seconds()/60.0; et_=2 if av_<=15 else (1 if av_<=45 else 0)
+                if av_<=0 or _pj_etape.get(gid,-1)>=et_: continue
             if datetime.now(timezone.utc)>dep+timedelta(minutes=5): continue   # deja commence : trop tard pour un vrai pronostic
             if a.get("fz") and datetime.now(timezone.utc)<dep-timedelta(minutes=45): continue   # % final pas encore complet : on attend un peu
         except Exception:
             continue
-        pd_=a.get("pd") or 50; n=0; PEP=a.get("pep") or {}
+        pd_=a.get("pd") or 50; n=0; PEP=a.get("pep") or {}; t_=int(time.time()); CT=_ub_cotes_match(mid) if neuf else {}
         try: C=ctx_ligue(lg,eq)
         except Exception: C={}
         for cote,L in (("d",a.get("jd")),("e",a.get("je"))):
@@ -1995,11 +2104,11 @@ def pj_enregistre(lg,an,eq,nuit):
                     bs=(b0[0],b0[1],b0[2]) if b0 else (p.get("but"),p.get("passe"),p.get("point"))
                     fi=(int(p.get("but") or 0),int(p.get("passe") or 0),int(p.get("point") or 0)) if b0 else (None,None,None)
                     c0=p.get("c0") if b0 and isinstance(p.get("c0"),list) and len(p.get("c0"))>=3 else fi
-                    DB.q("INSERT INTO pj(lg,gid,pid,night,mid,nom,eq,opp,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,jou,created,pep,fb,fa,fp,cb,ca,cp) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                    DB.q("INSERT INTO pj(lg,gid,pid,night,mid,nom,eq,opp,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,jou,created,pep,fb,fa,fp,cb,ca,cp,vc,ct) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,?,?,?,?,?,?,?,?,?,?) "+(PJ_MAJ if neuf else "ON CONFLICT DO NOTHING"),
                          (lg,gid,str(p["id"]),a.get("night") or nuit,str(mid),(p.get("nom") or "")[:60],moi,lui,1 if cote=="d" else 0,"D" if poste.startswith("Def") else "F",_ligne(poste),
                           float(xg or 0),float((eq.get(lui) or {}).get("bcm") or 0),_sv01(gadv),rep if isinstance(rep,int) else None,orep if isinstance(orep,int) else None,
-                          int(round(pd_ if cote=="d" else 100-pd_)),int(bs[0] or 0),int(bs[1] or 0),int(bs[2] or 0),int(time.time()),pep_ or None,fi[0],fi[1],fi[2],
-                          None if c0[0] is None else int(c0[0]),None if c0[1] is None else int(c0[1]),None if c0[2] is None else int(c0[2])))
+                          int(round(pd_ if cote=="d" else 100-pd_)),int(bs[0] or 0),int(bs[1] or 0),int(bs[2] or 0),t_,pep_ or None,fi[0],fi[1],fi[2],
+                          None if c0[0] is None else int(c0[0]),None if c0[1] is None else int(c0[1]),None if c0[2] is None else int(c0[2]),NC_V if neuf else None,_ub_cotes_joueur(CT,p.get("nom")) if CT else None))
                     n+=1
                 except Exception as e:
                     print("suivi joueurs KO",lg,e); return
@@ -2007,6 +2116,11 @@ def pj_enregistre(lg,an,eq,nuit):
             if cxj and L:
                 try: DB.q("UPDATE pj SET cx=? WHERE lg=? AND gid=? AND eq=? AND cx IS NULL",(cxj,lg,gid,moi))
                 except Exception as e: print("suivi joueurs contexte KO",lg,e)
+        if neuf and n>=20:      # les joueurs sortis de la liste depuis la 1re vue (forfait, remplacant) ne sont plus des pronostics
+            _pj_etape[gid]=et_
+            try: DB.q("DELETE FROM pj WHERE lg=? AND gid=? AND jou IS NULL AND created<?",(lg,gid,t_))
+            except Exception as e: print("suivi joueurs menage KO",type(e).__name__)
+            if len(_pj_etape)>500: _pj_etape.clear()
         if n: _pj_vu.add((lg,gid))
         if len(_pj_vu)>3000: _pj_vu.clear()
 def pj_resultat(lg,mid):
@@ -2108,8 +2222,9 @@ def fiab_joueurs(lg):
     c=_pj_cache.get(lg)
     if c and time.time()-c[0]<600: return c[1]
     try:
-        rows=DB.q("SELECT nom,eq,opp,night,dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid,pep,cx,fb,fa,fp FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 30000",(lg,),"all") or []
-        att=DB.q("SELECT COUNT(*) FROM pj WHERE lg=? AND jou IS NULL",(lg,),"one")
+        neuf=_vc(lg)==NC_V
+        rows=DB.q("SELECT nom,eq,opp,night,dom,pos,ln,xg,obcm,osv,rep,orep,pw,"+("fb,fa,fp" if neuf else "pb,pa,pp")+",g,a,pid,pep,cx,"+("NULL,NULL,NULL" if neuf else "fb,fa,fp")+" FROM pj WHERE lg=? AND jou=1 AND COALESCE(vc,1)=? ORDER BY night DESC LIMIT 30000",(lg,_vc(lg)),"all") or []
+        att=DB.q("SELECT COUNT(*) FROM pj WHERE lg=? AND jou IS NULL AND COALESCE(vc,1)=?",(lg,_vc(lg)),"one")
     except Exception as e:
         print("fiabilite joueurs KO",e); return None
     R=[{"nom":r[0],"eq":r[1],"opp":r[2],"night":r[3],"dom":r[4],"pos":r[5],"ln":r[6],"xg":r[7],"obcm":r[8],"osv":r[9],"rep":r[10],"orep":r[11],"pw":r[12],
@@ -2176,7 +2291,7 @@ def fiab_joueurs(lg):
                     attendu=sum(x["p"][i] for x in L)/100.0
                     hab.append({"n":L[0]["nom"],"eq":L[0]["eq"],"pid":pid,"fois":ok_,"sur":len(L),"att":round(100*attendu/len(L)),"reel":round(100.0*ok_/len(L)),"ratio":round(ok_/attendu,2) if attendu else None})
             T["habitues"]=sorted(hab,key=lambda h:(-(h["ratio"] or 0),-h["fois"]))[:6]
-        if i<3:
+        if i<3 and not neuf:
             try:
                 MJ=risque_modele(lg)["j"]; T["rq"]=MJ["t"][i]["S"]; T["rqn"]=MJ.get("nc",0)
             except Exception as e: print("fiabilite joueurs facteurs KO",e)
@@ -2227,7 +2342,7 @@ def pep_modele(lg):
     if c and time.time()-c[0]<600: return c[1]
     M={"n":0,"Q":None,"t":{}}
     try:
-        rows=DB.q("SELECT dom,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid,gid,eq FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 20000",(lg,),"all") or []
+        rows=DB.q("SELECT dom,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid,gid,eq FROM pj WHERE lg=? AND jou=1 AND COALESCE(vc,1)=1 ORDER BY night DESC LIMIT 20000",(lg,),"all") or []
     except Exception as e:
         print("pepites lecture KO",e); rows=[]
     R=[{"dom":r[0],"ln":r[1],"xg":r[2],"obcm":r[3],"osv":r[4],"rep":r[5],"orep":r[6],"pw":r[7],"p":(int(r[8] or 0),int(r[9] or 0),int(r[10] or 0)),
@@ -2466,7 +2581,7 @@ def _rq_Q(R,lg):
         Q[k]=(a,b) if a is not None and b is not None else D[k]
     return Q,True
 def _rq_modele_matchs(lg):
-    try: rows=DB.q("SELECT pd,res,cx FROM prev WHERE lg=? AND res IS NOT NULL ORDER BY night DESC,created DESC LIMIT 2000",(lg,),"all") or []
+    try: rows=DB.q("SELECT pd,res,cx FROM prev WHERE lg=? AND res IS NOT NULL AND COALESCE(vc,1)=1 ORDER BY night DESC,created DESC LIMIT 2000",(lg,),"all") or []
     except Exception as e:
         print("risques matchs lecture KO",e); rows=[]
     L=[]
@@ -2516,7 +2631,7 @@ def _rq_modele_matchs(lg):
     S.sort(key=lambda d:-(d.get("eff") or 0))
     return {"n":len(L),"nc":sum(1 for x in L if x[3]),"cal":{a:round(cal[j],2) for j,(a,_b) in enumerate(RQ_BANDES)},"bandes":bandes,"F":F,"S":S,"N":N}
 def _rq_modele_joueurs(lg):
-    try: rows=DB.q("SELECT dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,cx,gid,eq FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 15000",(lg,),"all") or []
+    try: rows=DB.q("SELECT dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,cx,gid,eq FROM pj WHERE lg=? AND jou=1 AND COALESCE(vc,1)=1 ORDER BY night DESC LIMIT 15000",(lg,),"all") or []
     except Exception as e:
         print("risques joueurs lecture KO",e); rows=[]
     R=[]
@@ -2854,7 +2969,7 @@ def pj_hist(lg):
     H={}
     try:
         debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
-        for pid,pb,pa,pp,g,a in DB.q("SELECT pid,pb,pa,pp,g,a FROM pj WHERE lg=? AND jou=1 AND night>=?",(lg,debut),"all") or []:
+        for pid,pb,pa,pp,g,a in DB.q("SELECT pid,pb,pa,pp,g,a FROM pj WHERE lg=? AND jou=1 AND COALESCE(vc,1)=1 AND night>=?",(lg,debut),"all") or []:
             h=H.setdefault(str(pid),[[0,0.0],[0,0.0],[0,0.0],0]); g,a=int(g or 0),int(a or 0)
             for i,(v,ok) in enumerate(((pb,g>0),(pa,a>0),(pp,g+a>0))):
                 h[i][0]+=1 if ok else 0; h[i][1]+=min(0.95,_n(v)/100.0)
@@ -2956,7 +3071,7 @@ def fin_auto():
     o=[[0.0]*6 for _ in range(3)]; e=[[0.0]*6 for _ in range(3)]; nb=[[0]*6 for _ in range(3)]; n=0; tm=[[set() for _ in range(6)] for _ in range(3)]
     try:
         debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
-        for cb,ca,cp,g,a,gid,eq,dom in DB.q("SELECT cb,ca,cp,g,a,gid,eq,dom FROM pj WHERE lg=? AND jou=1 AND cp IS NOT NULL AND night>=? LIMIT 60000",("nhl",debut),"all") or []:
+        for cb,ca,cp,g,a,gid,eq,dom in DB.q("SELECT cb,ca,cp,g,a,gid,eq,dom FROM pj WHERE lg=? AND jou=1 AND COALESCE(vc,1)=1 AND cp IS NOT NULL AND night>=? LIMIT 60000",("nhl",debut),"all") or []:
             if cb is None or ca is None: continue
             g,a=int(g or 0),int(a or 0); n+=1
             for i,(v,ok) in enumerate(((cb,g>0),(ca,a>0),(cp,g+a>0))):
@@ -3186,8 +3301,12 @@ PEP_TK_C=2.5          # pepite d'un ticket : cote d'au moins 2,5 (une vraie gros
 PEP_TK_PE=8           # ... et au moins 8 % de chances
 PEP_TK_ESS=4          # pepites (ou paires de pepites) essayees par cote visee : on garde le ticket qui passe le plus souvent
 _pep_st={lg_:(0,0,0) for lg_ in ("nhl","khl","liiga")}      # ce soir : pepites reperees, paris possibles, avec cote Unibet
+def _mille(n): return "{:,}".format(int(n)).replace(",","\u202f")
 def _pep_mesure(lg):
     """Ce que le site a deja mesure sur toutes ses pepites (suivi des joueurs) : une phrase pour la case."""
+    if _vc(lg)==NC_V:
+        L_=[z for z in (nc_preuve("pep") or {}).values() if z and z[0]]; n=sum(z[0] for z in L_)
+        if n: return " · mesuré sur %s pépites de matchs rejoués : %d\u00a0%% sont passées, on annonçait %d\u00a0%%"%(_mille(n),int(round(sum(z[0]*z[3] for z in L_)/n)),int(round(sum(z[0]*z[2] for z in L_)/n)))
     try: F=fiab_joueurs(lg) or {}
     except Exception: F={}
     n=0; ok=0.0; att=0.0
@@ -3393,6 +3512,9 @@ def _h2_txt(fl,k,opp):
     return "\U0001F525 %d matchs de suite avec au moins 1 point contre %s"%(sp,opp)+(" (et un but lors des %d derniers)"%sg if sg>=H2_SERIE else "")
 def _h2_mesure(lg):
     """Ce que le site a deja mesure sur les joueurs en serie (pari « 1 point ou + ») : une phrase pour la section."""
+    if _vc(lg)==NC_V:
+        z=(nc_preuve("cro") or {}).get("flamme")
+        if z: return " · mesuré sur %s cas de matchs rejoués : ils passent %d\u00a0%% du temps, et notre %% annonçait déjà %d\u00a0%%. La série est donc déjà comptée dans leur niveau : elle n'ajoute presque rien"%(_mille(z[0]),int(round(z[2])),int(round(z[1])))
     try: f=(((pr_reel(lg).get("t") or {}).get("p") or {}).get("fl") or {}).get("flp")
     except Exception: f=None
     if not f or f[0]<20: return " · le site mesure match après match si ces séries passent vraiment plus souvent"
@@ -3427,7 +3549,7 @@ def pr_calib(lg="nhl"):
     C={k:[[0,0.0,0] for _ in PR_BANDES] for k,_f,_i,_l in PR_M}
     try:
         debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
-        if lg=="nhl": sql="SELECT fb,fa,fp,g,a FROM pj WHERE lg=? AND jou=1 AND fb IS NOT NULL AND fa IS NOT NULL AND fp IS NOT NULL AND night>=? LIMIT 60000"
+        if lg=="nhl": sql="SELECT fb,fa,fp,g,a FROM pj WHERE lg=? AND jou=1 AND COALESCE(vc,1)=%d AND fb IS NOT NULL AND fa IS NOT NULL AND fp IS NOT NULL AND night>=? LIMIT 60000"%_vc(lg)
         else: sql="SELECT pb,pa,pp,g,a FROM pj WHERE lg=? AND jou=1 AND pb IS NOT NULL AND pa IS NOT NULL AND pp IS NOT NULL AND night>=? LIMIT 60000"
         for fb,fa,fp,g,a in DB.q(sql,(lg,debut),"all") or []:
             g,a=int(g or 0),int(a or 0)
@@ -3439,7 +3561,8 @@ def pr_calib(lg="nhl"):
             o["t"]=time.time()-1500; return o["d"]
     _prc[lg]={"d":C,"t":time.time()}; return C
 def pr_tranches(lg="nhl"):
-    """Pour la page : par type de pari, ce que nos % de chaque tranche ont vraiment donne (30 cas suivis au moins)."""
+    """Pour la page : par type de pari, ce que nos % de chaque tranche ont vraiment donne (30 cas suivis au moins). NHL, nouveau calcul : matchs rejoues."""
+    if _vc(lg)==NC_V: return {k:[[z[0],z[1],z[3],z[4],z[2]] for z in v.get("tr") or []] for k,v in (nc_preuve("k") or {}).items()}
     C=pr_calib(lg); out={}
     for k,_f,_i,lab in PR_M:
         L=[]
@@ -3499,7 +3622,7 @@ def _rr_modele(lg):
     debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
     c3=("fb","fa","fp") if nhl else ("pb","pa","pp")      # NHL : le % final (celui des pronos) ; KHL et Liiga : le % affiche
     try:
-        rows=DB.q("SELECT pid,dom,pos,ln,xg,obcm,osv,rep,orep,pw,"+",".join(c3)+",g,a,cx,nom,opp,night,gid,eq FROM pj WHERE lg=? AND jou=1 AND "+" AND ".join(c_+" IS NOT NULL" for c_ in c3)+
+        rows=DB.q("SELECT pid,dom,pos,ln,xg,obcm,osv,rep,orep,pw,"+",".join(c3)+",g,a,cx,nom,opp,night,gid,eq FROM pj WHERE lg=? AND jou=1 AND COALESCE(vc,1)=1 AND "+" AND ".join(c_+" IS NOT NULL" for c_ in c3)+
                   " AND night>=? ORDER BY night DESC LIMIT "+str(RR_MAXL),(lg,debut),"all") or []
     except Exception as e:
         print("resultats reels lecture KO",lg,e); rows=[]
@@ -3649,6 +3772,30 @@ def _pr_why(p,k,i,R,cb,a_b):
         except Exception: pass
     if p.get("cf")==2: w.append("Calcul très fiable (confiance élevée)")
     return w[:5]
+NC_WHY=(("role","joue plus que d'habitude en ce moment"),("def","{adv} concède plus d'occasions que la moyenne"),("eq","son équipe se crée beaucoup d'occasions"),("fat","{adv} a déjà joué hier soir"),("dom","il joue à domicile"),("tal",""))
+NC_WHYM=(("fat","son équipe a déjà joué hier soir"),("def","{adv} concède peu d'occasions"),("role","joue moins que d'habitude en ce moment"),("dom","il joue à l'extérieur"))
+def _nc_tal(p,i):
+    """Pourquoi il vaut mieux que ses stats de la saison : des occasions pas converties, sinon son vrai niveau (occasions, passes, saisons passees)."""
+    ts=p.get("ts") or []; oc=p.get("oc")
+    if i==0 and len(ts)==3 and isinstance(oc,(int,float)) and oc>=ts[0]+2: return "ses occasions valaient %d buts cette saison et il n'en a marqué que %d"%(int(round(oc)),ts[0])
+    return "son vrai niveau est meilleur que ses stats de la saison"
+def _nc_pct(v): return ("%d"%round(v)) if v>=10 else ("%.1f"%v).replace(".",",")
+def _nc_why(p,k,i,R,pn,pb,c,ub,lui):
+    """NHL, nouveau calcul : les raisons du prono, en phrases simples et chiffrees."""
+    w=[]
+    if R and (R.get("n") or 0)>=5:
+        n=R["n"]; h=R["h"][i]; s="Cette saison : %s dans %d de ses %d matchs (%d\u00a0%%)"%(PR_VERBE[k],h,n,int(round(100.0*h/n)))
+        if R.get("n10",0)>=5: s+=" · %d sur ses %d derniers"%(R["h10"][i],R["n10"])
+        w.append(s)
+    if ub: w.append("Notre calcul dit %s\u00a0%%, la cote Unibet (%s) suppose %s\u00a0%% : on retient la moyenne des deux"%(_nc_pct(100*pn),("%.2f"%c).replace(".",","),_nc_pct(100*pb)))
+    j_=min(i,2); FX={z[0]:z[1+j_] for z in (p.get("fx") or []) if isinstance(z,list) and len(z)>=4}
+    P_=sorted([(FX[q],t) for q,t in NC_WHY if FX.get(q,1)>=1.03],key=lambda z:-z[0])[:3]; M_=sorted([(FX[q],t) for q,t in NC_WHYM if FX.get(q,1)<=0.95],key=lambda z:z[0])[:1]
+    if P_: w.append("Ce qui fait monter ses chances : "+", ".join(("%s (+%d\u00a0%%)"%(t.replace("{adv}",str(lui)),int(round((v-1)*100))) if t else _nc_tal(p,i)) for v,t in P_))
+    if M_: w.append("Ce qui le freine : %s (\u2212%d\u00a0%%)"%(M_[0][1].replace("{adv}",str(lui)),int(round((1-M_[0][0])*100))))
+    z=_nc_tranche(k,100*pn)
+    if z and z[2]>=100: w.append("Sur %s cas de matchs rejoués où le site disait %s, c'est passé %d\u00a0%% du temps"%(_mille(z[2]),"%d\u00a0%% ou plus"%z[0] if z[1]>=100 else "%d à %d\u00a0%%"%(z[0],z[1]),int(round(z[4]))))
+    if p.get("cf")==2: w.append("Calcul très fiable (confiance élevée)")
+    return w[:6]
 # ---------- Unibet : les joueurs et les cotes vraiment proposes ----------
 # On lit les pages publiques de unibet.fr (la page NHL, puis la page de chaque match du soir), comme un visiteur.
 # Ces pages sont permises aux robots (unibet.fr/robots.txt n'interdit que les adresses internes /api/, /lvs-api/... qu'on n'utilise pas).
@@ -3802,13 +3949,14 @@ def ub_etat(nt=None):
 _prub={"m":False,"hors":[],"nr":[],"nl":[]}
 def pr_candidats(d,now=None,lg="nhl"):
     """Tous les paris possibles ce soir (matchs pas encore commences), avec chance estimee et cote estimee."""
-    now=now or datetime.now(timezone.utc); nhl=lg=="nhl"
-    C=pr_calib(lg)
-    try: MK=pr_bilan(lg).get("mk") or {}
-    except Exception as e:
-        print("pronostics bilan KO",lg,e); MK={}
+    now=now or datetime.now(timezone.utc); nhl=lg=="nhl"; neuf=_vc(lg)==NC_V      # neuf : le % est deja juste (verifie sur des matchs rejoues), aucune correction a ajouter
+    C=pr_calib(lg) if not neuf else {k_:[[0,0.0,0] for _ in PR_BANDES] for k_,_f,_i,_l in PR_M}; MK={}      # (neuf : tableau neutre, pour un match que seul l'ancien calcul sait traiter)
+    if not neuf:
+        try: MK=pr_bilan(lg).get("mk") or {}
+        except Exception as e:
+            print("pronostics bilan KO",lg,e); MK={}
     out=[]; nm=0; att=0
-    RM=pr_reel(lg); Qr=RM.get("Q") or _pep_Q_ligue(lg,None)      # resultats reels (ce qui passe vraiment)
+    RM=pr_reel(lg) if not neuf else {}; Qr=RM.get("Q") or _pep_Q_ligue(lg,None)      # resultats reels (ce qui passe vraiment)
     eqd=(d or {}).get("eq") or (_pr_donnees(lg) or {}).get("eq") or {}
     try: CXd=ctx_ligue(lg,eqd)
     except Exception as e:
@@ -3837,7 +3985,7 @@ def pr_candidats(d,now=None,lg="nhl"):
         nm+=1; vus=set(); PEPa=a.get("pep") if isinstance(a.get("pep"),dict) else {}
         for cote,L in (("d",a.get("jd")),("e",a.get("je"))):
             moi,lui=(a.get("dom"),a.get("ext")) if cote=="d" else (a.get("ext"),a.get("dom"))
-            sx=_rr_situ(a,cote,eqd,CXd)
+            neuf_=neuf and bool(a.get("nc")); sx=_rr_situ(a,cote,eqd,CXd) if not neuf_ else {}
             PEPc={PEP_PR_K[k_]:v_ for k_,v_ in (PEPa.get(cote) or {}).items() if k_ in PEP_PR_K and isinstance(v_,dict) and v_.get("id")}
             npp[0]+=len(PEPc)
             for p in L or []:
@@ -3847,6 +3995,7 @@ def pr_candidats(d,now=None,lg="nhl"):
                 if ubm and not o: continue                                  # joueur absent des paris Unibet
                 if not pid: continue
                 if nhl and (p.get("cf") is None or p.get("cf")==0 or p.get("ab") or p.get("mq") or p.get("bl")): continue
+                if neuf_ and int(p.get("pj") or 0)<80: continue      # pas assez sur qu'il joue ce soir
                 nrm=any(int(p.get(f) or 0)>=PR_MIN[k] for k,f,_i,_l in PR_M)
                 pk={k_:v_ for k_,v_ in PEPc.items() if str(v_.get("id"))==pid}      # la pepite du site pour ce match (but, passe ou point)
                 if not nrm and not pk and not any(int(p.get(f) or 0)>=H2_MIN[k] for k,f,_i,_l in PR_M if k in H2_MIN): continue
@@ -3862,7 +4011,7 @@ def pr_candidats(d,now=None,lg="nhl"):
                     R=RS.get(pid); fl=_h2_serie((H2S.get(pid) or {}).get(str(lui or "")) or [])
                 if not nrm and not pk and not (fl and fl[0]>=H2_SERIE): continue      # % trop bas : seulement s'il est en serie contre l'adversaire (ou la pepite du match)
                 b0=p.get("b0") if isinstance(p.get("b0"),list) and len(p.get("b0"))>=4 else None
-                kr=_rr_cles(dict(sx,pos="D" if str(p.get("poste") or "").startswith("Def") else "F",ln=_ligne(p.get("poste") or ""),pid=pid),Qr)
+                kr=_rr_cles(dict(sx,pos="D" if str(p.get("poste") or "").startswith("Def") else "F",ln=_ligne(p.get("poste") or ""),pid=pid),Qr) if not neuf_ else []
                 if fl and fl[0]>=H2_SERIE: kr.append("flp")
                 if fl and fl[1]>=H2_SERIE: kr.append("flb")
                 for k,f,i,lab in PR_M:
@@ -3873,22 +4022,30 @@ def pr_candidats(d,now=None,lg="nhl"):
                         else: continue
                     if o is not None and not o.get(k): continue                   # ce pari-la n'est pas propose sur Unibet
                     pbase=int(_n(b0[i])) if b0 else pf
-                    fr=_pr_freg(R,i)
-                    j=_pr_bande(pf); cb=C[k][j]; fbd=max(0.8,min(1.2,(cb[0]+PR_KB)/(cb[1]+PR_KB)))
-                    frr,det=_rr_lift(RM,k,pf,kr)       # resultats reels : tranche de %, situation, role, contexte, le joueur lui-meme
-                    mk=MK.get(k) or [0,0.0,0]; fm=max(0.85,min(1.15,(mk[0]+PR_KM)/(mk[1]+PR_KM)))
-                    fc=1.0 if p.get("cf")==2 else 0.97
-                    lo,hi=pf/100.0*RR_TOT[0],pf/100.0*RR_TOT[1]          # ce sont les resultats reels qui decident, dans ces limites
-                    p0=min(0.95,max(lo,min(hi,_rr_app(pf/100.0*fr*fc,frr))))
-                    pe=min(0.95,max(lo,min(hi,p0*fm)))
-                    # le site de paris connait aussi les vraies chances (la correction du suivi s'applique a sa cote) ;
-                    # la regularite du joueur et le bilan de nos pronos restent l'avantage propre du site
-                    pb=min(0.95,(PR_BK*pbase+(1-PR_BK)*pf)/100.0*fbd); c=pr_cote(pb)
-                    if o is not None: c=round(float(o[k]),2); pb=min(0.95,c**(-1/0.88))      # vraie cote Unibet (et la chance qu'elle suppose)
+                    if neuf_:      # NHL, nouveau calcul : notre % tel quel ; avec une vraie cote, la moyenne de notre % et de la chance que suppose Unibet (2 avis valent mieux qu'un)
+                        X_=p.get("x") if isinstance(p.get("x"),list) and len(p["x"])>=4 else None; p0=min(0.95,max(0.005,(float(X_[i]) if X_ else float(pf))/100.0))
+                        pe=pb=p0; c=pr_cote(pb); fr=fbd=frr=1.0; det=[]; cb=[0,0.0,0]; j=_pr_bande(pf)
+                        if o is not None: c=round(float(o[k]),2); pb=min(0.95,c**(-1/PR_GAMMA)); pe=(p0+pb)/2.0
+                    else:
+                        fr=_pr_freg(R,i)
+                        j=_pr_bande(pf); cb=C[k][j]; fbd=max(0.8,min(1.2,(cb[0]+PR_KB)/(cb[1]+PR_KB)))
+                        frr,det=_rr_lift(RM,k,pf,kr)       # resultats reels : tranche de %, situation, role, contexte, le joueur lui-meme
+                        mk=MK.get(k) or [0,0.0,0]; fm=max(0.85,min(1.15,(mk[0]+PR_KM)/(mk[1]+PR_KM)))
+                        fc=1.0 if p.get("cf")==2 else 0.97
+                        lo,hi=pf/100.0*RR_TOT[0],pf/100.0*RR_TOT[1]          # ce sont les resultats reels qui decident, dans ces limites
+                        p0=min(0.95,max(lo,min(hi,_rr_app(pf/100.0*fr*fc,frr))))
+                        pe=min(0.95,max(lo,min(hi,p0*fm)))
+                        # le site de paris connait aussi les vraies chances (la correction du suivi s'applique a sa cote) ;
+                        # la regularite du joueur et le bilan de nos pronos restent l'avantage propre du site
+                        pb=min(0.95,(PR_BK*pbase+(1-PR_BK)*pf)/100.0*fbd); c=pr_cote(pb)
+                        if o is not None: c=round(float(o[k]),2); pb=min(0.95,c**(-1/0.88))      # vraie cote Unibet (et la chance qu'elle suppose)
                     if o is not None and pe*c<PR_EVMIN: continue              # Unibet y croit bien plus que le site : pas un bon pari
                     x={"pid":pid,"n":(p.get("nom") or "")[:40],"eq":moi,"opp":lui,"dom":cote=="d","mid":a.get("id"),"h":a.get("heure") or "","utc":a.get("utc") or "",
-                       "k":k,"pf":pf,"pe":round(pe*100,1),"p0":round(p0*100,1),"pb":round(pb*100,1),"c":c,"ev":round(pe*c,3),"cf":p.get("cf"),"po":"D" if str(p.get("poste") or "").startswith("Def") else "F",
-                       "why":_pr_why(p,k,i,R,cb,PR_BANDES[j])}
+                       "k":k,"pf":pf,"pe":round(pe*100,1),"p0":round(p0*100,1),"pb":round(pb*100,1),"c":c,"ev":round(pe*c,3) if o is not None or not neuf_ else round(pe**(1-PR_GAMMA),4),"cf":p.get("cf"),"po":"D" if str(p.get("poste") or "").startswith("Def") else "F",
+                       "why":_nc_why(p,k,i,R,p0,pb,c,o is not None,lui) if neuf_ else _pr_why(p,k,i,R,cb,PR_BANDES[j])}
+                    if neuf_:
+                        z_=_nc_tranche(k,100*p0)
+                        if z_: x["tb"]=[z_[0],min(z_[1],100),z_[4],z_[2]]; x["tbr"]=1      # tbr : mesure sur des matchs rejoues
                     tr=_rr_txt(RM,k,frr,det)
                     if tr: x["why"]=x["why"][:1]+[tr]+x["why"][1:4]
                     if abs(frr-1)>=0.005: x["rr"]=round(frr,3)
@@ -3933,15 +4090,17 @@ RQ_TXT={"fdom":"favori à domicile","fext":"favori à l'extérieur","ecart":"gro
         "ocourse":"l'adversaire joue sa place en séries","fcourse":"le favori joue sa place en séries","fconf":"favori déjà bien placé pour les séries",
         "oloin":"adversaire presque hors course","floin":"favori presque hors course","debut":"début de saison","series":"fin de saison / séries",
         "riv":"match de division","fatt":"une des meilleures attaques","odef":"l'adversaire a une des meilleures défenses",
-        "operm":"l'adversaire a une défense perméable","ouvert":"match ouvert","ferme":"match fermé"}
+        "operm":"l'adversaire a une défense perméable","ouvert":"match ouvert","ferme":"match fermé",
+        "nniv":"niveau des deux équipes","ndom":"terrain","ngar":"gardiens","nfat":"fatigue","nabs":"joueurs présents ce soir"}
 _varf={}
 def _var_fiab(lg):
-    """Ce qu'ont vraiment donne les favoris du site, par tranche de % (gardé 30 min)."""
+    """Ce qu'ont vraiment donne les favoris du site, par tranche de % (gardé 30 min). NHL, nouveau calcul : les matchs rejoues."""
+    if _vc(lg)==NC_V: return {z[0]:[int(round(z[2]*z[4]/100.0)),z[2],z[1]] for z in ((nc_preuve("vic") or {}).get("tr") or [])}
     c=_varf.get(lg)
     if c and time.time()-c[0]<1800: return c[1]
     T={}
     try:
-        for pd_,res in DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL AND lg=? ORDER BY night DESC,created DESC LIMIT 600",(lg,),"all") or []:
+        for pd_,res in DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL AND lg=? AND COALESCE(vc,1)=1 ORDER BY night DESC,created DESC LIMIT 600",(lg,),"all") or []:
             pd_=int(pd_); p=max(pd_,100-pd_); ok=(res=="d")==(pd_>=50)
             for a_,b_ in RQ_BANDES:
                 if a_<=p<b_: t=T.setdefault(a_,[0,0,b_]); t[0]+=1 if ok else 0; t[1]+=1
@@ -3984,7 +4143,7 @@ def _var_v(d,lg,nmax,now=None):
     """Victoire d'une equipe (prolongation et tirs au but compris) : le favori du site, avec son % realiste."""
     now=now or datetime.now(timezone.utc)
     UBV=ub_cotes((d or {}).get("an")) if lg=="nhl" else {}
-    F=_var_fiab(lg); out=[]
+    F=_var_fiab(lg); out=[]; neuf=_vc(lg)==NC_V
     for a in (d or {}).get("an") or []:
         if a.get("gt") not in (None,3) or not a.get("id"): continue
         try:
@@ -4000,11 +4159,12 @@ def _var_v(d,lg,nmax,now=None):
         pe=pr/100.0; fa=(UBV.get(a.get("id")) or {}).get("fa") or {}; c=fa.get(str(moi or "").upper())
         if c:
             c=round(float(c),2); pbk=min(0.97,c**(-1/0.88))
+            if neuf and a.get("nc"): pe=(pe+pbk)/2.0      # 2 avis valent mieux qu'un : la moyenne de notre % et de la chance que suppose Unibet
             if pe*c<VAR_VEV: continue                 # Unibet y croit bien plus que le site : pas un bon pari
         else: pbk=pe; c=pr_cote(pe)
         if c<1.08: continue
         xm,xl=(a.get("xd"),a.get("xe")) if fav=="d" else (a.get("xe"),a.get("xd"))
-        w=["Le site voit %s gagner contre %s dans %d %% des cas (prolongation et tirs au but compris)"%(moi,lui,round(pr))]
+        w=["Le site voit %s gagner contre %s dans %d %% des cas (prolongation et tirs au but compris)"%(moi,lui,round(pr))+((" ; la cote Unibet (%s) suppose %d %% : on retient la moyenne"%(("%.2f"%c).replace(".",","),round(100*pbk))) if neuf and a.get("nc") and fa.get(str(moi or "").upper()) else "")]
         if isinstance(xm,(int,float)) and isinstance(xl,(int,float)): w.append(("Buts attendus : %s %.1f – %.1f %s"%(moi,xm,xl,lui)).replace(".",","))
         nv=rq.get("nv")
         if nv in (0,1,2):
@@ -4012,10 +4172,10 @@ def _var_v(d,lg,nmax,now=None):
             w.append("Risque %s"%("faible","moyen","élevé")[nv]+(" : "+", ".join("%s (%s%s)"%(RQ_TXT.get(z[0],z[0]),"+" if z[1]>0 else "−",("%.1f pt"%abs(z[1])).replace(".",",")) for z in f_) if f_ else ""))
         for a_,(ok_,n_,b_) in sorted(F.items()):
             if a_<=p_brut<b_ and n_>=20:
-                w.append("Les favoris du site à %d–%d %% ont vraiment gagné %d %% du temps (%d matchs suivis)"%(a_,min(b_,100),round(100.0*ok_/n_),n_)); break
+                w.append("Les favoris du site à %d–%d %% ont vraiment gagné %d %% du temps (%d matchs %s)"%(a_,min(b_,100),round(100.0*ok_/n_),n_,"rejoués" if neuf else "suivis")); break
         w.append("Cote Unibet du pari « Face à Face » (prolongation comprise)" if fa.get(str(moi or "").upper()) else "Cote estimée : sur Unibet, c'est le pari « Face à Face » (prolongation et tirs au but compris)")
         x={"pid":"eq:"+str(moi),"n":str(moi),"eq":moi,"opp":lui,"dom":fav=="d","mid":a.get("id"),"h":a.get("heure") or "","utc":a.get("utc") or "","k":"v",
-           "pe":round(pr,1),"pb":round(pbk*100,1),"c":c,"ev":round(pe*c,3),"why":w}
+           "pe":round(pe*100,1),"pb":round(pbk*100,1),"c":c,"ev":round(pe*c,3),"why":w}
         if nv in (0,1,2): x["nv"]=nv
         if fa.get(str(moi or "").upper()): x["ub"]=1
         out.append(x)
@@ -4175,6 +4335,7 @@ def pr_calcul(d,lg="nhl"):
     i_=next((j_ for j_,s0 in enumerate(sec) if s0.get("g")=="cotes"),len(sec))
     sec.insert(i_,{"k":"var","t":VAR_T,"s":VAR_S,"p":V})
     out={"night":d.get("night") or "","maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M"),"sec":sec,"nm":nm,"nc":len(cn),"att":att,"lg":lg,"pps":list(_pep_st.get(lg) or (0,0,0))}
+    if _vc(lg)==NC_V: out["vc"]=NC_V      # pronos faits avec le nouveau calcul (bilan compte a part)
     if lg!="nhl": out["ubna"]=1          # Unibet ne propose pas de paris sur les joueurs dans cette ligue : cotes estimees
     elif UB_ON: out["ub"]=dict(ub_etat(),m=1 if _prub["m"] else 0,hors=len(_prub["hors"]))
     out["alt"]={}
@@ -4380,8 +4541,20 @@ def pr_bilan(lg="nhl"):
         if PB["d"] is not None:
             PB["t"]=time.time()-500; return PB["d"]
         rows=[]
+    neuf=_vc(lg)==NC_V
+    if neuf:      # NHL : le bilan du nouveau calcul ; celui de l'ancien reste affiche, a part (tant qu'aucune soiree du nouveau n'est terminee : c'est lui qu'on montre)
+        J_=[(night,_jl(js)) for night,js in rows]; J_=[z for z in J_ if z[1]]; fini=lambda D_: any(x.get("r") in ("g","p") for x in _pr_jambes(D_))
+        an_=[z for z in J_ if z[1].get("vc")!=NC_V]; nv_=[z for z in J_ if z[1].get("vc")==NC_V]
+        if any(fini(z[1]) for z in nv_):
+            o_=[0,0,0.0,0]
+            for _n0,D in an_:
+                L_=[x for s in D.get("sec") or [] for x in s.get("p") or [] if x.get("r") in ("g","p")]
+                if L_: o_[0]+=len(L_); o_[1]+=sum(1 for x in L_ if x["r"]=="g"); o_[2]+=sum(float(x.get("pe") or 0) for x in L_); o_[3]+=1
+            if o_[0]: B["anc"]={"n":o_[0],"g":o_[1],"att":round(o_[2]/o_[0],1),"nuits":o_[3]}
+            rows=[(z[0],z[1]) for z in nv_]
+        elif an_: B["vieux"]=1
     for night,js in rows:
-        D=_jl(js)
+        D=js if isinstance(js,dict) else _jl(js)
         if not D: continue
         vus=set(); ln={"d":night,"g":0,"n":0}; joue=False
         for s in D.get("sec") or []:
@@ -4427,8 +4600,10 @@ def pr_payload(lg="nhl"):
     except Exception as e:
         print("pronostics bilan KO",lg,e); B=None
     out={"ok":res is not None,"lg":lg,"bil":{k:v for k,v in (B or {}).items() if k!="mk"},"tb":pr_tranches(lg),"lab":PR_LAB}
-    try: out["rr"]=pr_reel_resume(lg)
-    except Exception as e: print("resultats reels resume KO",lg,e)
+    if _vc(lg)==NC_V: out["tbr"]=1      # tranches mesurees sur des matchs rejoues ; pas de « resultats reels » a part : tout est deja dans le %
+    else:
+        try: out["rr"]=pr_reel_resume(lg)
+        except Exception as e: print("resultats reels resume KO",lg,e)
     if res: out.update({k:v for k,v in res.items()})
     return out
 # ---- rattrapage : les anciennes soirees NHL n'avaient pas de contexte -> classement de la veille ----
@@ -4824,6 +4999,13 @@ def nhl_diag():
         rep["lignes"].append(("% final : forme des joueurs","%d joueurs lus · %d en attente · %d échec(s)"%(sum(1 for v in list(_fo.values()) if v[1] is not None),len(_foq),_fo_st["ko"])))
         blz=_blesses_nhl()
         rep["lignes"].append(("% final : blessés",("%d joueurs dans la liste"%sum(len(v) for v in blz.values())) if blz else "liste pas encore lue (nouvel essai automatique)"))
+        try:
+            if nhl_match is None: rep["lignes"].append(("Nouveau calcul NHL","absent : ajoute nhl_calcul.py, nhl_memoire.py, nhl_match.py et nhl_depart.json à côté de serveur.py (l'ancien calcul est utilisé)"))
+            else:
+                z_=nhl_memoire.etat() if nc_ok() else {"ok":False,"erreur":nhl_memoire.M.get("err")}; an_=(get_data_cached() or {}).get("an") or []; R["calcul"]=z_
+                rep["lignes"].append(("Nouveau calcul NHL",("actif : %s matchs étudiés, à jour jusqu'au %s · %d joueurs connus · matchs du soir calculés avec lui : %d sur %d%s%s%s"%(_mille(z_["matchs"]),z_["jusqu_au"],z_["joueurs"],sum(1 for a in an_ if a.get("nc")),len(an_),
+                    " · compositions officielles lues : %d"%sum(1 for v in _nc_t["co"].values() if v[1]) if _nc_t["co"] else ""," · "+z_["attend"] if z_.get("attend") else ""," · dernière erreur : "+z_["erreur"] if z_.get("erreur") else "")) if z_.get("ok") else "en panne ("+str(z_.get("erreur"))+") : l'ancien calcul est utilisé"))
+        except Exception as e: rep["lignes"].append(("Nouveau calcul NHL",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
         AUq=fin_auto() or {}; nA=AUq.get("n",0)
         dev=max([abs(x-1) for L_ in (AUq.get("A") or []) for x in L_] or [0])
         rep["lignes"].append(("% final : correction automatique",("%d cas suivis"%nA)+(" · en apprentissage (pas encore de correction)" if dev<0.03 else " · active (jusqu'à %d %% de correction)"%int(round(dev*100)))))
@@ -4951,6 +5133,9 @@ if compos is not None:
     compos.init(req=requests, UA=ESPN_UA, FUSEAU=FUSEAU, getj=getj, NHL=NHL,
                 eq_nhl=lambda: (get_data_cached() or {}).get("eq"), roster_nhl=lambda: players_index()[0],
                 kd=kd, kget=kget, k_cached=k_cached, khl_unwrap=khl_unwrap, liiga=liiga)
+if nhl_match is not None:
+    nhl_memoire.init(getj=getj,kv_get=_kv_get,kv_set=_kv_set,apres=nc_apres)
+    nhl_match.init(effectif=nc_effectif,bless_de=_bless_de,cle=_nom_cle,absent=FIN_ABS,doute=FIN_DOUTE,compo=nc_compo,scores=scores_probables,kv_get=_kv_get,kv_set=_kv_set,kv_vide=nc_vide)
 def _match_de(lg,gid):
     """Retrouve un match (du jour ou a venir) par son identifiant, dans la bonne ligue."""
     if lg=="nhl": d=get_data_cached() or {}; av=avenir_cached() or []
@@ -5190,13 +5375,13 @@ class H(http.server.BaseHTTPRequestHandler):
             if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
             if lg not in ("nhl","khl","liiga"): lg="nhl"
             fb=fiab_joueurs(lg)
-            dd=json.dumps({"ok":fb is not None,"f":fb}, ensure_ascii=True).encode("utf-8")
+            dd=json.dumps({"ok":fb is not None,"f":fb,"pv":nc_preuve() if lg=="nhl" else None}, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/fiabilite.json"):
             lg=""
             if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
-            fb=fiabilite(lg or None)
-            dd=json.dumps({"ok":fb is not None,"f":fb}, ensure_ascii=True).encode("utf-8")
+            fb=fiabilite(lg or None); pv_=nc_preuve() if lg=="nhl" else None
+            dd=json.dumps({"ok":fb is not None,"f":fb,"pv":dict({k_:pv_.get(k_) for k_ in ("vic","nm","etu","jusq","test","nc")},ptop=((pv_.get("k") or {}).get("p") or {}).get("top")) if pv_ else None}, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/standings.json"):
             dd=json.dumps(get_standings_cached(), ensure_ascii=True).encode("utf-8")
@@ -5260,7 +5445,8 @@ try:
         ("Scores Liiga en direct",(liiga.live if liiga else (lambda: None)),lambda: 25 if _liiga_live() else 150,80),
         ("Suivi des pronostics",suivi,420,130),
         ("Blessés NHL",(compos.nhl_blesses if compos else (lambda: None)),1200,160),
-        ("Fiches joueurs NHL",players_index,1800,100),
+        ("Fiches joueurs NHL",players_index,1800,12 if nhl_match is not None else 100),
+        ("Mémoire NHL (matchs terminés)",(nhl_memoire.maj if nhl_match is not None else (lambda: None)),600,75),
         ("Fiches joueurs KHL",k_players_index,1800,140),
     ])
 except ImportError:
