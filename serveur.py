@@ -4,6 +4,25 @@ try: _ICI = os.path.dirname(os.path.abspath(__file__))
 except NameError: _ICI = os.getcwd()
 sys.path.insert(0, _ICI or ".")
 from concurrent.futures import ThreadPoolExecutor
+
+# Memoire (Render gratuit = 512 Mo) : avec beaucoup de fils, la memoire liberee par Python
+# reste gardee par le systeme (glibc) et s'accumule jusqu'au plantage. On limite le nombre
+# de reserves (arenas) a 2 et on rend la memoire libre au systeme chaque minute.
+def _memoire_sobre():
+    try:
+        import ctypes
+        libc = ctypes.CDLL("libc.so.6")
+        libc.mallopt(-8, 2)              # M_ARENA_MAX = 2
+    except Exception:
+        return
+    def _rendre():
+        import gc
+        while True:
+            time.sleep(60)
+            try: gc.collect(); libc.malloc_trim(0)
+            except Exception: pass
+    threading.Thread(target=_rendre, daemon=True, name="memoire").start()
+_memoire_sobre()
 from datetime import datetime, timezone, timedelta
 try:
     from zoneinfo import ZoneInfo
