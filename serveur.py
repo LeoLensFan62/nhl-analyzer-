@@ -2227,11 +2227,11 @@ def pep_modele(lg):
     if c and time.time()-c[0]<600: return c[1]
     M={"n":0,"Q":None,"t":{}}
     try:
-        rows=DB.q("SELECT dom,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 20000",(lg,),"all") or []
+        rows=DB.q("SELECT dom,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,pid,gid,eq FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 20000",(lg,),"all") or []
     except Exception as e:
         print("pepites lecture KO",e); rows=[]
     R=[{"dom":r[0],"ln":r[1],"xg":r[2],"obcm":r[3],"osv":r[4],"rep":r[5],"orep":r[6],"pw":r[7],"p":(int(r[8] or 0),int(r[9] or 0),int(r[10] or 0)),
-        "ok":((r[11] or 0)>0,(r[12] or 0)>0,(r[11] or 0)+(r[12] or 0)>0),"pid":str(r[13])} for r in rows]
+        "ok":((r[11] or 0)>0,(r[12] or 0)>0,(r[11] or 0)+(r[12] or 0)>0),"pid":str(r[13]),"tg":_tg(r[14],r[15],r[0])} for r in rows]
     M["n"]=len(R)
     if len(R)>=300:
         M["Q"]={k:(_qt([x[k] for x in R],1/3.0),_qt([x[k] for x in R],2/3.0)) for k in ("obcm","osv","xg")}
@@ -2239,13 +2239,13 @@ def pep_modele(lg):
     for _nom,i,_c in PEP_T:
         a_,b_=PEP_BANDE[i]; bas=[x for x in R if a_<=x["p"][i]<b_]
         att=sum(x["p"][i] for x in bas)/100.0; ok=sum(1 for x in bas if x["ok"][i])
-        k_=(ok+20.0)/(att+20.0) if bas else 1.0     # tous les petits % passent-ils plus (ou moins) que prevu ? (prudent)
+        k_=_appris(ok,att,20.0,len(set(x["tg"] for x in bas)),JM_KB) if bas else 1.0     # tous les petits % passent-ils plus (ou moins) que prevu ? (prudent)
         k_=max(0.75,min(1.3,k_)); F={}
         for key,prior in PEP_PRIOR.items():
             sub=[x for x in bas if key in (x.get("f") or ())]
             if not sub: F[key]=prior; continue
             e_=sum(x["p"][i] for x in sub)/100.0*k_; o_=sum(1 for x in sub if x["ok"][i])
-            lift=o_/e_ if e_ else 1.0; w=len(sub)/(len(sub)+150.0)
+            lift=o_/e_ if e_ else 1.0; w=_w_matchs(len(sub)/(len(sub)+150.0),len(set(x["tg"] for x in sub)),JM_K)
             F[key]=round(max(0.7,min(1.5,prior+(lift-prior)*w)),3)
         hab={}
         for x in bas: h=hab.setdefault(x["pid"],[0,0.0,0]); h[0]+=1 if x["ok"][i] else 0; h[1]+=x["p"][i]/100.0; h[2]+=1
@@ -2423,6 +2423,18 @@ RJ_PRIOR.update({"D":1.0,"attfort":1.04,"attfaible":0.96,"advmieux":0.96,"advmoi
                                          "advcourse":0.98,"advloin":1.03,"forme":1.03,"mal":0.97,"advmal":1.02})
 RJ_BANDES=((0,10),(10,20),(20,30),(30,40),(40,50),(50,101))
 RJ_K=150.0
+JM_K=80.0     # matchs d'equipe differents avant qu'une SITUATION (favori, gardien faible...) pese autant que l'a priori
+JM_KB=60.0    # idem pour le niveau par tranche de % (tous les % d une tranche bougent ensemble un soir de buts)
+def _tg(gid,eq,dom):
+    """Le match d'equipe d'une ligne du suivi : les 18 joueurs d'une equipe dans un match = une seule preuve (ils montent ou baissent ensemble)."""
+    return (str(gid),str(eq) if eq is not None else str(dom))
+def _w_matchs(w,nm,K):
+    """Poids du suivi : jamais plus que ce que permet le nombre de matchs d'equipe differents."""
+    return min(w,nm/(nm+K)) if nm>0 else 0.0
+def _appris(o,e,K,nm,KM,prior=1.0):
+    """o reussites pour e attendues -> multiplicateur appris, prudent tant qu'il y a peu de reussites attendues (K) OU peu de matchs (KM)."""
+    if e<=0: return prior
+    return prior+(o/e-prior)*_w_matchs(e/(e+K),nm,KM)
 def _rq_cles_cx_j(c):
     k=[]
     if not c: return k
@@ -2504,20 +2516,21 @@ def _rq_modele_matchs(lg):
     S.sort(key=lambda d:-(d.get("eff") or 0))
     return {"n":len(L),"nc":sum(1 for x in L if x[3]),"cal":{a:round(cal[j],2) for j,(a,_b) in enumerate(RQ_BANDES)},"bandes":bandes,"F":F,"S":S,"N":N}
 def _rq_modele_joueurs(lg):
-    try: rows=DB.q("SELECT dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,cx FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 15000",(lg,),"all") or []
+    try: rows=DB.q("SELECT dom,pos,ln,xg,obcm,osv,rep,orep,pw,pb,pa,pp,g,a,cx,gid,eq FROM pj WHERE lg=? AND jou=1 ORDER BY night DESC LIMIT 15000",(lg,),"all") or []
     except Exception as e:
         print("risques joueurs lecture KO",e); rows=[]
     R=[]
     for r in rows:
         g,a=int(r[12] or 0),int(r[13] or 0)
         R.append({"dom":r[0],"pos":r[1],"ln":r[2],"xg":r[3],"obcm":r[4],"osv":r[5],"rep":r[6],"orep":r[7],"pw":r[8],
-                  "p":(int(r[9] or 0),int(r[10] or 0),int(r[11] or 0)),"ok":(g>0,a>0,g+a>0),"c":_jl(r[14])})
+                  "p":(int(r[9] or 0),int(r[10] or 0),int(r[11] or 0)),"ok":(g>0,a>0,g+a>0),"c":_jl(r[14]),"tg":_tg(r[15],r[16],r[0])})
     Q,vrai=_rq_Q(R,lg)
     idx={}
     for i_,x in enumerate(R):
         x["f"]=[k for k in _pep_facteurs(x,Q)+(["D"] if x["pos"]=="D" else [])+_rq_cles_cx_j(x["c"]) if k in RJ_PRIOR]
         for k in x["f"]: idx.setdefault(k,[]).append(i_)
-    M={"n":len(R),"nc":sum(1 for x in R if x["c"]),"Q":Q if vrai else None,"t":{}}
+    NMK={k:len(set(R[i_]["tg"] for i_ in s_)) for k,s_ in idx.items()}      # matchs d'equipe differents par situation
+    M={"n":len(R),"nm":len(set(x["tg"] for x in R)),"nc":sum(1 for x in R if x["c"]),"Q":Q if vrai else None,"t":{}}
     def bande(v):
         for j,(a_,b_) in enumerate(RJ_BANDES):
             if a_<=v<b_: return j
@@ -2526,6 +2539,7 @@ def _rq_modele_joueurs(lg):
         base=[min(0.95,x["p"][i]/100.0) for x in R]; ok_=[1 if x["ok"][i] else 0 for x in R]; bd=[bande(x["p"][i]) for x in R]
         ib={}
         for i_ in range(len(R)): ib.setdefault(bd[i_],[]).append(i_)
+        NMB={j:len(set(R[i_]["tg"] for i_ in s_)) for j,s_ in ib.items()}
         cal=[1.0]*len(RJ_BANDES); lf={k:float(p_) for k,p_ in RJ_PRIOR.items()}; P_=[1.0]*len(R)
         for i_,x in enumerate(R):
             for k in x["f"]: P_[i_]*=lf[k]
@@ -2536,26 +2550,27 @@ def _rq_modele_joueurs(lg):
         for _it in range(3):      # niveau de base par tranche de %, puis chaque situation une fois les autres prises en compte
             for j,sub in ib.items():
                 old=cal[j]; e_=sum(base[i_]*P_[i_] for i_ in sub)/old; o_=sum(ok_[i_] for i_ in sub)
-                new=max(0.7,min(1.4,(o_+15.0)/(e_+15.0))); maj(sub,old,new); cal[j]=new
+                new=max(0.7,min(1.4,_appris(o_,e_,15.0,NMB[j],JM_KB))); maj(sub,old,new); cal[j]=new
             for k,prior in RJ_PRIOR.items():
                 sub=idx.get(k)
                 if not sub: continue
                 old=lf[k]; e_=sum(base[i_]*P_[i_] for i_ in sub)/old; o_=sum(ok_[i_] for i_ in sub)
-                raw=o_/e_ if e_ else 1.0; new=max(0.7,min(1.5,prior+(raw-prior)*len(sub)/(len(sub)+RJ_K)))
+                raw=o_/e_ if e_ else 1.0; new=max(0.7,min(1.5,prior+(raw-prior)*_w_matchs(len(sub)/(len(sub)+RJ_K),NMK.get(k,0),JM_K)))
                 maj(sub,old,new); lf[k]=new
-        F={}; S=[]; N={}
+        F={}; S=[]; N={}; NM={}
         for k,prior in RJ_PRIOR.items():
-            sub=idx.get(k) or []; n=len(sub); N[k]=n; L_=lf[k]; F[k]=round(L_,3)
+            sub=idx.get(k) or []; n=len(sub); N[k]=n; nm=NMK.get(k,0); NM[k]=nm; L_=lf[k]; F[k]=round(L_,3)
             if n:
                 ex=[min(0.95,base[i_]*cal[bd[i_]]) for i_ in sub]; e_=sum(ex); o_=sum(ok_[i_] for i_ in sub)
                 qq=[min(0.95,base[i_]*P_[i_]) for i_ in sub]; var=sum(q*(1-q) for q in qq); se=math.sqrt(var)/sum(qq) if var>0 and sum(qq)>0 else 0
+                se*=math.sqrt(max(1.0,n/float(max(1,nm))))      # les joueurs d'un meme match bougent ensemble : moins de preuves qu'il n'y parait
                 z=(L_-1.0)/se if se else 0      # l'effet PROPRE est-il plus grand que le hasard ?
                 S.append({"k":k,"n":n,"att":round(sum(R[i_]["p"][i] for i_ in sub)/float(n),1),"exp":round(100.0*e_/n,1),"reel":round(100.0*o_/n,1),
-                          "lift":round(L_,2),"brut":round(o_/e_,2) if e_ else None,"pri":prior,"sig":"" if n<30 else ("plus" if z>=2.5 else ("moins" if z<=-2.5 else ""))})
+                          "lift":round(L_,2),"brut":round(o_/e_,2) if e_ else None,"pri":prior,"nm":nm,"sig":"" if nm<30 else ("plus" if z>=2.5 else ("moins" if z<=-2.5 else ""))})
             else:
                 S.append({"k":k,"n":0,"lift":prior,"pri":prior,"sig":""})
         S.sort(key=lambda d:-(d.get("lift") or 0))
-        M["t"][i]={"cal":[round(c_,3) for c_ in cal],"F":F,"S":S,"N":N}
+        M["t"][i]={"cal":[round(c_,3) for c_ in cal],"F":F,"S":S,"N":N,"NM":NM}
     return M
 _rq_cache={}; _rq_lk=threading.Lock()
 def _rq_calc(lg): return {"m":_rq_modele_matchs(lg),"j":_rq_modele_joueurs(lg)}
@@ -2596,7 +2611,7 @@ def risque_joueurs(lg,r,eq,C,M):
             m.append(round(max(0.75,min(1.35,v)),3))
         F2=T[2]["F"]
         kk=sorted(keys,key=lambda k:-abs(math.log(max(0.01,F2.get(k,RJ_PRIOR.get(k,1.0))))))
-        out[cote]={"m":m,"k":[[k,round(F2.get(k,RJ_PRIOR.get(k,1.0)),2),T[2]["N"].get(k,0)] for k in kk]}
+        out[cote]={"m":m,"k":[[k,round(F2.get(k,RJ_PRIOR.get(k,1.0)),2),(T[2].get("NM") or T[2]["N"]).get(k,0)] for k in kk]}
         gk_=[1.0,1.0,1.0]
         for i in range(3):
             for k in keys:
@@ -2938,19 +2953,19 @@ AUTO_K=25.0      # en "reussites attendues" : il faut de vrais volumes avant que
 _fau={"t":0.0,"d":None}
 def fin_auto():
     if _fau["d"] is not None and time.time()-_fau["t"]<1800: return _fau["d"]
-    o=[[0.0]*6 for _ in range(3)]; e=[[0.0]*6 for _ in range(3)]; nb=[[0]*6 for _ in range(3)]; n=0
+    o=[[0.0]*6 for _ in range(3)]; e=[[0.0]*6 for _ in range(3)]; nb=[[0]*6 for _ in range(3)]; n=0; tm=[[set() for _ in range(6)] for _ in range(3)]
     try:
         debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
-        for cb,ca,cp,g,a in DB.q("SELECT cb,ca,cp,g,a FROM pj WHERE lg=? AND jou=1 AND cp IS NOT NULL AND night>=? LIMIT 60000",("nhl",debut),"all") or []:
+        for cb,ca,cp,g,a,gid,eq,dom in DB.q("SELECT cb,ca,cp,g,a,gid,eq,dom FROM pj WHERE lg=? AND jou=1 AND cp IS NOT NULL AND night>=? LIMIT 60000",("nhl",debut),"all") or []:
             if cb is None or ca is None: continue
             g,a=int(g or 0),int(a or 0); n+=1
             for i,(v,ok) in enumerate(((cb,g>0),(ca,a>0),(cp,g+a>0))):
-                j=_bande_j(_n(v)); o[i][j]+=1 if ok else 0; e[i][j]+=min(0.95,_n(v)/100.0); nb[i][j]+=1
+                j=_bande_j(_n(v)); o[i][j]+=1 if ok else 0; e[i][j]+=min(0.95,_n(v)/100.0); nb[i][j]+=1; tm[i][j].add(_tg(gid,eq,dom))
     except Exception as ex:
         print("correction automatique KO",ex)
         if _fau["d"] is not None:
             _fau["t"]=time.time()-1500; return _fau["d"]
-    A=[[round(max(0.8,min(1.2,(o[i][j]+AUTO_K)/(e[i][j]+AUTO_K))),3) for j in range(6)] for i in range(3)]
+    A=[[round(max(0.8,min(1.2,_appris(o[i][j],e[i][j],AUTO_K,len(tm[i][j]),JM_KB))),3) for j in range(6)] for i in range(3)]
     _fau.update(d={"A":A,"n":n,"nb":nb},t=time.time())
     return _fau["d"]
 def _proche(r,h=30):
@@ -3484,7 +3499,7 @@ def _rr_modele(lg):
     debut=(datetime.now(FUSEAU)-timedelta(days=400)).strftime("%Y-%m-%d")
     c3=("fb","fa","fp") if nhl else ("pb","pa","pp")      # NHL : le % final (celui des pronos) ; KHL et Liiga : le % affiche
     try:
-        rows=DB.q("SELECT pid,dom,pos,ln,xg,obcm,osv,rep,orep,pw,"+",".join(c3)+",g,a,cx,nom,opp,night FROM pj WHERE lg=? AND jou=1 AND "+" AND ".join(c_+" IS NOT NULL" for c_ in c3)+
+        rows=DB.q("SELECT pid,dom,pos,ln,xg,obcm,osv,rep,orep,pw,"+",".join(c3)+",g,a,cx,nom,opp,night,gid,eq FROM pj WHERE lg=? AND jou=1 AND "+" AND ".join(c_+" IS NOT NULL" for c_ in c3)+
                   " AND night>=? ORDER BY night DESC LIMIT "+str(RR_MAXL),(lg,debut),"all") or []
     except Exception as e:
         print("resultats reels lecture KO",lg,e); rows=[]
@@ -3492,7 +3507,7 @@ def _rr_modele(lg):
     for r in rows:
         g,a=int(r[13] or 0),int(r[14] or 0); vp=int(r[12] or 0)
         R.append({"pid":str(r[0]),"dom":r[1],"pos":r[2],"ln":r[3],"xg":r[4],"obcm":r[5],"osv":r[6],"rep":r[7],"orep":r[8],"pw":r[9],
-                  "v":(int(r[10] or 0),int(r[11] or 0),vp,_p2(vp)),"ok":(g>0,a>0,g+a>0,g+a>=2),"ck":_rq_cles_cx_j(_jl(r[15])),"nom":r[16],"opp":r[17],"night":r[18]})
+                  "v":(int(r[10] or 0),int(r[11] or 0),vp,_p2(vp)),"ok":(g>0,a>0,g+a>0,g+a>=2),"ck":_rq_cles_cx_j(_jl(r[15])),"nom":r[16],"opp":r[17],"night":r[18],"tg":_tg(r[19],r[20],r[1])})
     M["n"]=len(R)
     if not R: return M
     Q,_vrai=_rq_Q(R,lg); M["Q"]=Q; noms={}
@@ -3508,21 +3523,21 @@ def _rr_modele(lg):
             if s2[1]>=H2_SERIE: x["kk"].append("flb")
         if x.get("nom") and x["pid"] not in noms: noms[x["pid"]]=str(x["nom"])[:40]
     for k,_f,i,_l in PR_M:
-        base=[]; okl=[]; idx={}
+        base=[]; okl=[]; idx={}; tgl=[]
         for x in R:
             v=x["v"][i]
             if v<=0: continue
-            n_=len(base); base.append(min(0.95,v/100.0)); okl.append(1 if x["ok"][i] else 0)
+            n_=len(base); base.append(min(0.95,v/100.0)); okl.append(1 if x["ok"][i] else 0); tgl.append(x["tg"])
             for c in ["bd%d"%_rr_bd(v)]+x["kk"]: idx.setdefault(c,[]).append(n_)
         fams={f_:[c for c in idx if _rr_fam(c)==f_] for f_ in ("bd","sit","cx","j")}
-        L={c:1.0 for c in idx}; P_=[1.0]*len(base)
+        L={c:1.0 for c in idx}; P_=[1.0]*len(base); NMC={c:len(set(tgl[n_] for n_ in s_)) for c,s_ in idx.items()}
         for _it in range(RR_IT):
             for f_ in ("bd","sit","cx","j"):
                 K=RR_K[f_]; lo_,hi_=RR_LIM[f_]
                 for c in fams[f_]:
                     sub=idx[c]; old=L[c]
                     e_=sum(min(0.97,base[n_]*P_[n_]/old) for n_ in sub); o_=sum(okl[n_] for n_ in sub)
-                    new=max(lo_,min(hi_,(o_+K)/(e_+K)))
+                    new=max(lo_,min(hi_,(o_+K)/(e_+K) if f_=="j" else _appris(o_,e_,K,NMC[c],JM_KB if f_=="bd" else JM_K)))   # un joueur : chaque ligne est deja un match different
                     if abs(new-old)>1e-9:
                         r_=new/old
                         for n_ in sub: P_[n_]*=r_
