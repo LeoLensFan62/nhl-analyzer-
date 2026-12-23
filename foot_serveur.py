@@ -3981,10 +3981,11 @@ def fpr_candidats(J, now=None):
                     if PRX: fr = fbd = 1.0; frr = None; p0 = pe = min(0.95, pf / 100.0)
                     pb = min(0.95, pf / 100.0 * fbd); c = fpr_cote(pb)
                     if o is not None: c = round(float(o[k]), 2); pb = min(0.95, c ** (-1 / FPR_GAMMA))      # vraie cote Unibet
+                    if PRX and o is not None: pe = (p0 + pb) / 2.0          # nouveau calcul : la moyenne de notre % et de la chance que suppose Unibet (2 avis valent mieux qu'un), comme en NHL
                     if o is not None and pe * c < FPR_EVMIN: continue          # Unibet y croit bien plus que le site : pas un bon pari
                     x = {"pid": pid, "n": (p.get("nom") or "")[:40], "eq": tid, "opp": opp, "dom": cote == "h", "mid": m["eid"], "cp": lg, "h": r.get("heure") or "",
                          "utc": m.get("utc") or "", "k": k, "pf": pf, "pe": round(pe * 100, 1), "p0": round(p0 * 100, 1), "pb": round(pb * 100, 1), "c": c,
-                         "ev": round(pe * c, 3), "po": p.get("pos") or "", "why": _fpr_why(p, k, i, R, cb, FPR_BANDES[j], xg, bool(pk) and k not in pk)}
+                         "ev": round(pe * c, 3) if o is not None or not PRX else round(pe ** (1 - FPR_GAMMA), 4), "po": p.get("pos") or "", "why": _fpr_why(p, k, i, R, cb, FPR_BANDES[j], xg, bool(pk) and k not in pk)}
                     if ph: x["ph"] = ph
                     if p.get("off") == 1: x["xi"] = 1
                     if R and (R.get("n") or 0) >= 5: x["reg"] = [R["h"][i], R["n"], R["h10"][i], R["n10"]]
