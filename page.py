@@ -1422,6 +1422,10 @@ try:
     import alertes as _al         # mes joueurs et les alertes sur le telephone (alertes.py)
     CSS=CSS+_al.CSS; JS=_al.JS+JS; HTML=HTML.replace("</title>","</title>"+_al.TETE,1)
 except ImportError: pass
+try:
+    import mentions as _ml        # bas de page legal (mentions.py) : un seul pour le hockey et le foot
+    CSS=CSS+_ml.CSS; HTML=_ml.avec_pied(HTML,foot=False)
+except ImportError: pass
 VCSS=version(CSS); VJS=version(JS)
 def page(obj,inline=False):
     """Page complete. Normalement le style et le script sont des fichiers a part (mis en cache par le telephone)."""

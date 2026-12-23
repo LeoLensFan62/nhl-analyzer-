@@ -1734,6 +1734,8 @@ try: import carnet          # le carnet des vrais paris
 except ImportError: carnet=None
 try: import alertes         # mes joueurs et les alertes sur le telephone
 except ImportError: alertes=None
+try: import mentions        # bas de page et page /mentions (textes legaux)
+except ImportError: mentions=None
 _ca_lk=threading.Lock()
 HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes")
 class Store:
@@ -5341,6 +5343,9 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/api/"): return self._api("GET")
         f_=alertes.fichier(self.path.split("?",1)[0]) if alertes is not None else None      # application sur le telephone : icones, /sw.js, /app.webmanifest
         if f_: return self._out(f_[0],f_[1],cache=f_[2])
+        if mentions is not None and self.path.split("?",1)[0].rstrip("/")=="/mentions":
+            self._csp=CSP_PAGE
+            return self._out(mentions.page(foot=self.path.endswith("?foot")),"text/html; charset=utf-8",cache="public, max-age=600")
         _t=self._sid()
         if _t: touch_tok(_t)
         if self.path.startswith("/liiga/") and not self.path.startswith("/liiga/diag"):
