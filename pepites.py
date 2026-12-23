@@ -63,28 +63,31 @@ def servir(sport, calcule, resume=False, duree=300):
     return c[2] if resume else c[1]
 
 # ---------------- la page /pepites ----------------
+try:
+    from cartes import POLICES as _POL
+except ImportError: _POL = ""
 _CSS = r'''
-:root{color-scheme:dark}*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:#0a0e14;color:#e8edf4;font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+:root{color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#ffc834 radial-gradient(#f2b200 1.6px,#0000 1.8px) 0 0/14px 14px;color:#1c1a3a;font:16px/1.5 "Sofia Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:720px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
 a{color:inherit}.haut{display:flex;justify-content:space-between;gap:10px}
-.r,.ch button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1px solid #2b3646;border-radius:12px;background:none;color:#e8edf4;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer}
-:focus-visible{outline:2px solid #7fbaff;outline-offset:2px}
-h1{font-size:24px;line-height:1.25;margin:18px 0 6px}h2{font-size:18px;margin:26px 0 2px}.m{margin:0 0 12px;color:#a3afbf;font-size:14px}
-.ch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.ch button[aria-pressed=true]{border-color:#3d9bff;background:#3d9bff;color:#06101c}
-.gr{padding:18px 16px;border:1px solid #202a38;border-radius:16px;background:#111822}
-.deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px}.gr strong{display:block;margin:2px 0;font-size:40px;line-height:1.1;letter-spacing:-.02em}.gr p{margin:0}.gr small{display:block;color:#a3afbf;font-size:13px;line-height:1.4}.gr .cl{margin-top:16px}.gr .m{margin:8px 0 0}
-dl{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;margin:14px 0 0;padding-top:12px;border-top:1px solid #202a38;font-size:15px}dt,dd{margin:0}dd{text-align:right}dd.p{font-weight:700}dd.n{color:#a3afbf}
+.r,.ch button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1px solid #1c1a3a66;border-radius:12px;background:#fff;color:#1c1a3a;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer}
+:focus-visible{outline:2px solid #1a45ad;outline-offset:2px}
+h1{font:900 36px/.95 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:18px 0 6px}h2{font:900 26px/1 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:26px 0 2px}.m{margin:0 0 12px;color:#4d4660;font-size:14px}
+.ch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.ch button[aria-pressed=true]{border-color:#2a66d8;background:#2a66d8;color:#fff}
+.gr{padding:18px 16px;border:1px solid #1c1a3a24;border-radius:16px;background:#fff}
+.deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px}.gr strong{display:block;margin:2px 0;font-size:40px;line-height:1.1;letter-spacing:-.02em}.gr p{margin:0}.gr small{display:block;color:#4d4660;font-size:13px;line-height:1.4}.gr .cl{margin-top:16px}.gr .m{margin:8px 0 0}
+dl{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;margin:14px 0 0;padding-top:12px;border-top:1px solid #1c1a3a24;font-size:15px}dt,dd{margin:0}dd{text-align:right}dd.p{font-weight:700}dd.n{color:#4d4660}
 ul{margin:8px 0 0;padding:0;list-style:none}
-li a,li>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 0;border-bottom:1px solid #202a38;text-decoration:none}
-li b{display:block;font-weight:600}li small{color:#a3afbf;font-size:13px}.et{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
-.b{padding:2px 9px;border-radius:9px;background:#19222f;color:#b4c0d0;font-size:13px;font-weight:600;white-space:nowrap}.b.ok{background:#123626;color:#5be39d}
-details summary{display:flex;align-items:center;min-height:44px;color:#7fbaff;font-size:15px;cursor:pointer}
+li a,li>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 0;border-bottom:1px solid #1c1a3a24;text-decoration:none}
+li b{display:block;font-weight:600}li small{color:#4d4660;font-size:13px}.et{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
+.b{padding:2px 9px;border-radius:9px;background:#fff4d6;color:#4d4660;font-size:13px;font-weight:600;white-space:nowrap}.b.ok{background:#d3f3e0;color:#0a5c34}
+details summary{display:flex;align-items:center;min-height:44px;color:#1a45ad;font-size:15px;cursor:pointer}
 '''
 def page(foot=False):
     r = ("/foot/", "foot", "/pepites", "Hockey") if foot else ("/", "hockey", "/pepites?foot", "Foot")
-    return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0a0e14">'
-            '<title>Les pépites qui passent</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _CSS + '</style></head><body data-s="' + ("f" if foot else "h") + '"><main>'
+    return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#ffc834">'
+            '<title>Les pépites qui passent</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _POL + _CSS + '</style></head><body data-s="' + ("f" if foot else "h") + '"><main>'
             '<div class="haut"><a class="r" href="' + r[0] + '">← Retour au ' + r[1] + '</a><a class="r" href="' + r[2] + '">' + r[3] + '</a></div>'
             '<h1>Les pépites qui passent</h1><p class="m">Une pépite est un joueur à petit %, mais avec une vraie occasion ce jour-là. Le site les choisit avant le match, puis note le résultat.</p>'
             '<div id="z"><p class="m" role="status">Chargement…</p></div><noscript>Cette page a besoin de JavaScript.</noscript></main><script src="/pepites.js?v=' + VPAGE + '"></script></body></html>')

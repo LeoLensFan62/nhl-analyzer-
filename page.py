@@ -3,7 +3,7 @@
 # Structure de la page et code d'affichage. Le style vient de design.py.
 from design import CSS
 
-HTML = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0a0e14"><meta name="color-scheme" content="dark"><meta name="referrer" content="strict-origin-when-cross-origin"><title>NHL/KHL/Liiga Analyzer by xLeo62</title>
+HTML = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#ffc834"><meta name="color-scheme" content="light"><meta name="referrer" content="strict-origin-when-cross-origin"><title>NHL/KHL/Liiga Analyzer by xLeo62</title>
 __CSS__</head><body><div class="gd" id="gd" aria-hidden="true" role="dialog" aria-label="Guide débutant"><div class="gd-p"><div class="gd-top"><b>&#127891; Guide débutant</b><button class="gd-x" id="gdx" aria-label="Fermer">&times;</button></div><div class="gd-b">
 <section><h3>1. Un % = une chance, pas une promesse</h3><p><b>27 %</b> veut dire environ <b>3 chances sur 10</b>. Sur 10 soirs comme celui-ci, le joueur marquerait à peu près 3 fois… et ne marquerait pas les 7 autres. Même un très bon % peut perdre un soir donné.</p></section>
 <section><h3>2. Pourquoi les % de but paraissent petits ?</h3><p>Au hockey, même les meilleurs buteurs marquent environ <b>1 match sur 2</b>. Un but à 35 % est donc déjà un <b>excellent</b> choix. Chaque type de pari a sa propre échelle :</p>
@@ -873,12 +873,12 @@ function prP(v){v=+v||0;return (v>=10?String(Math.round(v)):v.toFixed(1).replace
 function prMatch(x){return esc(x.eq)+' <i>'+(x.dom?'vs':'@')+'</i> '+esc(x.opp)+' &middot; '+esc(x.h||'');}
 function prRes(r,lab){return r==='g'?'<span class="pr-r g">&#10003; '+(lab?'Gagné':'Passé')+'</span>':(r==='p'?'<span class="pr-r p">&#10007; '+(lab?'Perdu':'Raté')+'</span>':(r==='r'?'<span class="pr-r v">&#8634; Remboursé</span>':''));}
 /* la « flamme » : en serie contre l'adversaire de ce soir (au moins 2 matchs de suite avec un point, ou avec un but pour un pari buteur) */
-function prFl(x){var f=x.fl;if(!f||f.length<2)return '';var b=x.k==='b'&&f[1]>=2,n=b?f[1]:f[0];if(n<2)return '';return '<span class="pr-rrb" style="background:rgba(255,128,32,.16);color:#f07a1f">'+(b?'&#127919; ':'&#128293; ')+n+' de suite</span>';}
+function prFl(x){var f=x.fl;if(!f||f.length<2)return '';var b=x.k==='b'&&f[1]>=2,n=b?f[1]:f[0];if(n<2)return '';return '<span class="pr-rrb" style="background:rgba(255,128,32,.16);color:#9a3d00">'+(b?'&#127919; ':'&#128293; ')+n+' de suite</span>';}
 /* variantes : la double chance buteur montre les 2 joueurs (chacun cliquable), la victoire montre l'equipe */
 function prVar(x){return x&&(x.k==='db'||x.k==='v');}
 function prWho(x){if(x.k==='db'&&x.p2&&x.nn)return '<span class="pr-dbn" style="font-size:15px;line-height:1.4">'+x.p2.map(function(p,i){return '<b class="pl" data-pid="'+esc(p)+'">'+esc(x.nn[i]||'?')+'</b>'+(x.pp?'&nbsp;<small style="opacity:.8">'+prP(x.pp[i])+'&nbsp;%</small>':'');}).join(' <i style="font-style:normal;opacity:.7">ou</i> ')+'</span>';
 if(x.k==='v')return '<b>'+esc(x.n)+' gagne</b>';return '<b class="pl" data-pid="'+esc(x.pid)+'">'+esc(x.n)+'</b>';}
-function prNv(x){if(x.k!=='v'||x.nv==null)return '';var c=['#2fcf7c','#f6c64a','#ff6b6b'][x.nv]||'#999';return '<span class="pr-rrb" style="background:rgba(127,127,127,.12);color:'+c+'">risque '+(['faible','moyen','élevé'][x.nv]||'?')+'</span>';}
+function prNv(x){if(x.k!=='v'||x.nv==null)return '';var c=['var(--ok)','var(--gold)','var(--bad)'][x.nv]||'#999';return '<span class="pr-rrb" style="background:rgba(127,127,127,.12);color:'+c+'">risque '+(['faible','moyen','élevé'][x.nv]||'?')+'</span>';}
 /* est-ce bien payé ? vraie cote Unibet : ce que 10 € joués rendent en moyenne ; cote estimée : la cote à partir de laquelle ça vaut le coup */
 var PRPAY=1.03,PRJUST=0.95,PRO_D={};
 function prRd(x){return (+x.pe||0)*(+x.c||0)/100;}
@@ -972,7 +972,7 @@ window.addEventListener("focus",function(){pullScores();});
 window.addEventListener("online",function(){pullScores();pullStandings();});
 
 /* ---------- l'en-tete et la barre du bas suivent chaque redessin ---------- */
-function navSync(){vTete();vBas();vPanne();var a=LG==='nhl',c=document.getElementById('content'),k=document.getElementById('khlv');if(c)c.className=(c.className.indexOf('anim')>=0?'anim ':'')+(a?'v-'+vue:'v-off');if(k)k.className=a?'v-off':'v-'+kvue;}
+function navSync(){vTete();vBas();vPanne();var a=LG==='nhl',c=document.getElementById('content'),k=document.getElementById('khlv');if(c)c.className=((c.className.match(/anim|glg|gld/)||[''])[0]+' ')+(a?'v-'+vue:'v-off');if(k)k.className=a?'v-off':'v-'+kvue;}
 (function(){var r0=render,d0=drawKhl,k0=kView;render=function(a){r0(a);navSync();};drawKhl=function(a){d0(a);navSync();};kView=function(a){k0(a);navSync();};})();
 navSync();
 '''
@@ -1003,6 +1003,10 @@ try:
     import demandes as _dm        # « Demande a l'admin » (demandes.py) : lien du menu et pastille
     CSS=CSS+_dm.CSS; JS=_dm.JS+JS
 except ImportError: pass
+try:
+    import cartes as _cj        # le style « les cartes » : polices, couleurs des equipes, carte du jour (cartes.py)
+    CSS=_cj.POLICES+_cj.VARS+CSS+_cj.CSS; JS=_cj.JS+JS; HTML=HTML.replace("</title>","</title>"+_cj.TETE,1)
+except ImportError: raise SystemExit('Le fichier cartes.py manque : mets-le a cote de page.py')
 try:
     import vues as _vu          # les pages : Matchs, un match, Pronos, Bilan, Plus (vues.py)
     CSS=CSS+_vu.CSS; JS=_vu.JS+JS

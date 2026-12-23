@@ -33,6 +33,8 @@ except Exception:
 EU_ZONES = [(1, 8, "q8", "Qualifié pour les 8es"), (9, 24, "kob", "Barrages (16es)"), (25, 36, "elim", "Éliminé")]
 try: import pepites as recap_pep      # les pepites qui passent (commun avec le hockey)
 except ImportError: recap_pep = None
+try: import cartes            # le style « les cartes » : polices et carte du jour (commun avec le hockey)
+except ImportError: cartes = None
 import tickets              # 3 tickets securite + 3 tickets fun (commun avec le hockey)
 LIGUES = OrderedDict([
     ("l1",   {"espn": "fra.1", "nom": "Ligue 1", "court": "L1", "pays": "France", "q": 0.85,
@@ -2936,7 +2938,7 @@ def photos_fond(lots_max=None):
         PHO_ST["pf_run"] = False
 def photos_fond_lancer():
     """Depuis le cycle de collecte : lance la preparation des photos a part (le cycle n'attend pas), au plus une fois par minute."""
-    now = time.time()
+    now = time.time(); cartes_jour()                     # et la carte du jour de chaque competition
     if PHO_ST["pf_run"] or now - PHO_ST["pf_t"] < 60: return
     if any(PHO_ST["pause"].get(l, 0) > now for l in ("fr", "en")): return
     if not all(E[lg].sync.get("init") for lg in LG_IDS): return
@@ -4701,7 +4703,34 @@ def _digits(v, n=12): return "".join(ch for ch in str(v or "")[:n] if ch.isdigit
 def premiere_page():
     return {"lgs": [{"id": lg, "nom": LIGUES[lg]["nom"], "court": LIGUES[lg]["court"], "pays": LIGUES[lg]["pays"], "eu": 1 if est_eu(lg) else 0, "cn": 1 if est_cn(lg) else 0} for lg in LG_IDS], "def": LG_DEF,
             "fonds": [{"id": c, "nom": v[0], "court": v[1]} for c, v in FOND.items()],
-            "acc": safe(accueil) or {"m": [], "eq": {}}, "today": aujourdhui(), "hk": "/" if PREFIXE else ""}
+            "cj": cartes_jour(), "acc": safe(accueil) or {"m": [], "eq": {}}, "today": aujourdhui(), "hk": "/" if PREFIXE else ""}
+# ---- la carte du jour (cartes.py) : un joueur different chaque matin dans chaque competition, avec sa photo Wikipedia ----
+def cartes_jour(L=None):
+    if cartes is None: return {}
+    return {lg: c for lg, c in ((lg, cartes.carte(lg)) for lg in (L or LG_IDS)) if c}
+def cj_joueurs(lg, j):
+    """Les candidats : les plus fortes chances de marquer des prochains matchs, sinon les meilleurs buteurs de la saison."""
+    if not E[lg].sync.get("init"): return []
+    eqi = lambda t: {k: (E[lg].eq.get(t) or {}).get(k) for k in ("ab", "nom", "court", "logo", "coul") if (E[lg].eq.get(t) or {}).get(k)}
+    L = {}
+    for c in sorted(accueil_lg(lg)["m"], key=lambda c: c.get("u") or ""):
+        if c.get("st") != "pre": continue
+        for a, b in (("h", "a"), ("a", "h")):
+            for p in c.get("j" + a) or []:
+                if p.get("id") and str(p["id"]) not in L:
+                    L[str(p["id"])] = {"id": str(p["id"]), "n": p["nom"], "eq": c[a], "opp": c[b], "dom": a == "h", "d": c["d"], "hr": c["hr"], "p": {k: p.get(k) for k in ("but", "passe", "dec", "dbl")}, "ei": eqi(c[a]), "oi": eqi(c[b])}
+    if L: return sorted(L.values(), key=lambda x: -(x["p"]["but"] or 0))[:60]
+    return [{"id": str(p[0]), "n": p[1], "eq": p[3], "g": p[6], "ei": eqi(p[3])} for p in sorted((x for x in joueurs_index() if x[2] == lg), key=lambda x: -x[6])[:40]]
+def cj_photo(lg, L):
+    """Le premier qui a deja sa photo ; sinon on la demande pour les trois meilleurs."""
+    for x in L:
+        c = photo_connue(x["id"])
+        if c and c[0]: x["ph"] = [c[0]]; x["pg"] = c[1]; return x
+    for x in L[:3]:
+        c = safe(photo_joueur, x["id"])
+        if c and c[0]: x["ph"] = [c[0]]; x["pg"] = c[1]; return x
+    return None
+if cartes is not None: cartes.init(LG_IDS, fuseau=FUSEAU, kv_get=kv_get, kv_set=kv_set, joueurs=cj_joueurs, photo=cj_photo)
 _GET = {}
 def route(p):
     def deco(f): _GET[p] = f; return f
@@ -4720,7 +4749,7 @@ def r_pepites(qs): return recap_pep.servir("f", pepites_foot, qs.get("r") == "1"
 @route("/accueil.json")
 def r_acc(qs):
     lg = qs.get("lg", "")
-    return dict(accueil(lg if lg in E else None), ok=True)
+    return dict(accueil(lg if lg in E else None), ok=True, cj=cartes_jour([lg]) if lg in E else cartes_jour())
 @route("/avenir.json")
 def r_avenir(qs): return {"ok": True, "lg": _lg(qs), "days": avenir(_lg(qs)), "eq": eq_pub(_lg(qs))}
 @route("/live.json")

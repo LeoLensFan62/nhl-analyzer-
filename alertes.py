@@ -288,9 +288,9 @@ self.addEventListener('push',function(e){e.waitUntil(self.registration.pushManag
 self.addEventListener('notificationclick',function(e){e.notification.close();var u=(e.notification.data||{}).u||'/';if(u.charAt(0)!=='/'||u.charAt(1)==='/')u='/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(function(L){for(var i=0;i<L.length;i++){if('navigate' in L[i])return L[i].navigate(u).then(function(c){return (c||L[i]).focus();}).catch(function(){return self.clients.openWindow(u);});}return self.clients.openWindow(u);}));});
 '''
 
-MANIFESTE = {"id": "/", "name": "Analyzer hockey et foot", "short_name": "Analyzer", "lang": "fr", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#0a0e14", "theme_color": "#0a0e14",
+MANIFESTE = {"id": "/", "name": "Analyzer hockey et foot", "short_name": "Analyzer", "lang": "fr", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#ffc834", "theme_color": "#ffc834",
              "icons": [{"src": "/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
-TETE = '<link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/icone-192.png" type="image/png"><link rel="apple-touch-icon" href="/icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Analyzer"><meta name="apple-mobile-web-app-status-bar-style" content="black">'
+TETE = '<link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/icone-192.png" type="image/png"><link rel="apple-touch-icon" href="/icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Analyzer"><meta name="apple-mobile-web-app-status-bar-style" content="default">'
 
 _FIC = {}
 def fichier(chemin):
@@ -374,7 +374,7 @@ CSS = r'''
 .fa-g{flex:1;min-width:0;min-height:52px;padding:9px 0;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
 .fa-g b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.fa-g small{display:block;margin-top:2px;font-size:13px;color:var(--fg2)}
 .fa-x{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;background:none;color:var(--gold);cursor:pointer}
-.fa-a{margin-top:12px}.fa-go{display:block;width:100%;min-height:46px;margin-bottom:8px;border:0;border-radius:10px;background:var(--acc);color:var(--acctx,#04121f);font:inherit;font-size:15px;font-weight:700;cursor:pointer}.fa-go[disabled]{opacity:.6}
+.fa-a{margin-top:12px}.fa-go{display:block;width:100%;min-height:46px;margin-bottom:8px;border:0;border-radius:10px;background:var(--acc);color:var(--acctx);font:inherit;font-size:15px;font-weight:700;cursor:pointer}.fa-go[disabled]{opacity:.6}
 .fa-o{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px;color:var(--fg);cursor:pointer}.fa-o input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--acc)}
 .fa-m{margin-bottom:10px;font-size:13.5px;line-height:1.45;color:var(--warn)}.fa-m.ok{color:var(--ok)}
 .fa-d summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;color:var(--ok);cursor:pointer;list-style:none}.fa-d summary::-webkit-details-marker{display:none}.fa-d summary:after{content:'Régler';font-size:13px;color:var(--acc2)}.fa-d[open] summary:after{content:'Fermer'}

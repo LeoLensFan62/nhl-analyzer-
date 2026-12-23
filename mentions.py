@@ -47,16 +47,19 @@ def avec_pied(page, foot=False):
     i = page.index("</div>", page.index('<div class="foot')) + 6
     return page[:i] + "\n" + pied(foot) + page[i:]
 
+try:
+    from cartes import POLICES as _POL
+except ImportError: _POL = ""
 _STYLE = r'''
-:root{color-scheme:dark}*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:#0a0e14;color:#e8edf4;font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root{color-scheme:light}*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:#ffc834 radial-gradient(#f2b200 1.6px,#0000 1.8px) 0 0/14px 14px;color:#1c1a3a;font:16px/1.6 "Sofia Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:720px;margin:0 auto;padding:14px 16px calc(40px + env(safe-area-inset-bottom))}
-a{color:#7fbaff;text-underline-offset:3px;overflow-wrap:anywhere}
-.r{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid #2b3646;border-radius:22px;color:#e8edf4;text-decoration:none;font-weight:600;font-size:15px}
-h1{font-size:25px;line-height:1.25;margin:20px 0 4px}h2{font-size:20px;line-height:1.3;margin:0 0 10px}h3{font-size:16px;margin:18px 0 4px}
-.m{color:#a3afbf;font-size:14px;margin:0 0 12px}
+a{color:#1a45ad;text-underline-offset:3px;overflow-wrap:anywhere}
+.r{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid #1c1a3a66;border-radius:12px;background:#fff;color:#1c1a3a;text-decoration:none;font-weight:600;font-size:15px}
+h1{font:900 36px/.95 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:20px 0 4px}h2{font:900 27px/1 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:0 0 10px}h3{font-size:16px;margin:18px 0 4px}
+.m{color:#4d4660;font-size:14px;margin:0 0 12px}
 nav{display:flex;flex-wrap:wrap;gap:0 18px;margin-bottom:10px}nav a{display:inline-flex;align-items:center;min-height:44px}
-section{background:#111822;border:1px solid #202a38;border-radius:16px;padding:18px 16px;margin:0 0 14px;scroll-margin-top:10px}
+section{background:#fff;border:1px solid #1c1a3a24;border-radius:16px;padding:18px 16px;margin:0 0 14px;scroll-margin-top:10px}
 p{margin:0 0 10px}ul{margin:0 0 10px;padding-left:20px}li{margin:0 0 6px}address{font-style:normal;margin:0 0 10px}
 section>:last-child{margin-bottom:0}
 '''
@@ -80,7 +83,7 @@ def page(foot=False):
 <h3>Si tu crées un compte</h3><ul><li>Ton pseudo et ton mot de passe. Le mot de passe est transformé avant d’être gardé : personne ne peut le lire.</li><li>Les dates de création, de dernière connexion et de dernière visite, le nombre de connexions et le type d’appareil (par exemple « Android · Chrome »).</li><li>Tes pronos et tes points. Ton pseudo et tes points sont visibles dans le classement entre amis.</li><li>Ton carnet de paris, si tu l’utilises côté hockey. Sur le site, il n’est montré qu’à toi.</li></ul><p>@A, qui gère le site, peut voir l’activité des comptes (connexions, type d’appareil, pronos), mais jamais ton mot de passe.</p>
 <h3>Si tu écris à l’admin</h3><p>Le site garde ton message, le prénom ou le pseudo que tu donnes et les réponses. Seuls toi et l’admin pouvez les lire. Sans compte, la conversation est liée à ton téléphone par un code secret. Tu peux l’effacer quand tu veux ; sinon elle disparaît après un an sans nouveau message.</p>
 <h3>Si tu actives les alertes</h3><p>Le site garde une adresse technique donnée par ton navigateur, la liste des joueurs que tu suis et tes réglages. Elle sert aussi à te prévenir d’une réponse de l’admin, si tu le demandes. Le réveil de ton téléphone passe par Google, Mozilla, Apple ou Microsoft, selon ton navigateur ; il ne contient pas le texte de l’alerte.</p>
-<h3>Pour tout le monde</h3><ul><li>Le site compte les visites par jour, sans savoir qui vient.</li><li>Ton adresse IP sert quelques instants à bloquer les abus. Le site ne l’enregistre pas ; l’hébergeur peut garder ses propres journaux techniques.</li><li>Les photos et les logos viennent directement de la NHL, d’ESPN et de Wikimedia : ces sites voient donc ton adresse IP, comme si tu les visitais.</li></ul>
+<h3>Pour tout le monde</h3><ul><li>Le site compte les visites par jour, sans savoir qui vient.</li><li>Ton adresse IP sert quelques instants à bloquer les abus. Le site ne l’enregistre pas ; l’hébergeur peut garder ses propres journaux techniques.</li><li>Les photos et les logos viennent directement de la NHL, de la KHL, de la Liiga, d’ESPN et de Wikimedia : ces sites voient donc ton adresse IP, comme si tu les visitais.</li></ul>
 <h3>Pourquoi, où et combien de temps</h3><p>Ces données servent seulement à faire marcher ton compte, tes pronos, ton carnet et tes alertes, parce que tu l’as demandé. Elles sont gardées chez Render et Neon, deux entreprises américaines.</p>
 <ul><li>Le compte, les pronos et le carnet : jusqu’à la suppression du compte.</li><li>Les alertes : jusqu’à ce que tu les coupes.</li><li>Les copies de sauvegarde sont remplacées par les suivantes. Une donnée effacée peut donc y rester un moment.</li></ul>
 <h3>Tes droits</h3><p>Tu peux demander à voir, corriger ou effacer tes données, ou t’opposer à leur utilisation. Pour cela : @C.</p>
@@ -93,13 +96,13 @@ def page(foot=False):
 <section id="droits"><h2>Droits d’auteur</h2>
 <p>© @Y @A. Tous droits réservés. Le nom, les textes, la présentation et les calculs propres au site ne peuvent pas être copiés sans accord.</p>
 <p>Les noms, logos, marques et photos des ligues, des clubs et des joueurs appartiennent à leurs propriétaires. Ils servent seulement à reconnaître les équipes et les joueurs.</p>
-<ul><li>Données de hockey : NHL, KHL et Liiga.</li><li>Données de foot : ESPN.</li><li>Certaines photos : Wikipédia et Wikimedia Commons, sous la licence indiquée sur la page de chaque photo.</li><li>Certaines cotes : pages publiques d’Unibet.</li></ul>
+<ul><li>Données de hockey : NHL, KHL et Liiga.</li><li>Données de foot : ESPN.</li><li>Certaines photos : Wikipédia et Wikimedia Commons, sous la licence indiquée sur la page de chaque photo.</li><li>Certaines cotes : pages publiques d’Unibet.</li><li>Police de caractères : <a href="/police-licence.txt">Sofia Sans</a>, licence libre SIL OFL.</li></ul>
 <p>Le site est indépendant : il n’est ni créé, ni approuvé, ni payé par ces ligues, ces clubs ou ces entreprises.</p>
 <p>Une photo ou un contenu t’appartient et tu veux le faire retirer ? Voici le contact : @C.</p></section>'''
     h = h.replace("@A", AUTEUR).replace("@Y", annees()).replace("@C", contact().replace('"/demande"', '"/demande?foot"') if foot else contact())
     r = '<a class="r" href="%s">← Retour au %s</a>' % (("/foot/", "foot") if foot else ("/", "hockey"))
     return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-            '<meta name="theme-color" content="#0a0e14"><title>Mentions légales et vie privée</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _STYLE + '</style></head><body><main>'
+            '<meta name="theme-color" content="#ffc834"><title>Mentions légales et vie privée</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _POL + _STYLE + '</style></head><body><main>'
             + r + '<h1>Mentions légales et vie privée</h1><p class="m">Mis à jour le ' + MAJ + '</p>'
             '<nav aria-label="Sommaire"><a href="#mentions">Mentions légales</a><a href="#jeu">Paris</a><a href="#vie">Vie privée</a><a href="#cookies">Cookies</a><a href="#droits">Droits d’auteur</a></nav>'
             + h + r + '</main></body></html>')

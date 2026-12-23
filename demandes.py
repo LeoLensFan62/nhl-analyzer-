@@ -153,36 +153,39 @@ def _api_admin(q, b, now):
         return {"ok": True, "id": c["id"], "nom": c["nom"], "cpt": bool(c["uid"]), "s": c["s"], "m": _vue(c), "lu": not c["nu"]}
 
 # ---------------- la page /demande ----------------
+try:
+    from cartes import POLICES as _POL
+except ImportError: _POL = ""
 _CSS = r'''
-:root{color-scheme:dark}*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:#0a0e14;color:#e8edf4;font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root{color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#ffc834 radial-gradient(#f2b200 1.6px,#0000 1.8px) 0 0/14px 14px;color:#1c1a3a;font:16px/1.5 "Sofia Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:680px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
-a{color:#7fbaff;text-underline-offset:3px}
+a{color:#1a45ad;text-underline-offset:3px}
 .haut{display:flex;justify-content:space-between;gap:10px}
-.r,button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border:1px solid #2b3646;border-radius:12px;background:none;color:#e8edf4;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer}
-button:disabled{opacity:.55;cursor:default}button.go{border-color:#3d9bff;background:#3d9bff;color:#06101c}button.lien{min-height:44px;padding:0;border:0;color:#a3afbf;font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
-:focus-visible{outline:2px solid #7fbaff;outline-offset:2px}
-h1{font-size:24px;line-height:1.25;margin:18px 0 10px}h2{font-size:18px;margin:0 0 4px}.m{margin:0 0 14px;color:#a3afbf;font-size:14px}
+.r,button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border:1px solid #1c1a3a66;border-radius:12px;background:#fff;color:#1c1a3a;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}button.go{border-color:#2a66d8;background:#2a66d8;color:#fff}button.lien{min-height:44px;padding:0;border:0;color:#4d4660;font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:2px solid #1a45ad;outline-offset:2px}
+h1{font:900 36px/.95 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:18px 0 10px}h2{font:900 26px/1 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:0 0 4px}.m{margin:0 0 14px;color:#4d4660;font-size:14px}
 label{display:block;margin:0 0 12px;font-size:14px;font-weight:600}
-input,select,textarea{display:block;width:100%;margin-top:5px;padding:11px 12px;border:1px solid #2b3646;border-radius:12px;background:#111822;color:#e8edf4;font:inherit;font-size:16px}
+input,select,textarea{display:block;width:100%;margin-top:5px;padding:11px 12px;border:1px solid #1c1a3a66;border-radius:12px;background:#fff;color:#1c1a3a;font:inherit;font-size:16px}
 textarea{min-height:96px;resize:vertical}
-.err{margin:0 0 10px;color:#ff8d9b;font-size:14px}.bien{margin:0 0 10px;color:#4fdc93;font-size:14px}
+.err{margin:0 0 10px;color:#a8121a;font-size:14px}.bien{margin:0 0 10px;color:#0a5c34;font-size:14px}
 .fil{display:flex;flex-direction:column;gap:8px;margin:0 0 14px;padding:0;list-style:none}
-.fil li{max-width:86%;padding:9px 13px;border-radius:16px 16px 16px 5px;background:#19222f;white-space:pre-wrap;overflow-wrap:anywhere}
-.fil li.moi{align-self:flex-end;border-radius:16px 16px 5px 16px;background:#16406f}
-.fil small{display:block;margin-top:3px;color:#b4c0d0;font-size:13px}
-.lu{margin:-6px 0 12px;color:#a3afbf;font-size:13px;text-align:right}
-.cv{display:block;width:100%;margin:0 0 8px;padding:12px 14px;border-radius:14px;background:#111822;text-align:left;font-weight:400}
-.cv b{font-size:16px}.cv span{display:block;color:#b4c0d0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cv.neuf{border-color:#3d9bff}.nb{display:inline-block;min-width:22px;padding:1px 7px;border-radius:11px;background:#3d9bff;color:#06101c;font-size:13px;font-weight:700;text-align:center;font-style:normal}
-.bas{margin-top:20px;padding-top:12px;border-top:1px solid #202a38}
-details summary{min-height:44px;display:flex;align-items:center;color:#7fbaff;font-size:15px;cursor:pointer}ol{padding-left:20px}
+.fil li{max-width:86%;border:1px solid #1c1a3a24;padding:9px 13px;border-radius:16px 16px 16px 5px;background:#fff4d6;white-space:pre-wrap;overflow-wrap:anywhere}
+.fil li.moi{border-color:#2a66d840;align-self:flex-end;border-radius:16px 16px 5px 16px;background:#dbe6fb}
+.fil small{display:block;margin-top:3px;color:#4d4660;font-size:13px}
+.lu{margin:-6px 0 12px;color:#4d4660;font-size:13px;text-align:right}
+.cv{display:block;width:100%;margin:0 0 8px;padding:12px 14px;border-radius:14px;background:#fff;text-align:left;font-weight:400}
+.cv b{font-size:16px}.cv span{display:block;color:#4d4660;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv.neuf{border-color:#2a66d8}.nb{display:inline-block;min-width:22px;padding:1px 7px;border-radius:11px;background:#2a66d8;color:#fff;font-size:13px;font-weight:700;text-align:center;font-style:normal}
+.bas{margin-top:20px;padding-top:12px;border-top:1px solid #1c1a3a24}
+details summary{min-height:44px;display:flex;align-items:center;color:#1a45ad;font-size:15px;cursor:pointer}ol{padding-left:20px}
 '''
 def page(foot=False):
     r = ("/foot/", "foot") if foot else ("/", "hockey")
     op = "".join("<option>" + html.escape(s) + "</option>" for s in SUJETS)
-    return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0a0e14">'
-            '<meta name="robots" content="noindex"><title>Demande à l’admin</title>' + (H["alertes"].TETE if H.get("alertes") else "") + '<style>' + _CSS + '</style></head><body><main>'
+    return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#ffc834">'
+            '<meta name="robots" content="noindex"><title>Demande à l’admin</title>' + (H["alertes"].TETE if H.get("alertes") else "") + '<style>' + _POL + _CSS + '</style></head><body><main>'
             '<div class="haut"><a class="r" href="' + r[0] + '">← Retour au ' + r[1] + '</a></div>'
             '<div id="vis" hidden><h1>Demande à l’admin</h1><p class="m" id="intro">Une question, un problème, une demande sur tes données ? Écris ici. L’admin te répondra sur cette page.</p>'
             '<ul class="fil" id="fil" role="log" aria-live="polite"></ul><p class="lu" id="lu" hidden></p>'
@@ -267,5 +270,5 @@ setTimeout(dmVoir,5000);setInterval(dmVoir,60000);document.addEventListener('vis
 CSS = r'''
 .dm-l{text-decoration:none}.dm-n{display:inline-block;min-width:20px;margin-left:6px;padding:1px 6px;border-radius:10px;background:var(--live);color:#fff;font-size:13px;font-weight:700;font-style:normal;text-align:center}
 .bnav button.dm-on::after{content:"";position:absolute;top:10px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--live)}
-.ml-dm{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0 0 12px;padding:8px 18px;border:1px solid var(--line2);border-radius:12px;color:var(--fg);font-size:14px;font-weight:600;text-decoration:none}
+.ml-dm{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0 0 12px;padding:8px 18px;border:0;border-radius:12px;background:var(--panel);color:var(--fg);font-size:15px;font-weight:700;text-decoration:none}
 '''

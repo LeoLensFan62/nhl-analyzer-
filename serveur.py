@@ -962,7 +962,7 @@ def get_scores(jour="now"):
 def _nhl_eq_ligne(e):
     """Une equipe du classement NHL -> le format du site (avec conference et division)."""
     ab=txt(e.get("teamAbbrev"),"?"); gp=e.get("gamesPlayed",0)
-    logo=(e.get("teamLogo","") or ("https://assets.nhle.com/logos/nhl/svg/"+ab+"_light.svg")).replace("_light.svg","_dark.svg")      # version pour fond sombre (Tampa et Toronto etaient presque invisibles)
+    logo=(e.get("teamLogo","") or ("https://assets.nhle.com/logos/nhl/svg/"+ab+"_light.svg"))      # version pour fond clair (la page prend « _dark » sur une couleur foncee)
     t={"nom":txt(e.get("teamName"),ab),"logo":logo,"gp":gp,"v":e.get("wins",0),"d":e.get("losses",0),"dp":e.get("otLosses",0),"pts":e.get("points",0),"bpm":(e.get("goalFor",0)/gp) if gp>0 else 0,"bcm":(e.get("goalAgainst",0)/gp) if gp>0 else 0,"l10v":e.get("l10Wins",0),"l10d":e.get("l10Losses",0),"l10dp":e.get("l10OtLosses",0),"serie":(e.get("streakCode","") or "")+str(e.get("streakCount","")),"last5":[],"hgp":_sv(e,"homeGamesPlayed","homeGP"),"hgf":_sv(e,"homeGoalsFor","homeGoalFor"),"hga":_sv(e,"homeGoalsAgainst","homeGoalAgainst"),"agp":_sv(e,"roadGamesPlayed","awayGamesPlayed","roadGP"),"agf":_sv(e,"roadGoalsFor","roadGoalFor","awayGoalsFor"),"aga":_sv(e,"roadGoalsAgainst","roadGoalAgainst","awayGoalsAgainst")}
     t["conf"]=str(txt(e.get("conferenceAbbrev"),"") or ""); t["div"]=str(txt(e.get("divisionAbbrev"),"") or "")
     return t
@@ -1740,6 +1740,8 @@ try: import demandes        # « Demande a l'admin » : le chat avec l'admin
 except ImportError: demandes=None
 try: import pepites as recap_pep      # les pepites qui passent : recapitulatif et % de reussite
 except ImportError: recap_pep=None
+try: import cartes          # le style « les cartes » : polices, couleurs des equipes, carte du jour
+except ImportError: cartes=None
 import tickets         # 3 tickets securite + 3 tickets fun (hockey et foot)
 _ca_lk=threading.Lock()
 HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes")
@@ -5331,6 +5333,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.split("?",1)[0]=="/app.js": return self._asset("js")
         if self.path.startswith("/api/"): return self._api("GET")
         f_=alertes.fichier(self.path.split("?",1)[0]) if alertes is not None else None      # application sur le telephone : icones, /sw.js, /app.webmanifest
+        if not f_ and cartes is not None: f_=cartes.fichier(self.path.split("?",1)[0])      # les polices du site
         if f_: return self._out(f_[0],f_[1],cache=f_[2])
         f_=demandes.fichier(self.path.split("?",1)[0],self.path.endswith("?foot")) if demandes is not None else None      # le chat avec l'admin
         if not f_ and recap_pep is not None: f_=recap_pep.fichier(self.path.split("?",1)[0],self.path.endswith("?foot"))
@@ -5348,7 +5351,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 if liiga is None:
                     obj={"ok":False,"err":"Le fichier liiga.py est absent du serveur."}
                 elif pth=="/liiga/data.json":
-                    lc=liiga.cached(); obj={"ok":lc is not None,"K":lc,"err":None if lc else "Données Liiga indisponibles pour le moment"+((" ("+liiga._lc["err"]+")") if liiga._lc.get("err") else "")+"."}
+                    lc=liiga.cached(); obj={"ok":lc is not None,"K":avec_carte("liiga",lc),"err":None if lc else "Données Liiga indisponibles pour le moment"+((" ("+liiga._lc["err"]+")") if liiga._lc.get("err") else "")+"."}
                 elif pth=="/liiga/live.json":
                     obj=lv_payload("liiga",liiga.live(),qs.get("v",[""])[0][:20])
                 elif pth=="/liiga/team":
@@ -5369,7 +5372,7 @@ class H(http.server.BaseHTTPRequestHandler):
             pth=self.path.split("?",1)[0]; qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             try:
                 if pth=="/khl/data.json":
-                    kc=k_cached(); obj={"ok":kc is not None,"K":kc["K"] if kc else None,"err":None if kc else "Données KHL indisponibles pour le moment"+(" ("+_kc["err"]+")" if _kc.get("err") else "")+"."}
+                    kc=k_cached(); obj={"ok":kc is not None,"K":avec_carte("khl",kc["K"]) if kc else None,"err":None if kc else "Données KHL indisponibles pour le moment"+(" ("+_kc["err"]+")" if _kc.get("err") else "")+"."}
                 elif pth=="/khl/live.json":
                     obj=lv_payload("khl",k_live(),qs.get("v",[""])[0][:20])
                 elif pth=="/khl/team":
@@ -5491,14 +5494,14 @@ class H(http.server.BaseHTTPRequestHandler):
             dd=json.dumps(sc_payload(gl,qv), ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/data.json"):
-            dd=json.dumps(get_data_cached(), ensure_ascii=True).encode("utf-8")
+            dd=json.dumps(avec_carte("nhl",get_data_cached()), ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/favicon"):
             self.send_response(404); self.end_headers(); return
         threading.Thread(target=count_visit,daemon=True).start()
         try:
             if page_html is not None:
-                html=page_html(get_data_cached()); self._csp=CSP_PAGE
+                html=page_html(avec_carte("nhl",get_data_cached())); self._csp=CSP_PAGE
             else:
                 html=PAGE.replace("__DATA__", json.dumps(get_data_cached(), ensure_ascii=True).replace("<","\\u003c"))
         except Exception as ex:
@@ -5558,6 +5561,58 @@ if alertes is not None:
     alertes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,post=lambda *a,**k: requests.post(*a,**k),fuseau=FUSEAU,buts_hockey=al_buts_hockey,buts_foot=al_buts_foot,absent_hockey=al_absent,absent_foot=lambda f: FOOT.al_absent(f) if FOOT is not None else None,en_cours=al_en_cours)
 if demandes is not None:
     demandes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,alertes=alertes,admin=is_admin,limite=rl_count,ajoute=rl_add,ip=client_ip)
+# ---- la carte du jour (cartes.py) : un joueur different chaque matin, avec une vraie photo ----
+CJ_ACT="https://assets.nhle.com/mugs/actionshots/1296x729/%s.jpg"; CJ_VISAGE="https://assets.nhle.com/mugs/nhl/latest/%s.png"
+def avec_carte(lg,D):
+    """Les donnees de la ligue + sa carte du jour (sans toucher aux donnees gardees en memoire)."""
+    if cartes is None or not isinstance(D,dict): return D
+    c=cartes.carte(lg); return dict(D,cj=c) if c else D
+def cj_joueurs(lg,j):
+    """Les candidats : les plus fortes chances de point de la journee, sinon les meilleurs buteurs de la saison."""
+    if lg=="nhl": D=_cache.get("d"); av=(avenir_cached() or []) if D else []; fiche={}
+    elif lg=="khl":
+        kc=_kc.get("d"); D=kc["K"] if kc else None; av=(D or {}).get("av") or []; fiche={k:p.get("ph") for k,p in ((kc or {}).get("players") or {}).items()}
+    else:
+        D=liiga.cached() if liiga is not None and liiga._lc.get("d") is not None else None; av=(D or {}).get("av") or []; fiche={}
+        if D: fiche={str(p.get("id")):p.get("ph") for p in liiga.joueurs() or []}
+    if not D: return []
+    G=[a for a in D.get("an") or [] if (a.get("night") or D.get("night"))==j]+[a for d_ in av if d_.get("date")==j for a in d_.get("games") or []]
+    L={}
+    for a in G:
+        for k,eq,opp,dom in (("jd",a["dom"],a["ext"],1),("je",a["ext"],a["dom"],0)):
+            for p in a.get(k) or []:
+                if p.get("id") and p.get("point") is not None and not p.get("ab"):
+                    L[str(p["id"])]={"id":p["id"],"n":p["nom"],"eq":eq,"opp":opp,"dom":dom,"pt":p["point"],"h":a.get("heure"),"j":j}
+    L=sorted(L.values(),key=lambda x:-x["pt"])[:40]
+    B={str(b["id"]):b.get("val") for b in D.get("but") or [] if b.get("id")}
+    for x in L: x["but"]=B.get(str(x["id"]))
+    if not L: L=[{"id":b["id"],"n":(str(b.get("prenom") or "")+" "+str(b.get("nom") or "")).strip(),"eq":b.get("eq"),"but":b.get("val")} for b in D.get("but") or [] if b.get("id")]
+    for x in L:
+        u=fiche.get(str(x["id"]))
+        if lg!="nhl": x["ph"]=[u] if str(u or "").startswith("https://") else []
+    return L
+def cj_photo(lg,L):
+    """NHL : la photo de match de la NHL. Liiga : celle de la ligue. KHL : une photo libre de Wikipedia si elle existe (une seule demande par jour)."""
+    if lg=="nhl":
+        for x in L[:8]:
+            try: ok=requests.head(CJ_ACT%x["id"],headers={"User-Agent":"Mozilla/5.0 (compatible; HockeyAnalyzer/1.0)"},timeout=8,allow_redirects=False).status_code==200
+            except Exception: ok=False
+            if ok: x["ph"]=[CJ_ACT%x["id"],CJ_VISAGE%x["id"]]; return x
+        L[0]["ph"]=[CJ_VISAGE%L[0]["id"]]; return L[0]
+    if lg=="liiga": return next((x for x in L if x["ph"]),None)
+    if FOOT is None: return None
+    noms={" ".join(x["n"].split()[1:]+x["n"].split()[:1]):x for x in L[:40]}      # « Bailey Justin » -> « Justin Bailey »
+    try: q,base=FOOT._wk_get("en",{"titles":"|".join(noms),"redirects":"1","prop":"pageimages|description","piprop":"thumbnail","pithumbsize":"500","pilimit":"50"}); q=q.get("query") or {}
+    except Exception as e: print("carte du jour KHL : pas de photo",str(e)[:80]); return None
+    vers={}
+    for k in ("normalized","redirects"):
+        for z in q.get(k) or []: vers[z.get("from")]=z.get("to")
+    P={p.get("title"):p for p in q.get("pages") or [] if isinstance(p,dict)}
+    for n,x in noms.items():
+        t=vers.get(n,n); p=P.get(vers.get(t,t)) or {}; u=(p.get("thumbnail") or {}).get("source")
+        if u and FOOT._img_ok(u) and "ice hockey" in str(p.get("description") or "").lower(): x["ph"]=[u]+x["ph"]; x["pg"]=FOOT._wk_page(base,p); return x
+    return None
+if cartes is not None: cartes.init(("nhl","khl","liiga"),fuseau=FUSEAU,kv_get=lambda k:(_kv_get(k) or (None,))[0],kv_set=_kv_set,joueurs=cj_joueurs,photo=cj_photo)
 def robot_mini():
     if ROBOT is None: return {"ok":False,"txt":"Robot anti-veille absent : ajoute robot.py sur GitHub à côté de serveur.py."}
     e=ROBOT.etat_json(); p=e["ping"]
@@ -5586,6 +5641,7 @@ try:
         ("Fiches joueurs NHL",players_index,1800,12 if nhl_match is not None else 100),
         ("Mémoire NHL (matchs terminés)",(nhl_memoire.maj if nhl_match is not None else (lambda: None)),600,75),
         ("Fiches joueurs KHL",k_players_index,1800,140),
+        ("Carte du jour",(lambda: [cartes.carte(x) for x in ("nhl","khl","liiga")] if cartes is not None else None),240,170),
         ("Alertes des joueurs suivis",(alertes.tour if alertes is not None else (lambda: None)),(alertes.pas if alertes is not None else 3600),110),
     ])
 except ImportError:
