@@ -755,7 +755,7 @@ def _hors18(c,xg,bpm,team=None):
     return out[:20]
 # ===================== NHL : LE NOUVEAU CALCUL (appris sur les saisons passees, voir nhl_match.py) =====================
 NC_V=2            # version du calcul notee avec chaque pronostic suivi (vide ou 1 : ancien calcul)
-_nc_t={"utc":{},"eff":0.0,"co":{}}
+_nc_t={"utc":{},"eff":0.0,"co":{},"re":{}}
 def nc_ok():
     """Le nouveau calcul est-il pret ? (la memoire est lue au 1er appel)"""
     try: return nhl_match is not None and nhl_memoire.charge() and nhl_match.pret()
@@ -772,19 +772,45 @@ def nc_effectif(t):
         _nc_t["eff"]=time.time(); threading.Thread(target=lambda: safe(players_index),daemon=True).start()
     return None
 NC_COMPO_AV=40*60      # composition officielle : demandee a la NHL seulement dans les 40 minutes avant le match
+def _nc_debut(gid):
+    """Heure de debut (en secondes) d'un match NHL deja analyse, ou None."""
+    try: return datetime.fromisoformat(str(_nc_t["utc"].get(str(gid)) or "").replace("Z","+00:00")).timestamp()
+    except Exception: return None
 def nc_compo(gid):
     """Composition officielle (les 20 joueurs annonces par equipe) : {equipe: {ids}}, ou None tant que la NHL ne l'a pas publiee."""
-    k=str(gid); c=_nc_t["co"].get(k); now=time.time()
-    if c and (c[1] is not None or now-c[0]<170): return c[1]
-    try: deb=datetime.fromisoformat(str(_nc_t["utc"].get(k) or "").replace("Z","+00:00")).timestamp()
-    except Exception: return None
-    if not deb-NC_COMPO_AV<=now<=deb+4*3600: return None
+    k=str(gid); c=_nc_t["co"].get(k); now=time.time(); deb=_nc_debut(k)
+    if c and (c[1] is not None or now-c[0]<(40 if deb and 0<=deb-now<=900 else 170)): return c[1]      # redemandee toutes les 40 s dans le dernier quart d'heure
+    if not deb or not deb-NC_COMPO_AV<=now<=deb+4*3600: return None
     r=None
     try: r=nhl_match.composition(getj(NHL+"/gamecenter/"+k+"/play-by-play",tries=1,timeout=8))
     except Exception as e: print("composition NHL KO",k,type(e).__name__,str(e)[:80])
     _nc_t["co"][k]=(now,r)
     if len(_nc_t["co"])>200: _nc_t["co"]={x:v for x,v in _nc_t["co"].items() if now-v[0]<86400}
     return r
+def _nc_off(a):
+    """Les % de ce match sont-ils faits avec les 2 compositions officielles ?"""
+    nx=a.get("nx") or {}; return all((nx.get(c_) or {}).get("of")==1 for c_ in "de")
+def _nc_bientot(k):
+    d_=_nc_debut(k); return bool(d_) and 0<d_-time.time()<=NC_COMPO_AV
+def _nc_attend():
+    """Matchs qui commencent dans moins de 40 minutes sans composition officielle connue : [(secondes avant le debut, numero)]."""
+    now=time.time(); return sorted((_nc_debut(k)-now,k) for k in list(_nc_t["utc"]) if _nc_bientot(k) and not (_nc_t["co"].get(k) or (0,None))[1])
+def nc_veille():
+    """Guette les compositions officielles : des qu'une sort (parfois 3 minutes avant le match), les % sont refaits avec les joueurs qui jouent
+    vraiment, et ce sont ces % qui sont suivis dans la fiabilite."""
+    if not nc_ok(): return 0
+    for _,k in _nc_attend(): nc_compo(k)
+    def pretes(): return [a for a in (get_data_cached() or {}).get("an") or [] if a.get("nc") and _nc_bientot(a.get("id")) and (_nc_t["co"].get(str(a.get("id"))) or (0,None))[1]]
+    V=pretes(); F=[a for a in V if not _nc_off(a) and _nc_t["re"].get(str(a["id"]),0)<3]
+    if F:      # composition connue, mais % faits juste avant : on les refait tout de suite (3 fois au plus par match)
+        if len(_nc_t["re"])>300: _nc_t["re"].clear()
+        for a in F: _nc_t["re"][str(a["id"])]=_nc_t["re"].get(str(a["id"]),0)+1
+        _cache["t"]=0.0; V=pretes()
+    if any(_nc_off(a) and a.get("gt") in (None,3) and _pj_etape.get(_clef(a),-1)<3 for a in V): suivi_nhl()
+    return len(V)
+def nc_veille_pas():
+    """Secondes avant le prochain passage : 45 s dans le dernier quart d'heure, sinon plus tranquille."""
+    L=_nc_attend(); return 240 if not L else (45 if L[0][0]<=960 else 120)
 def nc_apres():
     """La memoire vient de lire de nouveaux matchs : les analyses sont refaites au prochain passage."""
     _cache["t"]=0.0; _av["t"]=0.0
@@ -1987,18 +2013,22 @@ def suivi_une(lg,an,live,nuit,eq=None):
         except Exception as e:
             print("suivi maj KO",lg,e)
     return n_ins,n_maj
+_lk_sn=threading.Lock()
+def suivi_nhl():
+    with _lk_sn:      # (le suivi regulier et la veille des compositions ne s'ecrivent jamais dessus)
+        try:
+            d=get_data_cached() or {}
+            nuit=d.get("night") or datetime.now(FUSEAU).strftime("%Y-%m-%d")
+            an_=[a for a in d.get("an") or [] if a.get("gt") in (None,3)]
+            suivi_une("nhl",an_,get_scores_cached(),nuit,d.get("eq"))
+            pj_enregistre("nhl",an_,d.get("eq"),nuit)
+        except Exception as e: print("suivi NHL KO",e)
+        if nc_ok():
+            try: nhl_match.garde()      # les pronostics d'avant match (figes au coup d'envoi) survivent a un redemarrage du site
+            except Exception as e: print("pronostics figes KO",type(e).__name__,e)
 def suivi():
     """Appele regulierement par le robot, pour les trois ligues."""
-    try:
-        d=get_data_cached() or {}
-        nuit=d.get("night") or datetime.now(FUSEAU).strftime("%Y-%m-%d")
-        an_=[a for a in d.get("an") or [] if a.get("gt") in (None,3)]
-        suivi_une("nhl",an_,get_scores_cached(),nuit,d.get("eq"))
-        pj_enregistre("nhl",an_,d.get("eq"),nuit)
-    except Exception as e: print("suivi NHL KO",e)
-    if nc_ok():
-        try: nhl_match.garde()      # les pronostics d'avant match (figes au coup d'envoi) survivent a un redemarrage du site
-        except Exception as e: print("pronostics figes KO",type(e).__name__,e)
+    suivi_nhl()
     try:
         kc=k_cached()
         if kc and kc.get("K"):
@@ -2085,6 +2115,7 @@ def pj_enregistre(lg,an,eq,nuit):
             if dep.tzinfo is None: dep=dep.replace(tzinfo=timezone.utc)
             if neuf:      # NHL : garde a la 1re vue, puis remplace par les derniers % d'avant match (45 puis 15 minutes avant)
                 av_=(dep-datetime.now(timezone.utc)).total_seconds()/60.0; et_=2 if av_<=15 else (1 if av_<=45 else 0)
+                if av_<=45 and _nc_off(a): et_=3      # compositions officielles connues : ce sont les % definitifs
                 if av_<=0 or _pj_etape.get(gid,-1)>=et_: continue
             if datetime.now(timezone.utc)>dep+timedelta(minutes=5): continue   # deja commence : trop tard pour un vrai pronostic
             if a.get("fz") and datetime.now(timezone.utc)<dep-timedelta(minutes=45): continue   # % final pas encore complet : on attend un peu
@@ -5458,6 +5489,7 @@ try:
         ("Données Liiga",(liiga.cached if liiga else (lambda: None)),300,55),
         ("Scores Liiga en direct",(liiga.live if liiga else (lambda: None)),lambda: 25 if _liiga_live() else 150,80),
         ("Suivi des pronostics",suivi,420,130),
+        ("Compositions officielles NHL",nc_veille,nc_veille_pas,100),
         ("Blessés NHL",(compos.nhl_blesses if compos else (lambda: None)),1200,160),
         ("Fiches joueurs NHL",players_index,1800,12 if nhl_match is not None else 100),
         ("Mémoire NHL (matchs terminés)",(nhl_memoire.maj if nhl_match is not None else (lambda: None)),600,75),
