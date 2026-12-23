@@ -6,6 +6,9 @@ Si le site change (nouvelle donnee gardee, nouvel hebergeur, publicite...), ce t
 import html, os
 from datetime import datetime, timezone
 
+try: import demandes as _dm
+except ImportError: _dm = None
+
 DEBUT = 2026                      # annee de mise en ligne
 MAJ = "23 décembre 2026"          # a changer quand le texte change
 AUTEUR = "xLeo62"
@@ -20,6 +23,7 @@ def contact():
     e = html.escape(c, quote=True)
     if c.startswith("https://"): return '<a href="%s" rel="noopener">%s</a>' % (e, e)
     if "@" in c and " " not in c and ":" not in c: return '<a href="mailto:%s">%s</a>' % (e, e)
+    if _dm is not None: return '<a href="/demande">écrire à l’admin sur le site</a>'
     return "adresse-toi directement à " + AUTEUR + ", la personne qui gère le site"
 
 CSS = r'''
@@ -31,7 +35,8 @@ CSS = r'''
 
 def pied(foot=False):
     u = "/mentions?foot" if foot else "/mentions"
-    return ('<footer class="ml-pied"><p><b>Jeux d’argent interdits aux moins de 18 ans.</b> Besoin d’aide ? Joueurs Info Service : '
+    dm = '<a class="ml-dm" href="/demande%s">Une question ? Demande à l’admin</a>' % ("?foot" if foot else "") if _dm is not None else ""
+    return ('<footer class="ml-pied">' + dm + '<p><b>Jeux d’argent interdits aux moins de 18 ans.</b> Besoin d’aide ? Joueurs Info Service : '
             '<a href="tel:0974751313">09 74 75 13 13</a> (appel non surtaxé)</p>'
             '<nav aria-label="Informations légales"><a href="%s#mentions">Mentions légales</a><a href="%s#vie">Vie privée</a><a href="%s#cookies">Cookies</a><a href="%s#droits">Droits d’auteur</a></nav>'
             '<p>Site indépendant, sans lien avec les ligues, les clubs ni les sites de paris.</p>'
@@ -73,7 +78,8 @@ def page(foot=False):
 <section id="vie"><h2>Vie privée</h2>
 <p>Tu peux lire presque tout le site sans compte. Le site ne demande ni ton nom, ni ton e-mail, ni ton téléphone, et ne vend aucune donnée.</p>
 <h3>Si tu crées un compte</h3><ul><li>Ton pseudo et ton mot de passe. Le mot de passe est transformé avant d’être gardé : personne ne peut le lire.</li><li>Les dates de création, de dernière connexion et de dernière visite, le nombre de connexions et le type d’appareil (par exemple « Android · Chrome »).</li><li>Tes pronos et tes points. Ton pseudo et tes points sont visibles dans le classement entre amis.</li><li>Ton carnet de paris, si tu l’utilises côté hockey. Sur le site, il n’est montré qu’à toi.</li></ul><p>@A, qui gère le site, peut voir l’activité des comptes (connexions, type d’appareil, pronos), mais jamais ton mot de passe.</p>
-<h3>Si tu actives les alertes</h3><p>Le site garde une adresse technique donnée par ton navigateur, la liste des joueurs que tu suis et tes réglages. Le réveil de ton téléphone passe par Google, Mozilla, Apple ou Microsoft, selon ton navigateur ; il ne contient pas le texte de l’alerte.</p>
+<h3>Si tu écris à l’admin</h3><p>Le site garde ton message, le prénom ou le pseudo que tu donnes et les réponses. Seuls toi et l’admin pouvez les lire. Sans compte, la conversation est liée à ton téléphone par un code secret. Tu peux l’effacer quand tu veux ; sinon elle disparaît après un an sans nouveau message.</p>
+<h3>Si tu actives les alertes</h3><p>Le site garde une adresse technique donnée par ton navigateur, la liste des joueurs que tu suis et tes réglages. Elle sert aussi à te prévenir d’une réponse de l’admin, si tu le demandes. Le réveil de ton téléphone passe par Google, Mozilla, Apple ou Microsoft, selon ton navigateur ; il ne contient pas le texte de l’alerte.</p>
 <h3>Pour tout le monde</h3><ul><li>Le site compte les visites par jour, sans savoir qui vient.</li><li>Ton adresse IP sert quelques instants à bloquer les abus. Le site ne l’enregistre pas ; l’hébergeur peut garder ses propres journaux techniques.</li><li>Les photos et les logos viennent directement de la NHL, d’ESPN et de Wikimedia : ces sites voient donc ton adresse IP, comme si tu les visitais.</li></ul>
 <h3>Pourquoi, où et combien de temps</h3><p>Ces données servent seulement à faire marcher ton compte, tes pronos, ton carnet et tes alertes, parce que tu l’as demandé. Elles sont gardées chez Render et Neon, deux entreprises américaines.</p>
 <ul><li>Le compte, les pronos et le carnet : jusqu’à la suppression du compte.</li><li>Les alertes : jusqu’à ce que tu les coupes.</li><li>Les copies de sauvegarde sont remplacées par les suivantes. Une donnée effacée peut donc y rester un moment.</li></ul>
@@ -82,7 +88,7 @@ def page(foot=False):
 
 <section id="cookies"><h2>Cookies</h2>
 <p>Le site n’a aucun cookie de publicité ni de suivi. C’est pour cela qu’il ne te demande pas d’accepter.</p>
-<ul><li><b>sid</b> (hockey) et <b>fsid</b> (foot) : ils te gardent connecté à ton compte, 30 jours au plus. Ils n’existent que si tu te connectes.</li><li>Ton téléphone garde aussi quelques réglages : dernière ligue ouverte, dernières recherches, joueurs suivis, carnet. Tu peux tout effacer dans les réglages de ton navigateur.</li></ul></section>
+<ul><li><b>sid</b> (hockey) et <b>fsid</b> (foot) : ils te gardent connecté à ton compte, 30 jours au plus. Ils n’existent que si tu te connectes.</li><li>Ton téléphone garde aussi quelques réglages : dernière ligue ouverte, dernières recherches, joueurs suivis, carnet, code de ta conversation avec l’admin. Tu peux tout effacer dans les réglages de ton navigateur.</li></ul></section>
 
 <section id="droits"><h2>Droits d’auteur</h2>
 <p>© @Y @A. Tous droits réservés. Le nom, les textes, la présentation et les calculs propres au site ne peuvent pas être copiés sans accord.</p>
@@ -90,7 +96,7 @@ def page(foot=False):
 <ul><li>Données de hockey : NHL, KHL et Liiga.</li><li>Données de foot : ESPN.</li><li>Certaines photos : Wikipédia et Wikimedia Commons, sous la licence indiquée sur la page de chaque photo.</li><li>Certaines cotes : pages publiques d’Unibet.</li></ul>
 <p>Le site est indépendant : il n’est ni créé, ni approuvé, ni payé par ces ligues, ces clubs ou ces entreprises.</p>
 <p>Une photo ou un contenu t’appartient et tu veux le faire retirer ? Voici le contact : @C.</p></section>'''
-    h = h.replace("@A", AUTEUR).replace("@Y", annees()).replace("@C", contact())
+    h = h.replace("@A", AUTEUR).replace("@Y", annees()).replace("@C", contact().replace('"/demande"', '"/demande?foot"') if foot else contact())
     r = '<a class="r" href="%s">← Retour au %s</a>' % (("/foot/", "foot") if foot else ("/", "hockey"))
     return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
             '<meta name="theme-color" content="#0a0e14"><title>Mentions légales et vie privée</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _STYLE + '</style></head><body><main>'

@@ -1736,8 +1736,10 @@ try: import alertes         # mes joueurs et les alertes sur le telephone
 except ImportError: alertes=None
 try: import mentions        # bas de page et page /mentions (textes legaux)
 except ImportError: mentions=None
+try: import demandes        # « Demande a l'admin » : le chat avec l'admin
+except ImportError: demandes=None
 _ca_lk=threading.Lock()
-HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes")
+HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes")
 class Store:
     def __init__(self):
         self.lk=threading.RLock(); self.cx=None; self.ready=False; self.fail_t=0.0; self.err=""
@@ -1785,6 +1787,7 @@ class Store:
                   "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)",
                   "CREATE TABLE IF NOT EXISTS carnet(user_id INTEGER PRIMARY KEY,js TEXT NOT NULL,maj BIGINT NOT NULL)",      # carnet des vrais paris (carnet.py)
                   "CREATE TABLE IF NOT EXISTS alertes(ep TEXT PRIMARY KEY,js TEXT NOT NULL,maj BIGINT NOT NULL)",      # telephones qui veulent des alertes (alertes.py)
+                  *((demandes.TABLE,) if demandes is not None else ()),
                   "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)",
                   "CREATE TABLE IF NOT EXISTS prono(lg TEXT NOT NULL,night TEXT NOT NULL,data TEXT NOT NULL,fige INTEGER NOT NULL DEFAULT 0,regle INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,maj BIGINT NOT NULL,PRIMARY KEY(lg,night))"):
             self._run(q)
@@ -4818,7 +4821,9 @@ def api_admin_delete(h,u,qs,b):
     except Exception: return E("Compte inconnu.")
     if uid==u["id"]: return E("Tu ne peux pas supprimer ton propre compte admin.")
     with DB.lk:
-        DB.q("DELETE FROM carnet WHERE user_id=?",(uid,)); DB.q("DELETE FROM picks WHERE user_id=?",(uid,)); DB.q("DELETE FROM sessions WHERE user_id=?",(uid,)); DB.q("DELETE FROM users WHERE id=?",(uid,))
+        DB.q("DELETE FROM carnet WHERE user_id=?",(uid,))
+        if demandes is not None: demandes.oublier_compte(uid)
+        DB.q("DELETE FROM picks WHERE user_id=?",(uid,)); DB.q("DELETE FROM sessions WHERE user_id=?",(uid,)); DB.q("DELETE FROM users WHERE id=?",(uid,))
     return ({"ok":True},200)
 def api_carnet(h,u,qs,b):
     if carnet is None: return ({"ok":False,"err":"Carnet indisponible."},200)
@@ -4854,7 +4859,10 @@ def api_alertes(h,u,qs,b):
         if rl_count(k,3600)>=80: return ({"ok":False,"err":"Trop de changements d'un coup. Réessaie plus tard."},200)
         rl_add(k)
     return (alertes.api(h,b),200)
-API={("POST","/api/alertes"):(api_alertes,0),("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
+def api_demande(h,u,qs,b):
+    if demandes is None: return ({"ok":False,"err":"Les demandes sont indisponibles."},200)
+    return (demandes.api(h,u,b),200)
+API={("POST","/api/alertes"):(api_alertes,0),("POST","/api/demande"):(api_demande,0),("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
      ("POST","/api/signup"):(api_signup,0),("POST","/api/login"):(api_login,0),("POST","/api/logout"):(api_logout,0),("GET","/api/me"):(api_me,0),
      ("GET","/api/paris"):(api_paris,1),("POST","/api/pick"):(api_pick,1),("GET","/api/mes"):(api_mes,1),("GET","/api/board"):(api_board,1),("POST","/api/password"):(api_password,1),
      ("GET","/api/admin"):(api_admin,2),("POST","/api/admin/reset"):(api_admin_reset,2),("POST","/api/admin/delete"):(api_admin_delete,2)}
@@ -5314,7 +5322,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if not isinstance(b,dict): return self._send_json({"ok":False,"err":"Requête illisible."},400)
         fn,need=ent
         try:
-            u=user_from_tok(self._sid()) if (need or path=="/api/me") else None
+            u=user_from_tok(self._sid()) if (need or path in ("/api/me","/api/demande")) else None
             if need and not u: return self._send_json({"ok":False,"err":"Connecte-toi d'abord.","auth":False},401)
             if need==2 and not is_admin(u): return self._send_json({"ok":False,"err":"Accès réservé à l'administrateur."},403)
             r=fn(self,u,qs,b)
@@ -5343,6 +5351,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/api/"): return self._api("GET")
         f_=alertes.fichier(self.path.split("?",1)[0]) if alertes is not None else None      # application sur le telephone : icones, /sw.js, /app.webmanifest
         if f_: return self._out(f_[0],f_[1],cache=f_[2])
+        f_=demandes.fichier(self.path.split("?",1)[0],self.path.endswith("?foot")) if demandes is not None else None      # le chat avec l'admin
+        if f_:
+            self._csp=CSP_PAGE
+            return self._out(f_[0],f_[1],cache=f_[2])
         if mentions is not None and self.path.split("?",1)[0].rstrip("/")=="/mentions":
             self._csp=CSP_PAGE
             return self._out(mentions.page(foot=self.path.endswith("?foot")),"text/html; charset=utf-8",cache="public, max-age=600")
@@ -5553,6 +5565,8 @@ FOOT=None
 def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or (FOOT is not None and FOOT.al_en_cours())
 if alertes is not None:
     alertes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,post=lambda *a,**k: requests.post(*a,**k),fuseau=FUSEAU,buts_hockey=al_buts_hockey,buts_foot=al_buts_foot,absent_hockey=al_absent,absent_foot=lambda f: FOOT.al_absent(f) if FOOT is not None else None,en_cours=al_en_cours)
+if demandes is not None:
+    demandes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,alertes=alertes,admin=is_admin,limite=rl_count,ajoute=rl_add,ip=client_ip)
 def robot_mini():
     if ROBOT is None: return {"ok":False,"txt":"Robot anti-veille absent : ajoute robot.py sur GitHub à côté de serveur.py."}
     e=ROBOT.etat_json(); p=e["ping"]

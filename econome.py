@@ -351,7 +351,7 @@ class Copie:
         self._ecrire_info(cid)
         return "ok"
 
-_URG = re.compile(r"^\s*(?:INSERT\s+INTO|DELETE\s+FROM)\s+(?:ft_)?(?:users|picks|sessions|carnet|alertes)\b|^\s*UPDATE\s+(?:ft_)?users\s+SET\s+(?:pw|last_login)\b", re.I)
+_URG = re.compile(r"^\s*(?:INSERT\s+INTO|DELETE\s+FROM)\s+(?:ft_)?(?:users|picks|sessions|carnet|alertes|demandes)\b|^\s*UPDATE\s+(?:ft_)?users\s+SET\s+(?:pw|last_login)\b", re.I)
 
 def copie(nom, chemin, tables, store):
     return COPIES.get(nom) or Copie(nom, chemin, tables, store)

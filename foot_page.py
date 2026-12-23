@@ -141,6 +141,7 @@ VUES.forEach(function(v){var sub=(v[0]==='matchs'||v[0]==='equipes'||v[0]==='jou
 var nb='';if(X&&v[0]==='matchs')nb=X.m.length;
 var lv=v[0]==='live'&&LV&&(LV.m||[]).some(function(c){return c.st==='in';});
 h+='<div class="drw-s'+(vue===v[0]?' cur':'')+(op?' op':'')+'"><div class="drw-r"><button class="drw-go" data-nav="'+LG+'|'+v[0]+'"><span class="drw-ic">'+v[1]+'</span>'+(v[0]==='classement'&&lgCn(LG)?'Tableau':v[2])+(nb!==''?' <i class="drw-nb">'+nb+'</i>':'')+(lv?' <i class="drw-live"></i>':'')+'</button>'+(sub?'<button class="drw-ex" data-drwex="'+v[0]+'" aria-label="Plus de choix">'+(op?'&#9662;':'&#9656;')+'</button>':'')+'</div>'+(sub&&op?'<div class="drw-sub">'+drwSub(v[0])+'</div>':'')+'</div>';});
+if(typeof dmMenu==='function')h+=dmMenu();
 h+='<div class="drw-s"><div class="drw-r"><button class="drw-go" data-nav="'+LG+'|leg"><span class="drw-ic">&#9432;</span>Que veulent dire les % ?</button></div></div>';
 var cm=document.body.classList.contains('calme');h+='<button class="drw-calme'+(cm?' on':'')+'" id="calmeb" aria-pressed="'+(cm?'true':'false')+'"><span class="dc-t"><b>Mode fluide</b><small>moins d’animations, pour les téléphones qui rament</small></span><span class="dc-s"><i></i></span></button>';
 h+='<div class="drw-f">FOOT ANALYZER &middot; by xLeo62</div>';el.innerHTML=h;}
@@ -856,6 +857,10 @@ except ImportError: pass
 try:
     import alertes as _al         # mes joueurs et les alertes sur le telephone (alertes.py)
     CSS=CSS+_al.CSS; JS=_al.JS+JS; HTML=HTML.replace("</title>","</title>"+_al.TETE,1)
+except ImportError: pass
+try:
+    import demandes as _dm        # « Demande a l'admin » (demandes.py) : lien du menu et pastille
+    CSS=CSS+_dm.CSS; JS=_dm.JS+JS
 except ImportError: pass
 try:
     import mentions as _ml        # bas de page legal (mentions.py) : un seul pour le hockey et le foot
