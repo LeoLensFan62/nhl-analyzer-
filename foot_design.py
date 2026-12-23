@@ -1156,6 +1156,12 @@ em.mke{font-style:normal;color:#ffb37a}
 .pr-lg .nl{width:28px;height:28px;font-size:9px;color:var(--fg2)}
 .pr-legs .pr-lg .nl{width:24px;height:24px;font-size:8px}
 .acc-prp .pr-who small{white-space:normal}
+.fpv-t{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}
+.fpv-t th{padding:4px 0 4px 8px;font-size:11px;font-weight:700;color:var(--muted);text-align:right}
+.fpv-t td{padding:7px 0 7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;color:var(--fg2)}
+.fpv-t td:first-child{padding-left:0;text-align:left}
+.fpv-t .s td{padding-top:14px;font-weight:800;color:var(--fg)}
+.fpv-t .nv td{color:var(--fg)}
 @media (min-width:1024px){
 .pr-cbs{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
 .pr-sum{max-width:640px}.pr-sum.q4{max-width:760px}

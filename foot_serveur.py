@@ -182,6 +182,7 @@ TABLES = (
     "CREATE TABLE IF NOT EXISTS ft_cup(eid TEXT PRIMARY KEY,comp TEXT,date TEXT,utc TEXT,h TEXT,a TEXT,st TEXT)",
     "CREATE TABLE IF NOT EXISTS ft_photo(pid TEXT PRIMARY KEY,url TEXT,page TEXT,t BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS ft_fond(eid TEXT PRIMARY KEY,comp TEXT,date TEXT,utc TEXT,h TEXT,a TEXT,bh INTEGER,ba INTEGER,st TEXT)",
+    "CREATE TABLE IF NOT EXISTS ft_px(eid TEXT PRIMARY KEY,js TEXT)",      # resume des tirs et des postes d'un match (foot_calcul.py)
     "CREATE TABLE IF NOT EXISTS ft_prev(lg TEXT NOT NULL,eid TEXT NOT NULL,date TEXT NOT NULL,h TEXT,a TEXT,p1 INTEGER,pn INTEGER,p2 INTEGER,fav TEXT,pf INTEGER,o25 INTEGER,xh REAL,xa REAL,res TEXT,bh INTEGER,ba INTEGER,mode TEXT,k TEXT,cx TEXT,created BIGINT NOT NULL,PRIMARY KEY(lg,eid))",
     "CREATE INDEX IF NOT EXISTS ft_prev_date ON ft_prev(lg,date)",
     "CREATE TABLE IF NOT EXISTS ft_pj(lg TEXT NOT NULL,eid TEXT NOT NULL,pid TEXT NOT NULL,date TEXT NOT NULL,nom TEXT,tid TEXT,opp TEXT,dom INTEGER,pos TEXT,tit INTEGER,mexp INTEGER,xg REAL,oga REAL,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,p2 INTEGER,g INTEGER,a INTEGER,jou INTEGER,mins INTEGER,pep INTEGER,k TEXT,mode TEXT,created BIGINT NOT NULL,PRIMARY KEY(lg,eid,pid))",
@@ -260,6 +261,60 @@ class Store:
             self.q(tete + " " + ph + (" " + fin if fin else ""), args); n += len(bloc)
         return n
 DB = Store()
+# ---------------- LE NOUVEAU CALCUL (foot_calcul.py + foot_depart.json). Sans ces 2 fichiers, l'ancien calcul continue. ----------------
+try: import foot_calcul as FC
+except ImportError: FC = None
+NC_V = "2"                 # version du calcul : quand elle change, les % des matchs passes de la saison sont recalcules
+PXM = {}                   # resume des tirs et des postes, match par match (texte JSON) : ceux lus par le site ; les plus anciens sont dans foot_depart.json
+def nc_ok():
+    try: return FC is not None and FC.S.charge()
+    except Exception: return False
+def _px(eid):
+    s = PXM.get(str(eid))
+    if s: return _jl(s)
+    return FC.S.fx.get(str(eid)) if FC is not None else None
+def _cotes_av(m):
+    """Les cotes d'avant-match du match (donnees publiques d'ESPN), ou None."""
+    c = m.get("oc") or ((_px(m["eid"]) or {}).get("c") if m.get("st") == "post" else None)
+    return c if isinstance(c, list) and len(c) >= 3 else None
+def _fc_lam(M, lg, m):
+    """Buts attendus d'un match de coupe, d'apres le niveau des 2 clubs dans leur championnat (la memoire apprend avec ca)."""
+    t0 = FC.jour_n(m["date"]); an = FC.saison(m["date"]); F = []
+    for t in (m["h"], m["a"]):
+        d = dom_de(t)
+        if d: q = LIGUES[d].get("q", 0.9); a_, d_ = M.force(t, t0, an); F.append((a_ * q, d_ / q)); continue
+        f = fond_de(t); F.append((FOND[f][2], 1 / FOND[f][2]) if f else (LIGUES[lg].get("inc") or (0.9, 1.1)))
+    lh, la = 1.5 * F[0][0] * F[1][1], 1.2 * F[1][0] * F[0][1]; rc = FC.P.get("rc", 0.5)
+    return max(0.3, min(3.5, 1.6 * (lh / 1.6) ** rc)), max(0.25, min(3.2, 1.25 * (la / 1.25) ** rc))
+def _fc_matchs():
+    L = []
+    for lg in LG_IDS:
+        cup = lg not in LG_DOM
+        for m in index(lg)["fin"]:
+            d = int(m.get("det") or 0)
+            if d != 1 and d > -3: continue           # feuille pas encore lue : elle comptera des qu'elle le sera
+            eid = m["eid"]; k = {"lg": lg, "date": m["date"], "h": m["h"], "a": m["a"], "bh": m["bh"], "ba": m["ba"]}
+            L.append((m["date"], k, E[lg].pm.get(eid) or (), (lambda e=eid: _px(e)), (eid, m["bh"], m["ba"], d, 1 if (eid in PXM or eid in FC.S.fx) else 0),
+                      (lambda M, lg=lg, m=k: _fc_lam(M, lg, m)) if cup else None, m.get("utc") or ""))
+    L.sort(key=lambda z: (z[0], z[6], z[4][0]))
+    return L
+def fc_mem(D):
+    """La memoire du calcul le matin du jour D (a utiliser sous FC.S.lk)."""
+    return FC.S.le(D, _fc_matchs, tuple(E[lg].ver for lg in LG_IDS))
+_nc_r = {"ok": False}
+def nc_regle():
+    """Avec le nouveau calcul, tout est deja dans le % : les corrections apprises apres coup repartent de zero, avec beaucoup de prudence."""
+    global RQ_K, RQ_KC, RJ_K, RJ_KC
+    if _nc_r["ok"] or not nc_ok(): return
+    _nc_r["ok"] = True; RQ_K, RQ_KC, RJ_K, RJ_KC = 400.0, 300.0, 1500.0, 150.0
+    for k in RQ_PRIOR: RQ_PRIOR[k] = 0.0
+    for k in RJ_PRIOR: RJ_PRIOR[k] = 1.0
+def fc_fin_saison():
+    """En juin : la memoire est gardee en base, elle servira de depart a la saison suivante."""
+    if not nc_ok(): return
+    deb = "%s-07-01" % aujourdhui()[:4]
+    if aujourdhui()[5:7] != "06" or kv_get("fc:base", 20 * 3600): return
+    with FC.S.lk: kv_set("fc:base", {"deb": deb, "M": fc_mem(deb).json(FC.jour_n(deb))})
 def kv_get(k, maxage=None):
     try:
         r = DB.q("SELECT v,t FROM ft_kv WHERE k=?", (k,), "one")
@@ -418,6 +473,9 @@ def _event(ev):
         if so.get("h") is not None and so.get("a") is not None and (so["h"] or so["a"]): m["tab"] = [so["h"], so["a"]]
         if st == "post" and len(adv) == 1: m["qw"] = list(adv.values())[0]
     if not m["eid"].isdigit(): return None
+    if st == "pre" and FC is not None:
+        oc = safe(FC.cotes, comp.get("odds"))
+        if oc: m["oc"] = oc
     return m, H, A
 
 def _summary(js):
@@ -529,7 +587,7 @@ def _summary(js):
 
 # ---------------- memoire <-> base ----------------
 def _js_match(m):
-    return _jz({k: m.get(k) for k in ("clk", "per", "ev", "evd", "ven", "stats", "form", "xi", "xit", "ph", "phl", "md", "leg", "ap", "tab", "qw") if m.get(k) not in (None, "", [], {})})
+    return _jz({k: m.get(k) for k in ("clk", "per", "ev", "evd", "ven", "stats", "form", "xi", "xit", "ph", "phl", "md", "leg", "ap", "tab", "qw", "oc") if m.get(k) not in (None, "", [], {})})
 def charger():
     """Au demarrage : tout ce qui est deja en base revient en memoire (aucun appel a ESPN)."""
     t0 = time.time(); deb = saison_bornes()[0]; SAISON["deb"] = deb
@@ -554,6 +612,15 @@ def charger():
             elif not o["pos"] and t[J_POS]: o["pos"] = t[J_POS]
         with _LK:
             L.m = M; L.pm = P; L.pl = PL; L.ver += 1
+    if nc_ok():
+        nc_regle()
+        try:
+            tous = {e for lg in LG_IDS for e in E[lg].m}; PXM.clear()
+            PXM.update({str(e): j for e, j in DB.q("SELECT eid,js FROM ft_px", (), "all") or [] if str(e) in tous and j})
+            if FC.S.deb < deb:                    # nouvelle saison : on repart de la memoire de fin de saison
+                o = kv_get("fc:base")
+                if isinstance(o, dict) and o.get("deb") == deb: FC.S.base_de(o["M"], deb)
+        except Exception as e: print("memoire du calcul foot KO", type(e).__name__, e)
     par = {}; n = 0
     for eid, comp, d, utc, h, a, st in DB.q("SELECT eid,comp,date,utc,h,a,st FROM ft_cup WHERE date>=?", (deb,), "all") or []:
         if st == "rep" or not utc or comp not in COUPES: continue      # (les coupes d'Europe sont maintenant des competitions a part)
@@ -580,13 +647,16 @@ def _enreg_matchs(lg, liste):
             nm = dict(old) if old else {"det": 0}
             for k in ("date", "utc", "h", "a", "bh", "ba", "st", "clk", "per", "ev", "ven", "ph", "phl", "md", "leg", "ap", "tab", "qw"):
                 if k in m: nm[k] = m[k]
+            if m.get("oc"):          # cotes d'avant-match : gardees si elles ont vraiment bouge (sinon, pas d'ecriture pour rien)
+                o0 = nm.get("oc")
+                if not o0 or any(abs(x_ / y_ - 1) > 0.04 for x_, y_ in zip(m["oc"][:3], o0[:3])): nm["oc"] = m["oc"]
             nm["eid"] = m["eid"]
             if old and old.get("st") == "post" and nm.get("st") != "post" and nm.get("st") != "rep":
                 nm["st"] = "post"      # un match fini ne redevient pas "en cours" (donnees en retard)
                 for k in ("bh", "ba"): nm[k] = old.get(k)
             if old and old.get("det") == 1 and (old.get("bh"), old.get("ba")) != (nm.get("bh"), nm.get("ba")):
                 nm["det"] = 0          # score corrige apres coup : on relira la feuille de match
-            if old is None or any(old.get(k) != nm.get(k) for k in ("date", "utc", "h", "a", "bh", "ba", "st", "clk", "ev", "det", "phl")):
+            if old is None or any(old.get(k) != nm.get(k) for k in ("date", "utc", "h", "a", "bh", "ba", "st", "clk", "ev", "det", "phl", "oc")):
                 M[m["eid"]] = nm; neuf.append(nm); ch += 1
                 if (old or {}).get("st") != nm.get("st") or (old or {}).get("bh") != nm.get("bh") or (old or {}).get("ba") != nm.get("ba"): L.ver += 1
         if ch: L.m = M
@@ -890,7 +960,9 @@ def detail_match(lg, eid):
     """Lit la feuille d'un match TERMINE et garde chaque joueur (minutes, buts, passes, tirs, cartons)."""
     L = E[lg]; m = L.m.get(eid)
     if not m: return False
-    S = _summary(_summ(lg, eid))
+    js_ = _summ(lg, eid); S = _summary(js_)
+    x_ = safe(FC.lire, js_, S["j"], m["h"], m["a"]) if (S["ok"] and nc_ok()) else None
+    del js_
     if not S["ok"]:
         _maj_match(lg, eid, det=-1 if int(m.get("det") or 0) >= 0 else int(m.get("det") or 0) - 1)
         return False
@@ -901,6 +973,10 @@ def detail_match(lg, eid):
         DB.many("INSERT INTO ft_pm(lg,eid,pid,tid,date,st,mins,g,a,sh,sot,yc,rc,pos,nom) VALUES", [(lg,) + r + (noms.get(r[1], ""),) for r in rows])
     except Exception as e:
         print("joueurs enregistrement KO", lg, eid, e); return False
+    if x_:
+        t_ = _jz(x_)
+        try: DB.q("INSERT INTO ft_px(eid,js) VALUES(?,?) ON CONFLICT(eid) DO UPDATE SET js=excluded.js", (eid, t_)); PXM[eid] = t_
+        except Exception as e: print("resume des tirs KO", lg, eid, e)
     with _LK:
         P = dict(L.pm); P[eid] = rows; L.pm = P
         PL = dict(L.pl)
@@ -1132,7 +1208,12 @@ def _fit(G, W, V, mu_h, mu_a, teams, K, it=5):
 def ratings_asof(lg, D):
     I = index(lg)
     if est_eu(lg): return _cache(("rat", lg, D, vk(lg)), lambda: _ratings_eu(lg, I, D))
+    if nc_ok(): return _cache(("rat", lg, D, vk(lg), "nc"), lambda: _ratings_nc(lg, I, D))
     return _cache(("rat", lg, D, I["ver"]), lambda: _ratings(lg, I, D))
+def _ratings_nc(lg, I, D):
+    with FC.S.lk:
+        M = fc_mem(D); t0 = FC.jour_n(D); an = FC.saison(D); mh, ma = M.moyennes(lg); F = {t: M.force(t, t0, an) for t in I["teams"]}
+    return {"mu_h": mh, "mu_a": ma, "att": {t: f[0] for t, f in F.items()}, "def": {t: f[1] for t, f in F.items()}, "n": bisect_left(I["dates"], D)}
 def _ratings(lg, I, D):
     G = I["fin"][:bisect_left(I["dates"], D)]
     n = len(G)
@@ -1165,7 +1246,7 @@ def _prior_eu(lg, D, teams):
         d = dm.get(t)
         if d:
             R = ratings_asof(d, D)
-            if t in R["att"] and R["n"] >= 10:
+            if t in R["att"] and (R["n"] >= 10 or nc_ok()):
                 q = LIGUES[d].get("q", 0.9); G[t] = (R["att"][t] * q, R["def"][t] / q); continue
         f = fond_de(t)
         if f:                                              # club etranger : son niveau dans son propre championnat
@@ -1339,7 +1420,7 @@ def _effectif(lg, srcs, tid, D):
             if r[J_POS]: poss[r[J_POS]] = poss.get(r[J_POS], 0) + 1
         pi = next((E[x].pl[pid] for x in srcs if pid in E[x].pl), None) or {}
         pos = max(poss, key=poss.get) if poss else (pi.get("pos") or "M")
-        S.update({"emin": emin, "ptit": ptit, "flag": flag, "pos": pos, "nom": pi.get("nom") or "?", "d5": m5})
+        S.update({"emin": emin, "ptit": ptit, "pj": sum(b for a, b in zip(m5, w) if a > 0) / sw, "flag": flag, "pos": pos, "nom": pi.get("nom") or "?", "d5": m5})
         out[pid] = S; tot += S["g"] + 0.5 * S["a"]
     return {"j": out, "n": len(G), "tot": tot}
 
@@ -1420,7 +1501,7 @@ def _absents(eff, xi_ids=None):
 def analyse(lg, m, compo=True):
     """Pronostic complet d'un match, avec seulement ce qui etait connu avant le jour du match."""
     xi = (m.get("xi") or {}) if compo else {}
-    key = ("an", lg, m["eid"], vk(lg), m.get("date"), m.get("utc"), _jz(sorted((xi or {}).keys())) if xi else "")
+    key = ("an", lg, m["eid"], vk(lg), m.get("date"), m.get("utc"), str(m.get("oc") or ""), _jz(sorted((xi or {}).keys())) if xi else "")
     return _cache(key, lambda: _analyse(lg, m, xi), maxn=2500)
 def _analyse(lg, m, xi):
     D = m["date"]; h, a = m["h"], m["a"]
@@ -1437,7 +1518,10 @@ def _analyse(lg, m, xi):
     shh = min(0.4, sum(x["sh"] * (0.7 if x["r"].startswith("n'a pas") else 1.0) for x in absh))
     sha = min(0.4, sum(x["sh"] * (0.7 if x["r"].startswith("n'a pas") else 1.0) for x in absa))
     lh *= 1 - 0.5 * shh; la *= 1 - 0.5 * sha
-    lh = max(0.2, min(4.0, lh)); la = max(0.2, min(4.0, la))
+    lh = max(0.2, min(4.0, lh)); la = max(0.2, min(4.0, la)); nc = nc_ok(); oc = _cotes_av(m) if nc else None
+    if nc:
+        if est_europe(lg): rc = FC.P.get("rc", 0.5); lh = 1.6 * (lh / 1.6) ** rc; la = 1.25 * (la / 1.25) ** rc
+        lh, la = FC.melange(lh, la, oc); lh = max(0.2, min(5.0, lh)); la = max(0.2, min(5.0, la))
     p1, pn, p2, o25, btts, sc = dixon(lh, la)
     P = pct3(p1, pn, p2)
     fav = "1" if P[0] >= P[2] else "2"
@@ -1448,12 +1532,30 @@ def _analyse(lg, m, xi):
            "absh": [{k: x[k] for k in ("id", "nom", "pos", "r", "g", "a")} for x in absh[:6]],
            "absa": [{k: x[k] for k in ("id", "nom", "pos", "r", "g", "a")} for x in absa[:6]], "ven": m.get("ven", "")}
     moy = (R["mu_h"] + R["mu_a"]) / 2.0
+    if nc: out["nc"] = 1; out["mk"] = 1 if oc else 0
     for cote, tid, eff, lam, ids in (("h", h, effh, lh, xh_ids), ("a", a, effa, la, xa_ids)):
         fac = max(0.6, min(1.6, lam / max(0.3, moy * R["att"].get(tid, 1.0))))
         X = (xi.get(tid) or {}) if xi else {}
         banc = {p[0] for p in X.get("banc") or []}
-        L = []
-        for pid, S in eff["j"].items():
+        L = []; J_ = eff["j"]; PR = {}
+        if nc:
+            if ids is not None:          # composition officielle : un joueur qui arrive au club (pas encore joue) a aussi ses %
+                J_ = dict(J_)
+                for z, em_, pt_ in ((X.get("xi") or [], 84.0, 1.0), (X.get("banc") or [], 20.0, 0.0)):
+                    for p_ in z:
+                        if p_[0] not in J_: J_[p_[0]] = {"mj": 0, "tit": 0, "min": 0, "g": 0, "a": 0, "sh": 0, "sot": 0, "yc": 0, "rc": 0, "emin": em_, "ptit": pt_, "pj": 0.4, "flag": "", "pos": p_[2] or "", "nom": p_[1], "d5": []}
+            Lj = []
+            for pid, S in J_.items():
+                pj = S.get("pj") or 0.0; t_ = None
+                if ids is not None:
+                    if pid in ids: t_ = 1
+                    elif pid in banc: t_ = 0; pj = 0.5
+                    else: continue
+                elif S["flag"] == "susp": continue
+                elif S["flag"] == "abs": pj *= 0.3
+                Lj.append({"id": pid, "pos": S["pos"], "tit": t_, "ptit": max(0.02, min(0.98, S["ptit"] / pj if pj > 0 and S["flag"] != "abs" else S["ptit"])), "pj": pj})
+            with FC.S.lk: PR = FC.joueurs(fc_mem(D), FC.jour_n(D), tid, lam, Lj)
+        for pid, S in J_.items():
             emin = S["emin"]; ptit = S["ptit"]; off = None
             if ids is not None:
                 if pid in ids: emin, ptit, off = (90.0 if S["pos"] == "G" else 84.0), 1.0, 1
@@ -1462,10 +1564,15 @@ def _analyse(lg, m, xi):
             elif S["flag"] == "susp": continue
             elif S["flag"] == "abs": emin *= 0.3
             if S["pos"] == "G" or emin < 8: continue
-            p = _proba_j(S, emin, fac)
+            p = PR.get(pid) if nc else _proba_j(S, emin, fac)
+            if not p: continue
             L.append({"id": pid, "nom": S["nom"], "pos": S["pos"], "but": int(round(p["but"] * 100)), "passe": int(round(p["passe"] * 100)),
                       "dec": int(round(p["dec"] * 100)), "dbl": int(round(p["dbl"] * 100)), "et": int(round(p["et"] * 100)), "p2": int(round(p["p2"] * 100)), "min": int(round(emin)), "tit": 1 if ptit >= 0.6 else (0 if ptit < 0.35 else None),
                       "g": S["g"], "a": S["a"], "mj": S["mj"], "ab": S["flag"] if S["flag"] and ids is None else "", "off": off})
+            if nc:          # les % exacts pour les pronos : passeur et decisif sont comptes « s'il est titulaire » (sinon Unibet rembourse)
+                T_ = p["t"]; L[-1]["pr"] = {k_: round(100 * v_, 1) for k_, v_ in (("b", p["but"]), ("a", T_["passe"]), ("d", T_["dec"]), ("2", p["dbl"]), ("e", T_["et"]), ("p", T_["p2"]))}
+                L[-1]["up"] = [round(v_, 2) for v_ in p["up"]]
+                if p["pen"]: L[-1]["pen"] = 1
         L.sort(key=lambda x: (-x["dec"], -x["but"]))
         out["j" + cote] = L[:18]
         # composition : l'officielle si elle est sortie, sinon la plus probable
@@ -1522,7 +1629,7 @@ RQ_PRIOR = {"fdom": 1.0, "ecart": 1.5, "inv": -2.5, "proche": -1.0, "ffat": -1.0
             "fventre": -1.5, "oventre": 1.0, "debut": -1.0, "fatt": 0.5, "odef": -1.5, "operm": 1.0, "ouvert": 0.5, "ferme": -2.0,
             "fabs": -2.0, "nuls": -2.0}
 RQ_BANDES = ((0, 40), (40, 47), (47, 54), (54, 61), (61, 68), (68, 101))
-RQ_K = 60.0
+RQ_K = 60.0; RQ_KC = 40.0
 def _rq_cles_match(fav, cx):
     k = ["fdom"] if fav == "1" else []          # reference : favori a l'exterieur
     if not cx: return k
@@ -1598,7 +1705,7 @@ RJ_PRIOR = dict(PEP_PRIOR); RJ_PRIOR["dom"] = 1.03
 RJ_PRIOR.update({"D": 1.0, "M": 1.0, "attfort": 1.04, "attfaible": 0.96, "advmieux": 0.96, "advmoins": 1.04, "forme": 1.03, "mal": 0.97,
                  "advmal": 1.02, "advmaint": 0.97, "advventre": 1.03, "eur": 0.97})
 RJ_BANDES = ((0, 10), (10, 20), (20, 30), (30, 40), (40, 50), (50, 101))
-RJ_K = 150.0
+RJ_K = 150.0; RJ_KC = 15.0
 def _rq_cles_cx_j(c):
     k = []
     if not c: return k
@@ -1660,7 +1767,7 @@ def _rq_modele_matchs(lg):
             for i_ in sub: pred[i_] += new - old
     for _it in range(6):
         for j, sub in ib.items():
-            old = cal[j]; new = max(-15.0, min(15.0, sum(obs[i_] - (pred[i_] - old) for i_ in sub) / (len(sub) + 40.0)))
+            old = cal[j]; new = max(-15.0, min(15.0, sum(obs[i_] - (pred[i_] - old) for i_ in sub) / (len(sub) + RQ_KC)))
             maj(sub, old, new); cal[j] = new
         for k, prior in RQ_PRIOR.items():
             sub = idx.get(k)
@@ -1723,7 +1830,7 @@ def _rq_modele_joueurs(lg):
         for _it in range(3):
             for j, sub in ib.items():
                 old = cal[j]; e_ = sum(base[i_] * P_[i_] for i_ in sub) / old; o_ = sum(ok_[i_] for i_ in sub)
-                new = max(0.7, min(1.4, (o_ + 15.0) / (e_ + 15.0))); maj(sub, old, new); cal[j] = new
+                new = max(0.7, min(1.4, (o_ + RJ_KC) / (e_ + RJ_KC))); maj(sub, old, new); cal[j] = new
             for k, prior in RJ_PRIOR.items():
                 sub = idx.get(k)
                 if not sub: continue
@@ -1846,6 +1953,7 @@ def pepites(r, lg, appris=True):
         res = {}
         for nom, i, cc in PEP_T:
             T = M["t"].get(i) or {"k": 1.0, "F": PEP_PRIOR, "hab": {}}; a_, b_ = PEP_BANDE[i]
+            if r.get("nc"): T = {"k": 1.0, "F": PEP_PRIOR, "hab": {}}
             ok_ = [p for p in L if p.get("id") and p.get(nom) is not None]
             top = {str(p["id"]) for p in sorted(ok_, key=lambda p: -p[nom])[:3]}
             best = None
@@ -1862,10 +1970,12 @@ def pepites(r, lg, appris=True):
                     mh = max(0.85, min(1.35, 1 + (h[0] / h[1] - 1) * h[2] / (h[2] + 12.0))); mj *= mh
                     if mh >= 1.04: why.append("hab")
                 m = max(0.6, min(1.8, mc)) * max(0.7, min(1.5, mj)); sc = v * m * T["k"]
+                if r.get("nc"): m = (p.get("up") or [1.0, 1.0, 1.0])[i]; sc = v * m
                 if best is None or sc > best[0]: best = (sc, m, p, why, h)
-            if best and best[1] >= 1.08:
-                sc, m, p, why, h = best; q = min(60.0, 2.0 * p[nom], sc)
+            if best and best[1] >= (1.15 if r.get("nc") else 1.08):
+                sc, m, p, why, h = best; q = p[nom] if r.get("nc") else min(60.0, 2.0 * p[nom], sc)
                 lab = [PEP_LAB[k] for k in why if k in PEP_LAB]
+                if r.get("nc"): lab.insert(0, "%d\u00a0%% de chances de plus que dans un match ordinaire" % int(round(100 * (m - 1))))
                 if "hab" in why and h: lab.append({"b": "marque souvent quand on ne l'attend pas", "a": "fait souvent la passe décisive quand on ne l'attend pas",
                                                    "p": "est souvent décisif quand on ne l'attend pas"}[cc] + " (%d fois sur %d)" % (h[0], h[2]))
                 res[cc] = {"id": p["id"], "nom": p.get("nom"), "v": p[nom], "q": int(round(q)), "why": lab}
@@ -1906,7 +2016,13 @@ _avant_sig = {}
 SUIVI = {"t": 0.0, "recalc": 0, "avant": 0, "maj": 0, "reste": 0, "err": ""}
 def suivi(maxi=300):
     """Garde les pronostics (avant match) et les recalculs honnetes, puis note les resultats."""
-    total_recalc = 0; reste = 0; n_av = 0; n_maj = 0
+    total_recalc = 0; reste = 0; n_av = 0; n_maj = 0; nc = nc_ok()
+    if nc and kv_get("vcalc") != NC_V:          # nouveau calcul : les % des matchs de la saison sont tous recalcules (avec ce qui etait connu avant chaque match)
+        try:
+            for t_ in ("ft_prev", "ft_pj"): DB.q("DELETE FROM " + t_ + " WHERE date>=?", (SAISON.get("deb") or saison_bornes()[0],))
+            kv_set("vcalc", NC_V); _avant_sig.clear()
+            for c_ in (_rq_cache, _pj_cache, _fb_cache, _pep_cache): c_.clear()
+        except Exception as e: print("nouveau calcul foot : remise a zero KO", e)
     for lg in LG_IDS:
         L = E[lg]
         try:
@@ -1929,7 +2045,7 @@ def suivi(maxi=300):
             _avant_sig[(lg, m["eid"])] = sig
             prev_av.append(_ligne_prev(lg, r, "avant")); pj_av.append((m["eid"], _lignes_pj(lg, r, "avant")))
         fin = sorted((m for m in M if m.get("st") == "post" and (int(m.get("det") or 0) == 1 or int(m.get("det") or 0) <= -3) and m.get("bh") is not None),
-                     key=lambda m: m["date"], reverse=True)
+                     key=lambda m: m["date"], reverse=not nc)
         for m in fin:    # 2) termines
             eid = m["eid"]; bh, ba = m["bh"], m["ba"]; res = "1" if bh > ba else ("N" if bh == ba else "2")
             p = P.get(eid)
@@ -3117,6 +3233,7 @@ def cycle():
         for lg in LG_IDS: safe(fiabilite, lg)
     settle()
     safe(fpr_fond)        # pronostics du site : figes a l'heure, verifies apres les matchs
+    safe(fc_fin_saison)
     safe(photos_fond_lancer)   # photos Wikipedia preparees a l'avance (a part, sans ralentir le cycle)
 def collecte():
     time.sleep(1)
@@ -3516,6 +3633,7 @@ def _fpr_why(p, k, i, R, cb, a_b, xg, pep):
     if cb and cb[2] >= 30:
         w.append("Nos %% de %d à %d\u00a0%% en « %s » ont passé %d\u00a0%% du temps (%d cas suivis)" % (a_b[0], min(a_b[1], 100), FPR_LAB[k], int(round(100.0 * cb[0] / cb[2])), cb[2]))
     if p.get("off") == 1: w.append("Titulaire dans la composition officielle")
+    if p.get("pen") and k != "a": w.append("Il tire les penaltys de son équipe")
     if xg is not None and xg >= 1.8: w.append("Son équipe devrait marquer beaucoup (%s buts prévus)" % _fpr_f1(xg))
     if pep: w.append("Pépite du site pour ce match")
     return w[:5]
@@ -3838,11 +3956,12 @@ def fpr_candidats(J, now=None):
                 if o: vus.add(_fub_norm(o["n"]))
                 if ubm and not o: continue                  # joueur absent des paris Unibet
                 pk = {k_: v_ for k_, v_ in PEPc.items() if str(v_.get("id")) == pid}      # la pepite du site pour ce match (but, passe ou decisif)
-                if not pk and not any(int(p.get(f) or 0) >= FPR_MIN[k] for k, f, _i, _l in FPR_M): continue
+                PRX = p.get("pr")          # nouveau calcul : les % exacts, sans correction ajoutee apres coup
+                if not pk and not any((PRX[k] if PRX else int(p.get(f) or 0)) >= FPR_MIN[k] for k, f, _i, _l in FPR_M): continue
                 R = fpr_regul(pid, m["date"])
                 kr = _frr_cles(dict(sx, tit=1 if p.get("off") == 1 else p.get("tit"), pos=p.get("pos") or "", pid=pid), Qr)
                 for k, f, i, lab in FPR_M:
-                    pf = int(p.get(f) or 0); ppk = False
+                    pf = PRX[k] if PRX else int(p.get(f) or 0); ppk = False
                     if pf < FPR_MIN[k]:
                         if k in pk: ppk = True          # la pepite : seulement dans la case pepites et les tickets avec pepite
                         else: continue
@@ -3859,6 +3978,7 @@ def fpr_candidats(J, now=None):
                         lo, hi = pf / 100.0 * FRR_TOT[0], pf / 100.0 * FRR_TOT[1]      # ce sont les resultats reels qui decident, dans ces limites
                         p0 = min(0.95, max(lo, min(hi, _frr_app(pf / 100.0 * fr * fc, frr))))
                     pe = min(0.95, max(lo, min(hi, p0 * fm)))
+                    if PRX: fr = fbd = 1.0; frr = None; p0 = pe = min(0.95, pf / 100.0)
                     pb = min(0.95, pf / 100.0 * fbd); c = fpr_cote(pb)
                     if o is not None: c = round(float(o[k]), 2); pb = min(0.95, c ** (-1 / FPR_GAMMA))      # vraie cote Unibet
                     if o is not None and pe * c < FPR_EVMIN: continue          # Unibet y croit bien plus que le site : pas un bon pari
@@ -4154,6 +4274,7 @@ def fpr_calcul(day, J):
     sec.insert(i_, {"k": "var", "t": FVAR_T, "s": FVAR_S, "p": V})
     out = {"night": day, "maj": datetime.now(FUSEAU).strftime("%d/%m %H:%M"), "sec": sec, "nm": nm, "nc": len(cn), "att": 0, "lg": FPR_LG, "pps": list(_fpep_st),
            "cps": sorted({lg for lg, _m in J}, key=LG_IDS.index), "njour": sum(1 for _lg, m in J if m.get("st") != "rep")}
+    if nc_ok(): out["vc"] = NC_V          # pronos faits avec le nouveau calcul (bilan compte a part)
     if FUB_ON: out["ub"] = dict(fub_etat(), m=1 if _fprub["m"] else 0, hors=len(_fprub["hors"]))
     out["alt"] = {}
     for k, T in FPR_CIBLES:
@@ -4338,8 +4459,18 @@ def fpr_bilan():
         if PB["d"] is not None:
             PB["t"] = time.time() - 500; return PB["d"]
         rows = []
+    if nc_ok():          # le bilan du nouveau calcul ; celui de l'ancien reste affiche, a part (tant qu'aucun jour du nouveau n'est termine, c'est lui qu'on montre)
+        J_ = [(n_, _jl(j_)) for n_, j_ in rows]; J_ = [z for z in J_ if z[1]]
+        an_ = [z for z in J_ if z[1].get("vc") != NC_V]; nv_ = [z for z in J_ if z[1].get("vc") == NC_V]
+        if any(x.get("r") in ("g", "p") for z in nv_ for x in _fpr_jambes(z[1])):
+            L_ = [x for z in an_ for s in z[1].get("sec") or [] for x in s.get("p") or [] if x.get("r") in ("g", "p")]
+            if L_: B["anc"] = {"n": len(L_), "g": sum(1 for x in L_ if x["r"] == "g"), "att": round(sum(float(x.get("pe") or 0) for x in L_) / len(L_), 1), "nuits": len(an_)}
+            rows = nv_
+        else:
+            rows = an_
+            if an_: B["vieux"] = 1
     for night, js in rows:
-        D = _jl(js)
+        D = js if isinstance(js, dict) else _jl(js)
         if not D: continue
         vus = set(); ln = {"d": night, "g": 0, "n": 0}; joue = False
         for s in D.get("sec") or []:
@@ -4549,6 +4680,11 @@ def diag_page(test=False):
                 n1, n2, na, sum(1 for r in Tb["rows"] if r["z"] in ("enc", "qual", "win"))))
         except Exception as e_:
             L.append("<p class='ko'>Coupe de France : " + e(str(e_)[:120]) + "</p>")
+    try:
+        if nc_ok(): L.append("<p class='ok'><small>Nouveau calcul (tirs, passes, temps de jeu) : actif &middot; %d matchs avec le détail des tirs (%d lus par le site) &middot; %d match(s) à venir avec cotes d'avant-match &middot; mémoire partie du %s</small></p>" % (
+            len(set(PXM) | set(FC.S.fx)), len(PXM), sum(1 for lg in LG_IDS for m in E[lg].m.values() if m.get("st") == "pre" and m.get("oc")), e(FC.S.deb)))
+        else: L.append("<p class='ko'>Nouveau calcul absent : l'ancien calcul est utilisé" + (" (" + e(FC.S.err) + ")" if FC is not None and FC.S.err else "") + "</p>")
+    except Exception as e_: L.append("<p class='ko'>Nouveau calcul : " + e(str(e_)[:120]) + "</p>")
     try: n_ph = DB.q("SELECT COUNT(*),SUM(CASE WHEN url<>'' THEN 1 ELSE 0 END) FROM ft_photo", (), "one") or (0, 0)
     except Exception: n_ph = (0, 0)
     pz = [l for l, t in PHO_ST["pause"].items() if t > time.time()]
@@ -4667,7 +4803,7 @@ def r_fiab(qs):
     f = fiabilite(_lg(qs)); return {"ok": f is not None, "f": f}
 @route("/fiabj.json")
 def r_fiabj(qs):
-    f = fiab_joueurs(_lg(qs)); return {"ok": f is not None, "f": f}
+    f = fiab_joueurs(_lg(qs)); return {"ok": f is not None, "f": f, "pv": FC.S.preuve if nc_ok() else None}
 @route("/pronos.json")
 def r_pronos(qs): return fpr_payload()
 class H(http.server.BaseHTTPRequestHandler):
