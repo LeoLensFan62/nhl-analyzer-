@@ -100,8 +100,11 @@ def fun(joueurs, equipes, leg):
     for i, t in enumerate(out): t["i"] = i + 1
     return out
 def faire(surs, joueurs, equipes, leg):
-    if any(x.get("ub") for x in surs):          # vraies cotes Unibet lues : jamais de cote estimee au milieu
-        surs = [x for x in surs if x.get("ub")]; joueurs = [x for x in joueurs if x.get("ub")]; equipes = [x for x in equipes if x.get("ub")]
+    # vraies cotes Unibet lues : plus de cote estimee pour ces paris-la. Equipes et joueurs a part : Unibet ouvre souvent
+    # les equipes des jours avant les joueurs, et sans les joueurs il n'y a plus ni pepites ni tickets fun.
+    eqp = lambda x: x["k"] in ("v", "dc")
+    lu = {f: any(x.get("ub") for x in surs + joueurs + equipes if eqp(x) == f) for f in (True, False)}
+    surs, joueurs, equipes = ([x for x in L if x.get("ub") or not lu[eqp(x)]] for L in (surs, joueurs, equipes))
     S = securite(surs, leg); pris = {_cle(x) for t in S for x in t["legs"] if x["k"] in ("v", "dc")}
     E = [x for x in equipes if _cle(x) not in pris]          # pas « BUF gagne » en securite et « NJD gagne » en fun
     return {"s": S, "f": fun(joueurs, E if len(E) >= 3 else equipes, leg)}
