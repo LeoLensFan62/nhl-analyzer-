@@ -33,6 +33,7 @@ except Exception:
 EU_ZONES = [(1, 8, "q8", "Qualifié pour les 8es"), (9, 24, "kob", "Barrages (16es)"), (25, 36, "elim", "Éliminé")]
 try: import pepites as recap_pep      # les pepites qui passent (commun avec le hockey)
 except ImportError: recap_pep = None
+import tickets              # 3 tickets securite + 3 tickets fun (commun avec le hockey)
 LIGUES = OrderedDict([
     ("l1",   {"espn": "fra.1", "nom": "Ligue 1", "court": "L1", "pays": "France", "q": 0.85,
               "zones": [(1, 3, "ldc", "Ligue des champions"), (4, 4, "ldcq", "Ligue des champions (qualif.)"), (5, 5, "lde", "Ligue Europa"),
@@ -3323,13 +3324,7 @@ FPR_GAMMA = 0.88          # marge des sites : la chance « cachee » dans la cot
 FPR_EVMIN = 0.70          # vraie cote Unibet : chance x cote d'au moins 0,70 (sinon la cote paie bien trop peu pour la chance que voit le site)
 FPR_KB = 40.0; FPR_KR = 12.0; FPR_KM = 30.0
 FPR_BANDES = ((0, 10), (10, 20), (20, 30), (30, 40), (40, 50), (50, 60), (60, 70), (70, 101))
-FPR_PRUD = (("c5", 5.0), ("c10", 10.0), ("c15", 15.0), ("c20", 20.0), ("c25", 25.0))      # tickets prudents : petites cotes, peu de joueurs
-FPR_CIBLES = FPR_PRUD + (("c30", 30.0), ("c50", 50.0), ("c100", 100.0), ("c250", 250.0), ("c500", 500.0))
-FPR_NTK = 3
-FPR_NTKC = {ck: 1 for ck, _T in FPR_PRUD}          # un seul ticket par cote prudente
-FPR_LOHI = {ck: (0.9, 1.12) for ck, _T in FPR_PRUD}     # cote totale : de 0,9 a 1,12 fois la cote visee
-FPR_MAXJ = {"c5": 3, "c10": 4, "c15": 4, "c20": 5, "c25": 5, "c30": 6, "c50": 7, "c100": 7, "c250": 8, "c500": 9}
-FPR_MAXM = 16             # tickets : les 16 matchs les plus interessants du jour au plus (calcul leger)
+FPR_CIBLES = (("c5", 5.0), ("c10", 10.0), ("c15", 15.0), ("c20", 20.0), ("c25", 25.0), ("c30", 30.0), ("c50", 50.0), ("c100", 100.0), ("c250", 250.0), ("c500", 500.0))      # les anciens tickets (jusqu'au 23/12/2026) : seulement pour regler et compter ceux deja gardes
 FPR_LEGK = ("pid", "n", "eq", "opp", "dom", "mid", "cp", "ph", "h", "utc", "k", "pf", "pe", "p0", "c", "ub", "pep")
 FPR_SECTIONS = (("surs", "Les plus sûrs", "de grosses chances, une petite cote : l'idéal pour débuter", lambda x: x["pe"] >= 45 and x["c"] >= 1.25, 4),
                 ("buteurs", "Buteurs à tenter", "marque au moins un but pendant le match", lambda x: x["k"] == "b" and x["pe"] >= 28, 4),
@@ -3344,10 +3339,6 @@ FPR_GROUPE = {"c2": "cotes", "c3": "cotes", "c4": "cotes"}
 FPEP_ICO = "\U0001F48E"
 FPEP_K = {"b": "b", "a": "a", "p": "d"}      # pepite (but, passe, decisif) -> pari (buteur, passeur, buteur ou passeur)
 FPEP_C = 2.0          # case pepites : cote d'au moins 2
-FPEP_TK = {"c30": 1, "c50": 1, "c100": 1, "c250": 2, "c500": 2}      # gros tickets : un ticket de plus avec 1 ou 2 pepites
-FPEP_TK_C = 2.5       # pepite d'un ticket : cote d'au moins 2,5 (une vraie grosse cote)
-FPEP_TK_PE = 8        # ... et au moins 8 % de chances
-FPEP_TK_ESS = 4       # pepites (ou paires de pepites) essayees par cote visee : on garde le ticket qui passe le plus souvent
 _fpep_st = [0, 0, 0]  # aujourd'hui : pepites reperees, paris possibles, avec cote Unibet
 _fpep_m = {"t": 0.0, "s": ""}
 def _fpep_mesure():
@@ -3368,12 +3359,13 @@ FPR_LAMBDA = 0.4
 FPR_VERBE = {"b": "a marqué", "d": "but ou passe décisive", "a": "au moins 1 passe décisive", "2": "au moins 2 buts", "e": "but et passe décisive", "p": "au moins 2 passes décisives"}
 def _fpr_leg(x): return {k: x[k] for k in FPR_LEGK if k in x}
 def _fpr_tks(D):
-    """Tous les tickets d'un jour : (cote visee, ticket). Le 1er de chaque cote est D[ck], les suivants dans D["alt"][ck]."""
+    """Tous les tickets d'un jour : (sorte, ticket). Aujourd'hui : D["tks"] ; avant le 23/12/2026 : D[ck] puis D["alt"][ck] (gardes pour le reglement et le bilan)."""
     for ck, _T in FPR_CIBLES:
         c = D.get(ck)
         if isinstance(c, dict): yield ck, c
         for t in ((D.get("alt") or {}).get(ck) or []):
             if isinstance(t, dict): yield ck, t
+    yield from tickets.tous(D)
 def _fpr_bande(v):
     for j, (a_, b_) in enumerate(FPR_BANDES):
         if a_ <= v < b_: return j
@@ -4044,6 +4036,8 @@ FVAR_VMIN = 55       # victoire en 90 minutes : au moins 55 % (% realiste du fav
 FVAR_DCMIN = 70      # double chance (victoire ou nul) : au moins 70 %
 FVAR_DMIN = 40       # buteur ou passeur : au moins 40 %
 FVAR_VEV = 0.85      # vraie cote Unibet d'un resultat : chance x cote d'au moins 0,85
+OUT_E = (12, 35)     # equipe outsider (tickets fun) : de 12 a 35 % de chances de gagner en 90 minutes
+OUT_J = (2.5, 12.0, 8)      # joueur outsider : pepite a partir de 2,5, sinon cote de 3 a 12, et au moins 8 % de chances
 FVAR_RHO = 0.1       # double chance buteur : petite prudence (les matchs fermes, les 2 ratent ensemble)
 FVAR_LAB = {"db": "Double chance buteur", "v": "Victoire (90 min)", "dc": "Double chance (victoire ou nul)"}
 def _fvar_nom(lg, tid): e = E[lg].eq.get(tid) or {} if lg in E else {}; return str(e.get("nom") or e.get("court") or tid)
@@ -4095,8 +4089,8 @@ def _fvar_db(cands, UBV, nmax):
         if uo: x["ub"] = 1
         out.append(x)
     return out
-def _fvar_res(J, UBV, nmax, now=None):
-    """Resultat d'une equipe en 90 minutes : victoire du favori (% realiste), sinon double chance (victoire ou nul)."""
+def _fvar_res(J, UBV, nmax, now=None, outs=False):
+    """Resultat d'une equipe en 90 minutes : victoire du favori (% realiste), sinon double chance (victoire ou nul). outs : la victoire de l'outsider."""
     now = now or maintenant(); out = []
     for lg, m in J:
         if m.get("st") != "pre": continue
@@ -4107,7 +4101,11 @@ def _fvar_res(J, UBV, nmax, now=None):
         rq = r.get("rq") or {}; pf = float(r.get("pf") or 0); pr = float(rq.get("pr") or pf); pn = float(r.get("pn") or 0)
         dom_ = r.get("fav") == "1"; moi, lui = (m["h"], m["a"]) if dom_ else (m["a"], m["h"])
         M = UBV.get(lg + ":" + str(m["eid"])) or {}; side = "A" if dom_ != bool(M.get("inv")) else "B"      # le favori chez Unibet (A = 1re equipe affichee)
-        if pr >= FVAR_VMIN:
+        if outs:      # la part du nul bouge a la meme echelle que le % realiste du favori
+            dom_ = not dom_; moi, lui = lui, moi; side = "B" if side == "A" else "A"
+            k = "v"; pr = max(0.0, 100.0 - pf - pn) * (100.0 - pr) / max(1.0, 100.0 - pf); pe = pr; c = (M.get("r") or {}).get(side)
+            if not OUT_E[0] <= pe <= OUT_E[1]: continue
+        elif pr >= FVAR_VMIN:
             k = "v"; pe = pr; c = (M.get("r") or {}).get(side)
         else:
             pnr = pn * (100.0 - pr) / max(1.0, 100.0 - pf); pe = min(97.0, pr + pnr); k = "dc"      # le nul, a la meme echelle que le % realiste
@@ -4125,7 +4123,7 @@ def _fvar_res(J, UBV, nmax, now=None):
         else: w = ["%s ne perd pas : victoire (%d %%) ou match nul (%d %%) → %d %% de chances (en 90 minutes)" % (nm, round(pr), round(pnr), round(pe)),
                    "Plus sûr que la victoire seule : le match nul suffit"]
         if isinstance(xm, (int, float)) and isinstance(xl, (int, float)): w.append(("Buts attendus : %s %.1f – %.1f %s" % (nm, xm, xl, nl)).replace(".", ","))
-        nv = rq.get("nv") if k == "v" else None          # le niveau de risque parle de la victoire seule : pas pour la double chance
+        nv = rq.get("nv") if k == "v" and not outs else None          # le niveau de risque parle de la victoire seule : pas pour la double chance
         if nv in (0, 1, 2): w.append("Risque %s" % ("faible", "moyen", "élevé")[nv])
         w.append(("Cote Unibet du pari « %s »" % ("1 N 2" if k == "v" else "Double chance")) if ub else
                  "Cote estimée : sur Unibet, c'est le pari « %s »" % ("1 N 2 - 90 Mins" if k == "v" else "Double Chance - 90 Mins » (" + nm + " / N)"))
@@ -4191,81 +4189,13 @@ def _fpr_choisir(cands, flt, nmax, deja, par_match=2, cle=None):
         out.append(x); deja.add(x["pid"]); pm[x["mid"]] = pm.get(x["mid"], 0) + 1
         if len(out) >= nmax: break
     return out
-def fpr_combine(cands, T, lo=0.88, hi=1.2, maxj=7):
-    """Ticket autour de la cote T : un seul joueur par match (regle des sites de paris), la plus grosse chance de passer
-    pour cette cote. Petit bonus aux tickets courts : moins de choses qui peuvent rater."""
-    by = {}
-    for x in cands:
-        if x["pe"] >= 18 and x["c"] >= 1.15: by.setdefault(x["mid"], []).append(x)
-    opts = []
-    for L in by.values():      # par match : les 6 meilleurs paris, plus les 2 meilleurs de chaque palier de cote
-        L = sorted(L, key=lambda x: (-x["ev"], -x["pe"])); o = L[:6]; vu = {id(x) for x in o}
-        for lo_, hi_ in ((1.6, 2.2), (2.2, 3.0), (3.0, 4.0), (4.0, 6.0), (6.0, 99.0)):
-            for x in [x for x in L if lo_ <= x["c"] < hi_][:2]:
-                if id(x) not in vu: o.append(x); vu.add(id(x))
-        opts.append(o)
-    if len(opts) < 2: return None
-    if len(opts) > FPR_MAXM:          # beaucoup de matchs : les plus interessants seulement (calcul plus leger)
-        opts = sorted(opts, key=lambda o: -max(x["ev"] for x in o))[:FPR_MAXM]
-    STEP = 0.025; NB = int(math.log(T * hi) / STEP) + 2
-    Et = {(0, 0): (0.0, ())}
-    for L in opts:
-        N = dict(Et)
-        for (nj, b), (sp, ch) in Et.items():
-            if nj >= maxj: continue
-            for x in L:
-                b2 = b + int(round(math.log(x["c"]) / STEP))
-                if b2 > NB: continue
-                s2 = sp + math.log(x["pe"] / 100.0); k2 = (nj + 1, b2)
-                if k2 not in N or N[k2][0] < s2: N[k2] = (s2, ch + (x,))
-        Et = N
-    best = None
-    for (nj, b), (sp, ch) in Et.items():
-        if nj < 2: continue
-        tot = 1.0
-        for x in ch: tot *= x["c"]
-        if not (T * lo <= tot <= T * hi): continue
-        sc = sp - 0.05 * nj - 1.5 * abs(math.log(tot / T))
-        if best is None or sc > best[0]: best = (sc, ch, tot)
-    if not best: return None
-    ch = sorted(best[1], key=lambda x: x["utc"]); P = math.exp(sum(math.log(x["pe"] / 100.0) for x in ch))
-    return {"T": int(T), "legs": [dict(x) for x in ch], "c": round(best[2], 2), "pe": round(100 * P, 2), "n": max(1, int(round(1 / P))) if P > 0 else None}
-def fpr_tickets(cands, ck, T):
-    """Jusqu'a FPR_NTK tickets autour de la cote T : le meilleur, puis le meilleur sans les joueurs deja pris, etc."""
-    out = []; pris = set()
-    lo, hi = FPR_LOHI.get(ck, (0.88, 1.2))
-    for i in range(FPR_NTKC.get(ck, FPR_NTK)):
-        t = fpr_combine([x for x in cands if x["pid"] not in pris], T, lo=lo, hi=hi, maxj=FPR_MAXJ.get(ck, 7))
-        if not t: break
-        t["legs"] = [_fpr_leg(x) for x in t["legs"]]; t["i"] = i + 1
-        out.append(t); pris |= {x["pid"] for x in t["legs"]}
-    return out
-def fpr_ticket_pep(cands, cn, ck, T, npep):
-    """Ticket avec 1 ou 2 pepites du jour (grosse cote), complete par les paris les plus surs des autres matchs.
-    Plusieurs essais (les meilleures pepites) : on garde le ticket qui a le plus de chances de passer."""
-    lo, hi = FPR_LOHI.get(ck, (0.88, 1.2)); maxj = FPR_MAXJ.get(ck, 7)
-    P1 = []; vu = set()
-    for x in sorted([x for x in cands if x.get("pep") and x["c"] >= FPEP_TK_C and x["pe"] >= FPEP_TK_PE], key=lambda x: (-x["ev"], -x["pe"], x["pid"], x["k"])):
-        if x["pid"] in vu: continue        # une seule pepite par joueur (son meilleur pari)
-        vu.add(x["pid"]); P1.append(x)
-        if len(P1) >= 6: break
-    if npep <= 1: essais = [(x,) for x in P1]
-    else: essais = [(a_, b_) for i_, a_ in enumerate(P1) for b_ in P1[i_ + 1:] if a_["mid"] != b_["mid"]]
-    essais = [ch for ch in essais if T / math.prod(x["c"] for x in ch) >= 2.0]      # il faut encore au moins 2 paris surs autour
-    best = None
-    for ch in essais[:FPEP_TK_ESS]:
-        cp = 1.0
-        for x in ch: cp *= x["c"]
-        mids = {x["mid"] for x in ch}; pids = {x["pid"] for x in ch}
-        r = fpr_combine([x for x in cn if x["mid"] not in mids and x["pid"] not in pids], T / cp, lo=lo, hi=hi, maxj=maxj - len(ch))
-        if not r: continue
-        legs = list(ch) + r["legs"]; P_ = math.exp(sum(math.log(x["pe"] / 100.0) for x in legs)); tot = 1.0
-        for x in legs: tot *= x["c"]
-        if best is None or P_ > best[0]: best = (P_, legs, tot, len(ch))
-    if not best: return None
-    P_, legs, tot, np_ = best
-    return {"T": int(T), "legs": [_fpr_leg(x) for x in sorted(legs, key=lambda x: x["utc"])], "c": round(tot, 2), "pe": round(100 * P_, 2),
-            "n": max(1, int(round(1 / P_))) if P_ > 0 else None, "pep": np_}
+def fpr_tickets(J, cands, cn):
+    """3 tickets securite et 3 tickets fun (voir tickets.py)."""
+    try: UBV = fub_cotes(J) if FUB_ON else {}; fav = _fvar_res(J, UBV, 99); out = _fvar_res(J, UBV, 99, outs=True)
+    except Exception as e:
+        fav = out = []; print("tickets equipes foot KO", type(e).__name__, e)
+    joueurs = [x for x in cands if x["pe"] >= OUT_J[2] and (OUT_J[0] if x.get("pep") else 3.0) <= x["c"] <= OUT_J[1]]
+    return tickets.faire(cn + fav, joueurs, out, _fpr_leg)
 def _fpr_t0(J):
     t0 = None
     for _lg, m in J:
@@ -4300,19 +4230,7 @@ def fpr_calcul(day, J):
            "cps": sorted({lg for lg, _m in J}, key=LG_IDS.index), "njour": sum(1 for _lg, m in J if m.get("st") != "rep")}
     if nc_ok(): out["vc"] = NC_V          # pronos faits avec le nouveau calcul (bilan compte a part)
     if FUB_ON: out["ub"] = dict(fub_etat(), m=1 if _fprub["m"] else 0, hors=len(_fprub["hors"]))
-    out["alt"] = {}
-    for k, T in FPR_CIBLES:
-        L = fpr_tickets(cn, k, T)
-        out[k] = L[0] if L else None
-        if len(L) > 1: out["alt"][k] = L[1:]
-        if k in FPEP_TK:        # + un ticket avec pepite(s) : il peut reprendre les paris les plus surs des tickets ci-dessus
-            try: tp = fpr_ticket_pep(cands, cn, k, T, FPEP_TK[k])
-            except Exception as e:
-                tp = None; print("ticket pepite foot KO", k, type(e).__name__, e)
-            if tp:
-                tp["i"] = len(L) + 1
-                if out[k] is None: out[k] = tp
-                else: out["alt"].setdefault(k, []).append(tp)
+    out["tks"] = fpr_tickets(J, cands, cn)
     t0 = _fpr_t0(J)
     if t0: out["t0"] = t0.strftime("%Y-%m-%dT%H:%M:%SZ"); out["h0"] = heure_paris(t0)
     return out
@@ -4392,8 +4310,8 @@ def fpr_du_jour():
                 res["tard"] = 1      # publies apres le debut du 1er match : seulement les matchs pas encore commences
                 if ubw: res["ubw"] = 1          # pas encore figes : on attend les vraies cotes Unibet (ni enregistres, ni comptes)
                 else: res["fige"] = 1
-            h = hashlib.sha256(json.dumps([res.get("sec"), res.get("alt")] + [res.get(k_) for k_, _T in FPR_CIBLES], sort_keys=True).encode("utf-8")).hexdigest()
-            if not ubw and ((res["sec"] and any(s["p"] for s in res["sec"])) or any(res.get(k_) for k_, _T in FPR_CIBLES)):
+            h = hashlib.sha256(json.dumps([res.get("sec"), res.get("tks")], sort_keys=True).encode("utf-8")).hexdigest()
+            if not ubw and ((res["sec"] and any(s["p"] for s in res["sec"])) or any(True for _t in _fpr_tks(res))):
                 if commence or SV["k"] != day or SV["h"] != h or time.time() - SV["t"] > 600:
                     try:
                         _fpr_ecrit(day, res, 1 if commence else 0); SV.update(k=day, h=h, t=time.time())
@@ -4476,7 +4394,7 @@ def fpr_bilan():
     if PB["d"] is not None and time.time() - PB["t"] < 600: return PB["d"]
     B = {"nuits": 0, "s": {"n": 0, "g": 0, "r": 0, "att": 0.0, "gain": 0.0}, "sec": {}, "mk": {}, "der": []}
     for ck, _T in FPR_CIBLES: B[ck] = {"n": 0, "g": 0, "gain": 0.0}
-    B["tpp"] = {"n": 0, "g": 0, "gain": 0.0}      # tickets avec pepite (comptes a part)
+    for ck in ("tpp", "ts", "tf"): B[ck] = {"n": 0, "g": 0, "gain": 0.0}      # anciens tickets avec pepite, tickets securite, tickets fun
     try: rows = DB.q("SELECT night,data FROM ft_prono WHERE lg=? AND fige=1 ORDER BY night DESC LIMIT 120", (FPR_LG,), "all") or []
     except Exception as e:
         print("pronostics foot bilan KO", e)
@@ -4527,7 +4445,7 @@ def fpr_bilan():
             B["nuits"] += 1
             if len(B["der"]) < 10: B["der"].append(ln)
     B["s"]["att"] = round(B["s"]["att"] / B["s"]["n"], 1) if B["s"]["n"] else 0
-    for o in [B["s"], B["tpp"]] + [B[ck] for ck, _T in FPR_CIBLES] + list(B["sec"].values()) + list((B.get("vk") or {}).values()): o["gain"] = round(o["gain"], 2)
+    for o in [B["s"], B["tpp"], B["ts"], B["tf"]] + [B[ck] for ck, _T in FPR_CIBLES] + list(B["sec"].values()) + list((B.get("vk") or {}).values()): o["gain"] = round(o["gain"], 2)
     PB.update(d=B, t=time.time())
     return B
 def fpr_payload():
@@ -4550,10 +4468,10 @@ def fpr_fond():
 def fpr_diag():
     """Lignes du diagnostic : pronos du site et lecture Unibet."""
     P = _fprx.get("d") or {}; B = _fprb.get("d") or {}
-    tk = " · ".join("~%d : %s" % (int(T), ("%.2f" % P[ck]["c"]).replace(".", ",") if isinstance(P.get(ck), dict) else "aucun") for ck, T in FPR_CIBLES)
+    tk = tickets.ligne(P)
     npk = sum(len(s.get("p") or []) for s in P.get("sec") or []); ngc = sum(len(s.get("p") or []) for s in P.get("sec") or [] if s.get("g") == "cotes")
     j = P.get("night") or ""
-    l1 = ("%d pronos (dont %d grosses cotes) · tickets %s · jour du %s%s · %d match(s) du jour, %d compétition(s) · bilan : %d jour(s)%s" % (
+    l1 = ("%d pronos (dont %d grosses cotes) · %s · jour du %s%s · %d match(s) du jour, %d compétition(s) · bilan : %d jour(s)%s" % (
         npk, ngc, tk, (j[8:10] + "/" + j[5:7]) if j else "?", " (figés)" if P.get("fige") else "", P.get("njour") or 0, len(P.get("cps") or []),
         B.get("nuits", 0), (" · erreur : " + FPR_ST["err"]) if FPR_ST["err"] else "")) if P else "pas encore calculés (saison en cours de chargement ?)"
     V = [x for s in P.get("sec") or [] if s.get("k") == "var" for x in s.get("p") or []]
@@ -4569,7 +4487,7 @@ def fpr_diag():
     elif P:
         st_ = list(P.get("pps") or [0, 0, 0]) + [0, 0, 0]; bs_ = (B.get("sec") or {}).get("pep") or {}; bt_ = B.get("tpp") or {}
         l1 += " · pépites : %d repérée(s), %d pari(s) possible(s) (%d cote(s) Unibet), %d dans la case 💎, %d ticket(s) avec pépite" % (
-            st_[0], st_[1], st_[2], sum(len(s.get("p") or []) for s in P.get("sec") or [] if s.get("k") == "pep"), sum(1 for _ck, c in _fpr_tks(P) if c.get("pep")))
+            st_[0], st_[1], st_[2], sum(len(s.get("p") or []) for s in P.get("sec") or [] if s.get("k") == "pep"), sum(1 for _ck, c in _fpr_tks(P) if any(x.get("pep") for x in c.get("legs") or [])))
         if bs_.get("n") or bt_.get("n"): l1 += " (bilan : case %d/%d, tickets %d/%d)" % (bs_.get("g", 0), bs_.get("n", 0), bt_.get("g", 0), bt_.get("n", 0))
     if not FUB_ON: l2 = "coupé (UNIBET=0) : cotes estimées"
     elif _fub["ok"] is None: l2 = "première lecture en cours…"

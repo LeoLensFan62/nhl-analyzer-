@@ -88,7 +88,7 @@ function caE(v){v=+v||0;return (Math.abs(v)>=1000?v.toFixed(0):v.toFixed(2)).rep
 function caS(v){v=Math.round((+v||0)*100)/100;return (v>0?'+':(v<0?'&minus;':''))+caE(Math.abs(v));}
 function caGain(b){return b.r==='g'?b.m*b.c-b.m:(b.r==='p'?-b.m:0);}
 function caTot(L){var o={n:0,m:0,g:0,ok:0,att:0,am:0};L.forEach(function(b){if(!b.r){o.att++;o.am+=b.m;return;}if(b.r==='r')return;o.n++;o.m+=b.m;o.g+=caGain(b);if(b.r==='g')o.ok++;});return o;}
-function caRe(){if(vue==='tips'&&typeof prRe==='function')prRe();else if(vue==='tips')render();}
+function caRe(){if((typeof proVue==='function'?proVue():vue)!=='tips')return;if(typeof prRe==='function')prRe();else render();}
 /* compte (cote hockey) : le carnet suit la personne d'un telephone a l'autre */
 function caEnv(L){if(!CA.moi||!L.length)return;L=L.slice(0,800);var i=0;(function suite(){var P=[],n=0;while(i<L.length&&(!P.length||(n<5500&&P.length<40))){n+=JSON.stringify(L[i]).length*1.2;P.push(L[i++]);}api('/api/carnet',{b:P}).then(function(d){if(!d||!d.ok){CA.sv=0;return;}CA.sv=1;if(i<L.length)suite();else caRe();}).catch(function(){CA.sv=0;});})();}
 function caSync(){api('/api/carnet').then(function(d){if(!d||!d.ok||!Array.isArray(d.b))return;var de='';try{de=localStorage.getItem('carnet_de')||'';}catch(e){}

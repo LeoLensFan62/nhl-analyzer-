@@ -1740,6 +1740,7 @@ try: import demandes        # « Demande a l'admin » : le chat avec l'admin
 except ImportError: demandes=None
 try: import pepites as recap_pep      # les pepites qui passent : recapitulatif et % de reussite
 except ImportError: recap_pep=None
+import tickets         # 3 tickets securite + 3 tickets fun (hockey et foot)
 _ca_lk=threading.Lock()
 HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes")
 class Store:
@@ -3318,21 +3319,17 @@ PR_KB=40.0        # suivi par tranche : il faut ~40 reussites attendues avant de
 PR_KR=12.0        # regularite : prudence sur peu de matchs
 PR_KM=30.0        # bilan des pronos par type de pari
 PR_BANDES=((0,10),(10,20),(20,30),(30,40),(40,50),(50,60),(60,70),(70,101))
-PR_PRUD=(("c5",5.0),("c10",10.0),("c15",15.0),("c20",20.0),("c25",25.0))      # tickets prudents : un seul ticket par cote
-PR_CIBLES=PR_PRUD+(("c30",30.0),("c50",50.0),("c100",100.0),("c250",250.0),("c500",500.0))
-PR_NTK=3          # tickets proposes pour chaque cote visee (des joueurs differents d'un ticket a l'autre)
-PR_MAXJ={"c5":3,"c10":4,"c15":4,"c20":5,"c25":5,"c30":6,"c50":7,"c100":7,"c250":8,"c500":9}     # nombre de matchs maximum dans un ticket
-PR_NTKC={k_:1 for k_,_T in PR_PRUD}                  # tickets prudents : 1 ticket par cote (les autres : PR_NTK)
-PR_LOHI={k_:(0.9,1.12) for k_,_T in PR_PRUD}         # tickets prudents : cote totale bien serree autour de la cote visee
+PR_CIBLES=(("c5",5.0),("c10",10.0),("c15",15.0),("c20",20.0),("c25",25.0),("c30",30.0),("c50",50.0),("c100",100.0),("c250",250.0),("c500",500.0))      # les anciens tickets (jusqu'au 23/12/2026) : seulement pour regler et compter ceux deja gardes
 PR_LEGK=("pid","n","eq","opp","dom","mid","h","utc","k","pf","pe","p0","c","cf","ub","pep")
 def _pr_leg(x): return {k:x[k] for k in PR_LEGK if k in x}
 def _pr_tks(D):
-    """Tous les tickets d'une soiree : (cote visee, ticket). Le 1er de chaque cote est D[ck], les suivants dans D["alt"][ck]."""
+    """Tous les tickets d'une soiree : (sorte, ticket). Aujourd'hui : D["tks"] ; avant le 23/12/2026 : D[ck] puis D["alt"][ck] (gardes pour le reglement et le bilan)."""
     for ck,_T in PR_CIBLES:
         c=D.get(ck)
         if isinstance(c,dict): yield ck,c
         for t in ((D.get("alt") or {}).get(ck) or []):
             if isinstance(t,dict): yield ck,t
+    yield from tickets.tous(D)
 PR_SECTIONS=(("surs","Les plus sûrs","de grosses chances, une petite cote : l'idéal pour débuter",lambda x:x["pe"]>=55 and x["c"]>=1.25,4),
              ("buteurs","Buteurs à tenter","marque un but pendant le match",lambda x:x["k"]=="b" and x["pe"]>=28,4),
              ("dec2","Décisif 2 fois ou +","2 points ou + : au moins 2 buts ou passes décisives dans le match",lambda x:x["k"]=="2" and x["pe"]>=20,3),
@@ -3350,10 +3347,6 @@ PR_GROUPE={"c2":"cotes","c3":"cotes","c4":"cotes"}
 PEP_ICO="\U0001F48E"
 PEP_PR_K={"b":"b","a":"a","p":"p"}      # pepite (but, passe, point) -> pari
 PEP_PR_C=2.0          # case pepites : cote d'au moins 2
-PEP_TK={"c30":1,"c50":1,"c100":1,"c250":2,"c500":2}      # gros tickets : un ticket de plus avec 1 ou 2 pepites
-PEP_TK_C=2.5          # pepite d'un ticket : cote d'au moins 2,5 (une vraie grosse cote)
-PEP_TK_PE=8           # ... et au moins 8 % de chances
-PEP_TK_ESS=4          # pepites (ou paires de pepites) essayees par cote visee : on garde le ticket qui passe le plus souvent
 _pep_st={lg_:(0,0,0) for lg_ in ("nhl","khl","liiga")}      # ce soir : pepites reperees, paris possibles, avec cote Unibet
 def _mille(n): return "{:,}".format(int(n)).replace(",","\u202f")
 def _pep_mesure(lg):
@@ -4146,6 +4139,8 @@ VAR_DBMIN=45                     # double chance buteur : au moins 45 % que l'un
 VAR_VMIN=55                      # victoire : au moins 55 % (% realiste du favori)
 VAR_PMIN=45                      # point du joueur : au moins 45 %
 VAR_VEV=0.85                     # vraie cote Unibet d'une victoire : chance x cote d'au moins 0,85 (les sites de paris se trompent peu sur le vainqueur)
+OUT_E=(20,44)                    # equipe outsider (tickets fun) : de 20 a 44 % de chances de gagner
+OUT_J=(2.5,10.0,8)               # joueur outsider : pepite a partir de 2,5, sinon cote de 3 a 10, et au moins 8 % de chances
 VAR_RHO=0.1                      # double chance : petite prudence (les soirs sans buts, les 2 buteurs ratent ensemble)
 VAR_LAB={"db":"Double chance buteur","v":"Victoire (prolongation comprise)"}
 RQ_TXT={"fdom":"favori à domicile","fext":"favori à l'extérieur","ecart":"gros écart au classement en sa faveur","inv":"favori moins bien classé que son adversaire",
@@ -4203,8 +4198,8 @@ def _var_db(cn,nmax):
         out.append({"pid":a["pid"]+"+"+b["pid"],"p2":[a["pid"],b["pid"]],"n":a["n"]+" ou "+b["n"],"nn":[a["n"],b["n"]],"ee":[a["eq"],b["eq"]],"pp":[a["pe"],b["pe"]],"cc":[a["c"],b["c"]],
                     "eq":a["eq"],"opp":a["opp"],"dom":a["dom"],"mid":a["mid"],"h":a["h"],"utc":a["utc"],"k":"db","pe":round(pe*100,1),"pb":round(pbu*100,1),"c":c,"ev":round(pe*c,3),"why":w})
     return out
-def _var_v(d,lg,nmax,now=None):
-    """Victoire d'une equipe (prolongation et tirs au but compris) : le favori du site, avec son % realiste."""
+def _var_v(d,lg,nmax,now=None,outs=False):
+    """Victoire d'une equipe (prolongation et tirs au but compris) : le favori du site, avec son % realiste (outs : l'autre equipe, l'outsider)."""
     now=now or datetime.now(timezone.utc)
     UBV=ub_cotes((d or {}).get("an")) if lg=="nhl" else {}
     F=_var_fiab(lg); out=[]; neuf=_vc(lg)==NC_V
@@ -4218,7 +4213,10 @@ def _var_v(d,lg,nmax,now=None):
         rq=a.get("rq") or {}; pd_=float(a.get("pd") or 50)
         fav=rq.get("fav") or ("d" if pd_>=50 else "e"); p_brut=rq.get("p") or round(max(pd_,100-pd_))
         pr=float(rq.get("pr") or p_brut)
-        if pr<VAR_VMIN: continue
+        if outs:
+            fav="e" if fav=="d" else "d"; pr=100-pr
+            if not OUT_E[0]<=pr<=OUT_E[1]: continue
+        elif pr<VAR_VMIN: continue
         moi,lui=(a.get("dom"),a.get("ext")) if fav=="d" else (a.get("ext"),a.get("dom"))
         pe=pr/100.0; fa=(UBV.get(a.get("id")) or {}).get("fa") or {}; c=fa.get(str(moi or "").upper())
         if c:
@@ -4240,7 +4238,7 @@ def _var_v(d,lg,nmax,now=None):
         w.append("Cote Unibet du pari « Face à Face » (prolongation comprise)" if fa.get(str(moi or "").upper()) else "Cote estimée : sur Unibet, c'est le pari « Face à Face » (prolongation et tirs au but compris)")
         x={"pid":"eq:"+str(moi),"n":str(moi),"eq":moi,"opp":lui,"dom":fav=="d","mid":a.get("id"),"h":a.get("heure") or "","utc":a.get("utc") or "","k":"v",
            "pe":round(pe*100,1),"pb":round(pbk*100,1),"c":c,"ev":round(pe*c,3),"why":w}
-        if nv in (0,1,2): x["nv"]=nv
+        if nv in (0,1,2) and not outs: x["nv"]=nv
         if fa.get(str(moi or "").upper()): x["ub"]=1
         out.append(x)
     out.sort(key=lambda x:(-x["ev"],-x["pe"],str(x["mid"])))
@@ -4289,77 +4287,13 @@ def _pr_choisir(cands,flt,nmax,deja,par_match=2,cle=None):
         out.append(x); deja.add(x["pid"]); pm[x["mid"]]=pm.get(x["mid"],0)+1
         if len(out)>=nmax: break
     return out
-def pr_combine(cands,T,lo=0.88,hi=1.2,maxj=7):
-    """Combine autour de la cote T : un seul joueur par match (regle des sites de paris), la plus grosse chance de passer
-    pour cette cote (= le meilleur rapport chance / cote). Petit bonus aux combines courts : moins de choses qui peuvent rater."""
-    by={}
-    for x in cands:
-        if x["pe"]>=18 and x["c"]>=1.15: by.setdefault(x["mid"],[]).append(x)
-    opts=[]
-    for L in by.values():      # par match : les 8 meilleurs paris, plus les 2 meilleurs de chaque palier de cote (sinon, sur une petite journee, les grosses cotes deviennent impossibles)
-        L=sorted(L,key=lambda x:(-x["ev"],-x["pe"])); o=L[:8]; vu={id(x) for x in o}
-        for lo_,hi_ in ((1.6,2.2),(2.2,3.0),(3.0,4.0),(4.0,6.0),(6.0,99.0)):
-            for x in [x for x in L if lo_<=x["c"]<hi_][:2]:
-                if id(x) not in vu: o.append(x); vu.add(id(x))
-        opts.append(o)
-    if len(opts)<2: return None
-    STEP=0.025; NB=int(math.log(T*hi)/STEP)+2
-    E={(0,0):(0.0,())}
-    for L in opts:
-        N=dict(E)
-        for (nj,b),(sp,ch) in E.items():
-            if nj>=maxj: continue
-            for x in L:
-                b2=b+int(round(math.log(x["c"])/STEP))
-                if b2>NB: continue
-                s2=sp+math.log(x["pe"]/100.0); k2=(nj+1,b2)
-                if k2 not in N or N[k2][0]<s2: N[k2]=(s2,ch+(x,))
-        E=N
-    best=None
-    for (nj,b),(sp,ch) in E.items():
-        if nj<2: continue
-        tot=1.0
-        for x in ch: tot*=x["c"]
-        if not (T*lo<=tot<=T*hi): continue
-        sc=sp-0.05*nj-1.5*abs(math.log(tot/T))      # au plus pres de la cote visee
-        if best is None or sc>best[0]: best=(sc,ch,tot)
-    if not best: return None
-    ch=sorted(best[1],key=lambda x:x["utc"]); P=math.exp(sum(math.log(x["pe"]/100.0) for x in ch))
-    return {"T":int(T),"legs":[dict(x) for x in ch],"c":round(best[2],2),"pe":round(100*P,2),"n":max(1,int(round(1/P))) if P>0 else None}
-def pr_tickets(cands,ck,T):
-    """Jusqu'a PR_NTK tickets autour de la cote T : le meilleur, puis le meilleur sans les joueurs deja pris, etc."""
-    out=[]; pris=set(); lo,hi=PR_LOHI.get(ck,(0.88,1.2))
-    for i in range(PR_NTKC.get(ck,PR_NTK)):
-        t=pr_combine([x for x in cands if x["pid"] not in pris],T,lo=lo,hi=hi,maxj=PR_MAXJ.get(ck,7))
-        if not t: break
-        t["legs"]=[_pr_leg(x) for x in t["legs"]]; t["i"]=i+1
-        out.append(t); pris|={x["pid"] for x in t["legs"]}
-    return out
-def pr_ticket_pep(cands,cn,ck,T,npep):
-    """Ticket avec 1 ou 2 pepites du soir (grosse cote), complete par les paris les plus surs des autres matchs.
-    Plusieurs essais (les meilleures pepites) : on garde le ticket qui a le plus de chances de passer."""
-    lo,hi=PR_LOHI.get(ck,(0.88,1.2)); maxj=PR_MAXJ.get(ck,7)
-    P1=[]; vu=set()
-    for x in sorted([x for x in cands if x.get("pep") and x["c"]>=PEP_TK_C and x["pe"]>=PEP_TK_PE],key=lambda x:(-x["ev"],-x["pe"],x["pid"],x["k"])):
-        if x["pid"] in vu: continue        # une seule pepite par joueur (son meilleur pari)
-        vu.add(x["pid"]); P1.append(x)
-        if len(P1)>=6: break
-    if npep<=1: essais=[(x,) for x in P1]
-    else: essais=[(a_,b_) for i_,a_ in enumerate(P1) for b_ in P1[i_+1:] if a_["mid"]!=b_["mid"]]
-    essais=[ch for ch in essais if T/math.prod(x["c"] for x in ch)>=2.0]      # il faut encore au moins 2 paris surs autour
-    best=None
-    for ch in essais[:PEP_TK_ESS]:
-        cp=1.0
-        for x in ch: cp*=x["c"]
-        mids={x["mid"] for x in ch}; pids={x["pid"] for x in ch}
-        r=pr_combine([x for x in cn if x["mid"] not in mids and x["pid"] not in pids],T/cp,lo=lo,hi=hi,maxj=maxj-len(ch))
-        if not r: continue
-        legs=list(ch)+r["legs"]; P_=math.exp(sum(math.log(x["pe"]/100.0) for x in legs)); tot=1.0
-        for x in legs: tot*=x["c"]
-        if best is None or P_>best[0]: best=(P_,legs,tot,len(ch))
-    if not best: return None
-    P_,legs,tot,np_=best
-    return {"T":int(T),"legs":[_pr_leg(x) for x in sorted(legs,key=lambda x:x["utc"])],"c":round(tot,2),"pe":round(100*P_,2),"n":max(1,int(round(1/P_))) if P_>0 else None,"pep":np_}
+def pr_tickets(d,cands,cn,lg):
+    """3 tickets securite et 3 tickets fun (voir tickets.py)."""
+    try: fav=_var_v(d,lg,99); out=_var_v(d,lg,99,outs=True)
+    except Exception as e:
+        fav=out=[]; print("tickets equipes KO",lg,type(e).__name__,e)
+    joueurs=[x for x in cands if not x.get("sx") and x["pe"]>=OUT_J[2] and (OUT_J[0] if x.get("pep") else 3.0)<=x["c"]<=OUT_J[1]]
+    return tickets.faire(cn+fav,joueurs,out,_pr_leg)
 def _pr_t0(d):
     t0=None
     for a in (d or {}).get("an") or []:
@@ -4402,19 +4336,7 @@ def pr_calcul(d,lg="nhl"):
     if _vc(lg)==NC_V: out["vc"]=NC_V      # pronos faits avec le nouveau calcul (bilan compte a part)
     if lg!="nhl": out["ubna"]=1          # Unibet ne propose pas de paris sur les joueurs dans cette ligue : cotes estimees
     elif UB_ON: out["ub"]=dict(ub_etat(),m=1 if _prub["m"] else 0,hors=len(_prub["hors"]))
-    out["alt"]={}
-    for k,T in PR_CIBLES:
-        L=pr_tickets(cn,k,T)
-        out[k]=L[0] if L else None
-        if len(L)>1: out["alt"][k]=L[1:]
-        if k in PEP_TK:        # + un ticket avec pepite(s) : il peut reprendre les paris les plus surs des tickets ci-dessus
-            try: tp=pr_ticket_pep(cands,cn,k,T,PEP_TK[k])
-            except Exception as e:
-                tp=None; print("ticket pepite KO",lg,k,type(e).__name__,e)
-            if tp:
-                tp["i"]=len(L)+1
-                if out[k] is None: out[k]=tp
-                else: out["alt"].setdefault(k,[]).append(tp)
+    out["tks"]=pr_tickets(d,cands,cn,lg)
     t0=_pr_t0(d)
     if t0: out["t0"]=t0.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"); out["h0"]=t0.astimezone(FUSEAU).strftime("%H:%M")
     return out
@@ -4504,8 +4426,8 @@ def pr_du_soir(lg="nhl"):
                 res["tard"]=1      # publies apres le debut du 1er match : seulement les matchs pas encore commences
                 if ubw: res["ubw"]=1          # pas encore figes : on attend les vraies cotes Unibet (ni enregistres, ni comptes)
                 else: res["fige"]=1
-            h=hashlib.sha256(json.dumps([res.get("sec"),res.get("alt")]+[res.get(k_) for k_,_T in PR_CIBLES],sort_keys=True).encode("utf-8")).hexdigest()
-            if not ubw and ((res["sec"] and any(s["p"] for s in res["sec"])) or any(res.get(k_) for k_,_T in PR_CIBLES)):
+            h=hashlib.sha256(json.dumps([res.get("sec"),res.get("tks")],sort_keys=True).encode("utf-8")).hexdigest()
+            if not ubw and ((res["sec"] and any(s["p"] for s in res["sec"])) or any(True for _t in _pr_tks(res))):
                 if commence or SV["k"]!=night or SV["h"]!=h or time.time()-SV["t"]>600:
                     try:
                         _pr_ecrit(night,res,1 if commence else 0,lg); SV.update(k=night,h=h,t=time.time())
@@ -4598,7 +4520,7 @@ def pr_bilan(lg="nhl"):
     if PB["d"] is not None and time.time()-PB["t"]<600: return PB["d"]
     B={"nuits":0,"s":{"n":0,"g":0,"r":0,"att":0.0,"gain":0.0},"sec":{},"mk":{},"der":[]}
     for ck,_T in PR_CIBLES: B[ck]={"n":0,"g":0,"gain":0.0}
-    B["tpp"]={"n":0,"g":0,"gain":0.0}      # tickets avec pepite (comptes a part)
+    for ck in ("tpp","ts","tf"): B[ck]={"n":0,"g":0,"gain":0.0}      # anciens tickets avec pepite, tickets securite, tickets fun
     try: rows=DB.q("SELECT night,data FROM prono WHERE lg=? AND fige=1 ORDER BY night DESC LIMIT 120",(lg,),"all") or []
     except Exception as e:
         print("pronostics bilan KO",lg,e)
@@ -4654,7 +4576,7 @@ def pr_bilan(lg="nhl"):
             B["nuits"]+=1
             if len(B["der"])<10: B["der"].append(ln)
     B["s"]["att"]=round(B["s"]["att"]/B["s"]["n"],1) if B["s"]["n"] else 0
-    for o in [B["s"],B["tpp"]]+[B[ck] for ck,_T in PR_CIBLES]+list(B["sec"].values())+list((B.get("vk") or {}).values()): o["gain"]=round(o["gain"],2)
+    for o in [B["s"],B["tpp"],B["ts"],B["tf"]]+[B[ck] for ck,_T in PR_CIBLES]+list(B["sec"].values())+list((B.get("vk") or {}).values()): o["gain"]=round(o["gain"],2)
     PB.update(d=B,t=time.time())
     return B
 def pr_payload(lg="nhl"):
@@ -5135,7 +5057,7 @@ def nhl_diag():
         pr_=_prx["nhl"].get("d") or {}; B_=_prb["nhl"].get("d") or {}
         npk=sum(len(x.get("p") or []) for x in pr_.get("sec") or [])
         ngc=sum(len(x.get("p") or []) for x in pr_.get("sec") or [] if x.get("g")=="cotes")
-        cc=" · ".join("ticket ~%d : %s"%(T_,(("cote %.2f"%pr_[k_]["c"]).replace(".",",")+" (%d ticket%s)"%(1+len((pr_.get("alt") or {}).get(k_) or []),"s" if (pr_.get("alt") or {}).get(k_) else "")) if isinstance(pr_.get(k_),dict) else "aucun") for k_,T_ in PR_CIBLES)
+        cc=tickets.ligne(pr_)
         rep["lignes"].append(("Pronostics du site",(("ce soir : %d pronos (dont %d grosses cotes en simple) · %s%s%s"%(npk,ngc,cc," · figés" if pr_.get("fige") else "",
                                   (" · nuit du %s/%s"%(str(pr_.get("night"))[8:10],str(pr_.get("night"))[5:7])) if NIGHT_RE.match(str(pr_.get("night") or "")) else "")) if pr_ else "pas encore calculés (ouvre l'onglet Pronostics)")+
                               " · régularité des joueurs : %d lue(s), %d ratée(s), %d en attente"%(_prg_st["ok"],_prg_st["ko"],len(_prg_q))+" · bilan : %d soirée(s)"%int(B_.get("nuits") or 0)))
@@ -5169,7 +5091,7 @@ def nhl_diag():
             if not pr_: z_.append("%s : pas encore calculés"%lg_.upper()); continue
             if "pps" not in pr_: z_.append("%s : pronos figés avant la mise à jour"%lg_.upper()); continue
             st_=list(pr_.get("pps") or [0,0,0])+[0,0,0]
-            npc=sum(len(s.get("p") or []) for s in pr_.get("sec") or [] if s.get("k")=="pep"); ntp=sum(1 for _ck,c in _pr_tks(pr_) if c.get("pep"))
+            npc=sum(len(s.get("p") or []) for s in pr_.get("sec") or [] if s.get("k")=="pep"); ntp=sum(1 for _ck,c in _pr_tks(pr_) if any(x.get("pep") for x in c.get("legs") or []))
             bs_=(B_.get("sec") or {}).get("pep") or {}; bt_=B_.get("tpp") or {}
             z_.append("%s : %d pépite(s) repérée(s), %d pari(s) possible(s)%s · %d dans la case 💎 · %d ticket(s) avec pépite"%(lg_.upper(),st_[0],st_[1],(" (%d cote(s) Unibet)"%st_[2]) if lg_=="nhl" else "",npc,ntp)+
                       ((" · bilan : case %d/%d, tickets %d/%d"%(bs_.get("g",0),bs_.get("n",0),bt_.get("g",0),bt_.get("n",0))) if (bs_.get("n") or bt_.get("n")) else ""))
@@ -5193,9 +5115,9 @@ def nhl_diag():
             pr_=_prx[lg_].get("d") or {}; B_=_prb[lg_].get("d") or {}
             npk=sum(len(x.get("p") or []) for x in pr_.get("sec") or [])
             ngc=sum(len(x.get("p") or []) for x in pr_.get("sec") or [] if x.get("g")=="cotes")
-            cc=" · ".join("~%d : %s"%(T_,("%.2f"%pr_[k_]["c"]).replace(".",",") if isinstance(pr_.get(k_),dict) else "aucun") for k_,T_ in PR_CIBLES)
+            cc=tickets.ligne(pr_)
             RS_=_prj.get(lg_)
-            rep["lignes"].append(("Pronostics du site (%s)"%nom_,(("%d pronos (dont %d grosses cotes) · tickets %s%s · jour du %s"%(npk,ngc,cc," · figés" if pr_.get("fige") else "",
+            rep["lignes"].append(("Pronostics du site (%s)"%nom_,(("%d pronos (dont %d grosses cotes) · %s%s · jour du %s"%(npk,ngc,cc," · figés" if pr_.get("fige") else "",
                                   "%s/%s"%(str(pr_.get("night"))[8:10],str(pr_.get("night"))[5:7]) if NIGHT_RE.match(str(pr_.get("night") or "")) else "?")) if pr_ else "pas encore calculés")+
                                   " · régularité (matchs suivis) : %d joueurs"%(len(RS_[1]) if RS_ else 0)+" · bilan : %d jour(s)"%int(B_.get("nuits") or 0)+" · cotes estimées (pas de paris joueurs sur Unibet)"))
         except Exception as e:
