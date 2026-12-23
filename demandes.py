@@ -170,11 +170,11 @@ textarea{min-height:96px;resize:vertical}
 .fil{display:flex;flex-direction:column;gap:8px;margin:0 0 14px;padding:0;list-style:none}
 .fil li{max-width:86%;padding:9px 13px;border-radius:16px 16px 16px 5px;background:#19222f;white-space:pre-wrap;overflow-wrap:anywhere}
 .fil li.moi{align-self:flex-end;border-radius:16px 16px 5px 16px;background:#16406f}
-.fil small{display:block;margin-top:3px;color:#b4c0d0;font-size:12px}
-.lu{margin:-6px 0 12px;color:#a3afbf;font-size:12px;text-align:right}
+.fil small{display:block;margin-top:3px;color:#b4c0d0;font-size:13px}
+.lu{margin:-6px 0 12px;color:#a3afbf;font-size:13px;text-align:right}
 .cv{display:block;width:100%;margin:0 0 8px;padding:12px 14px;border-radius:14px;background:#111822;text-align:left;font-weight:400}
 .cv b{font-size:16px}.cv span{display:block;color:#b4c0d0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cv.neuf{border-color:#3d9bff}.nb{display:inline-block;min-width:22px;padding:1px 7px;border-radius:11px;background:#3d9bff;color:#06101c;font-size:12px;font-weight:700;text-align:center;font-style:normal}
+.cv.neuf{border-color:#3d9bff}.nb{display:inline-block;min-width:22px;padding:1px 7px;border-radius:11px;background:#3d9bff;color:#06101c;font-size:13px;font-weight:700;text-align:center;font-style:normal}
 .bas{margin-top:20px;padding-top:12px;border-top:1px solid #202a38}
 details summary{min-height:44px;display:flex;align-items:center;color:#7fbaff;font-size:15px;cursor:pointer}ol{padding-left:20px}
 '''
@@ -258,14 +258,14 @@ JS = r'''
 /* ===== demande a l'admin : lien du menu et pastille quand il y a un message non lu ===== */
 var DMN=0;
 function dmMenu(){return '<div class="drw-s"><div class="drw-r"><a class="drw-go dm-l" href="/demande'+(location.pathname.indexOf('/foot')===0?'?foot':'')+'"><span class="drw-ic">&#128172;</span>'+(DMN&&typeof ME!=='undefined'&&ME&&ME.admin?'Demandes reçues':'Demande à l’admin')+(DMN?' <i class="drw-nb dm-n">'+DMN+'</i>':'')+'</a></div></div>';}
-function dmPas(){var b=document.querySelector('.bnav [data-bn="menu"]');if(b)b.classList.toggle('dm-on',DMN>0);var p=document.querySelector('.ml-dm');if(p){var i=p.querySelector('i');if(DMN&&!i){i=document.createElement('i');i.className='dm-n';p.appendChild(i);}if(i){if(DMN)i.textContent=DMN;else i.remove();}}
-[].forEach.call(document.querySelectorAll('#drw .dm-l'),function(a){var d=document.createElement('div');d.innerHTML=dmMenu();a.innerHTML=d.querySelector('a').innerHTML;});}
+function dmPas(){var b=document.querySelector('.bnav [data-bn="menu"],.bnav [data-bn="plus"]');if(b)b.classList.toggle('dm-on',DMN>0);var p=document.querySelector('.ml-dm');if(p){var i=p.querySelector('i');if(DMN&&!i){i=document.createElement('i');i.className='dm-n';p.appendChild(i);}if(i){if(DMN)i.textContent=DMN;else i.remove();}}
+[].forEach.call(document.querySelectorAll('#drw .dm-l'),function(a){var d=document.createElement('div');d.innerHTML=dmMenu();a.innerHTML=d.querySelector('a').innerHTML;});if(typeof NV!=='undefined'&&NV.v==='plus')prRe();}
 function dmVoir(){if(document.hidden)return;var k='',on=0;try{k=localStorage.getItem('dm_tk')||'';on=localStorage.getItem('dm');}catch(e){}if(!on&&!(typeof ME!=='undefined'&&ME&&ME.admin))return;
 fetch('/api/demande',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:'n',tk:k})}).then(function(r){return r.json();}).then(function(d){if(d&&d.ok&&d.n!==DMN){DMN=d.n;dmPas();}}).catch(function(){});}
 setTimeout(dmVoir,5000);setInterval(dmVoir,60000);document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(dmVoir,1500);});
 '''
 CSS = r'''
-.dm-l{text-decoration:none}.dm-n{display:inline-block;min-width:20px;margin-left:6px;padding:1px 6px;border-radius:10px;background:var(--live);color:#fff;font-size:12px;font-weight:700;font-style:normal;text-align:center}
+.dm-l{text-decoration:none}.dm-n{display:inline-block;min-width:20px;margin-left:6px;padding:1px 6px;border-radius:10px;background:var(--live);color:#fff;font-size:13px;font-weight:700;font-style:normal;text-align:center}
 .bnav button.dm-on::after{content:"";position:absolute;top:10px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--live)}
 .ml-dm{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0 0 12px;padding:8px 18px;border:1px solid var(--line2);border-radius:12px;color:var(--fg);font-size:14px;font-weight:600;text-decoration:none}
 '''

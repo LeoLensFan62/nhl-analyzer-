@@ -27,7 +27,7 @@ def contact():
     return "adresse-toi directement à " + AUTEUR + ", la personne qui gère le site"
 
 CSS = r'''
-.ml-pied{margin:14px 0 8px;padding:16px 4px 4px;border-top:1px solid var(--line);text-align:center;font-size:12px;line-height:1.55;color:var(--fg2)}
+.ml-pied{margin:14px 0 8px;padding:16px 4px 4px;border-top:1px solid var(--line);text-align:center;font-size:13px;line-height:1.55;color:var(--fg2)}
 .ml-pied p{margin:0 0 6px}.ml-pied nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0;margin:2px -4px 6px}
 .ml-pied nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--acc2);font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .ml-pied a[href^="tel"]{color:inherit;white-space:nowrap}

@@ -140,7 +140,7 @@ var d=new Date(x.d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'
 return '<h2>Les pépites qui passent</h2><a class="card pe-c" href="/pepites'+(PEF?'?foot':'')+(k==='*'?'':'#'+k)+'"><b>'+x.ok+' passée'+(x.ok>1?'s':'')+' sur '+x.n+' <span>('+pc(x.ok,x.n)+')</span></b><small>'+(PEF?'':'Soirée du ')+esc(d)+'</small>'+
 (x.j.length?'<p>&#128142; '+x.j.map(esc).join(', ')+(x.ok>x.j.length&&x.j.length===6?'…':'')+'</p>':'')+(t[0]?'<small>En moyenne, '+pc(t[1],t[0])+' des pépites passent</small>':'')+'<em>Voir toutes les pépites</em></a>';}
 function peHtml(){return '<div class="pe-z">'+peIn()+'</div>';}
-function peLit(){if(Date.now()-PET<600000)return;PET=Date.now();fetch((PEF?'/foot':'')+'/pepites.json?r=1').then(function(r){return r.json();}).then(function(d){if(!d||!d.ok)return;PEB=d;[].forEach.call(document.querySelectorAll('.pe-z'),function(z){z.innerHTML=peIn();});}).catch(function(){PET=Date.now()-540000;});}
+function peLit(){if(Date.now()-PET<600000)return;PET=Date.now();fetch((PEF?'/foot':'')+'/pepites.json?r=1').then(function(r){return r.json();}).then(function(d){if(!d||!d.ok)return;PEB=d;[].forEach.call(document.querySelectorAll('.pe-z'),function(z){z.innerHTML=peIn();});if(typeof NV!=='undefined'&&NV.v==='bilan')prRe();}).catch(function(){PET=Date.now()-540000;});}
 '''
 CSS = r'''
 .pe-c{display:block;color:var(--fg);text-decoration:none}.pe-c b{display:block;font-size:18px}.pe-c b span{color:var(--ok)}.pe-c small{display:block;color:var(--fg2);font-size:13px}.pe-c p{margin:8px 0;font-size:14px;line-height:1.45}.pe-c em{display:block;margin-top:8px;color:var(--acc2);font-size:14px;font-weight:600;font-style:normal}

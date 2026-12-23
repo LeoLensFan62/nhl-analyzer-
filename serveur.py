@@ -944,8 +944,8 @@ def _clk_info(m):
     if c.get("running") is True: o["run"]=1
     if c.get("inIntermission") is True: o["inter"]=1
     return o
-def get_scores():
-    gs=requests.get("https://api-web.nhle.com/v1/score/now",timeout=20).json().get("games",[])
+def get_scores(jour="now"):
+    gs=requests.get("https://api-web.nhle.com/v1/score/"+jour,timeout=20).json().get("games",[])
     out=[]
     for m in gs:
         at=m.get("awayTeam",{}) or {}; ht=m.get("homeTeam",{}) or {}
@@ -962,7 +962,7 @@ def get_scores():
 def _nhl_eq_ligne(e):
     """Une equipe du classement NHL -> le format du site (avec conference et division)."""
     ab=txt(e.get("teamAbbrev"),"?"); gp=e.get("gamesPlayed",0)
-    logo=e.get("teamLogo","") or ("https://assets.nhle.com/logos/nhl/svg/"+ab+"_light.svg")
+    logo=(e.get("teamLogo","") or ("https://assets.nhle.com/logos/nhl/svg/"+ab+"_light.svg")).replace("_light.svg","_dark.svg")      # version pour fond sombre (Tampa et Toronto etaient presque invisibles)
     t={"nom":txt(e.get("teamName"),ab),"logo":logo,"gp":gp,"v":e.get("wins",0),"d":e.get("losses",0),"dp":e.get("otLosses",0),"pts":e.get("points",0),"bpm":(e.get("goalFor",0)/gp) if gp>0 else 0,"bcm":(e.get("goalAgainst",0)/gp) if gp>0 else 0,"l10v":e.get("l10Wins",0),"l10d":e.get("l10Losses",0),"l10dp":e.get("l10OtLosses",0),"serie":(e.get("streakCode","") or "")+str(e.get("streakCount","")),"last5":[],"hgp":_sv(e,"homeGamesPlayed","homeGP"),"hgf":_sv(e,"homeGoalsFor","homeGoalFor"),"hga":_sv(e,"homeGoalsAgainst","homeGoalAgainst"),"agp":_sv(e,"roadGamesPlayed","awayGamesPlayed","roadGP"),"agf":_sv(e,"roadGoalsFor","roadGoalFor","awayGoalsFor"),"aga":_sv(e,"roadGoalsAgainst","roadGoalAgainst","awayGoalsAgainst")}
     t["conf"]=str(txt(e.get("conferenceAbbrev"),"") or ""); t["div"]=str(txt(e.get("divisionAbbrev"),"") or "")
     return t
@@ -2094,6 +2094,57 @@ def fiabilite(lg=None,n=300):
             mm=risque_modele(lg)["m"]; out["fac"]=mm["S"]; out["b5"]=mm["bandes"]; out["nc"]=mm["nc"]
         except Exception as e: print("fiabilite facteurs KO",e)
     return out
+# ---- « Hier » : les matchs de la derniere journee terminee, avec le % annonce avant et les joueurs suivis ----
+_hier={}; _lk_hier={x:threading.Lock() for x in ("nhl","khl","liiga")}
+def _hier_nuit(lg):
+    """Le jour affiche en ce moment par le site pour cette ligue."""
+    if lg=="nhl": return (get_data_cached() or {}).get("night") or ""
+    if lg=="khl": return ((k_cached() or {}).get("K") or {}).get("night") or ""
+    return ((liiga.cached() or {}).get("night") or "") if liiga is not None else ""
+def _hier_matchs(lg,cour):
+    """(jour, matchs termines) de la derniere journee avant celle affichee."""
+    min_=(datetime.strptime(cour,"%Y-%m-%d")-timedelta(days=4)).strftime("%Y-%m-%d")
+    if lg=="nhl":
+        for n in range(1,5):      # la derniere soiree avec des matchs (la NHL s'arrete parfois plusieurs jours)
+            j=(datetime.strptime(cour,"%Y-%m-%d")-timedelta(days=n)).strftime("%Y-%m-%d"); L=[g for g in get_scores(j) if g.get("etat") in ("FINAL","OFF")]
+            if L: return j,L
+        return "",[]
+    if lg=="khl":
+        kc=k_cached() or {}; L=[g for g in kc.get("games") or [] if g["st"]=="finished" and min_<=kday(g["t"])<cour]
+        if not L: return "",[]
+        j=max(kday(g["t"]) for g in L); L=[g for g in L if kday(g["t"])==j]
+        return j,[{"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":"FINAL","per":g["per"] if (g["per"] or 0)>0 else 0,"fin":g["fin"],
+                   "goals":[{"eq":x["eq"],"j":x["j"],"a":x["a"],"per":x["per"],"t":x["t"],"id":x.get("id"),"aid":x.get("aid") or []} for x in (d["goals"] if d else [])]} for g,d in zip(L,k_details(L,kc["codes"]))]
+    c=liiga.cached() or {}; S_=c.get("S"); cod=c.get("codes") or {}; L=[(liiga._match(g,cod),g) for g in liiga.tous(S_) or []]
+    L=[(m,g) for m,g in L if m["etat"]=="FINAL" and min_<=str(m["jour"] or "")<cour]
+    if not L: return "",[]
+    j=max(m["jour"] for m,_g in L)
+    return j,[{"id":m["id"],"ext":m["ext"],"dom":m["dom"],"se":m["se"],"sd":m["sd"],"etat":"FINAL","per":m["per"],"fin":m["fin"],"goals":liiga._buts(g,cod)} for m,g in L if m["jour"]==j]
+def hier(lg):
+    """/hier.json : lu une seule fois par journee (relu plus tard seulement si des joueurs ne sont pas encore verifies)."""
+    if lg=="liiga" and liiga is None: return None
+    cour=_hier_nuit(lg); c=_hier.get(lg)
+    if not cour: return None
+    if c and c[0]==cour and time.time()<c[2]: return c[1]
+    if not _lk_hier[lg].acquire(blocking=(c is None)): return c[1]
+    try:
+        c=_hier.get(lg)
+        if c and c[0]==cour and time.time()<c[2]: return c[1]
+        try: j,L=_hier_matchs(lg,cour)
+        except Exception as e:
+            print("hier KO",lg,type(e).__name__,e); j,L="",None
+        out={"ok":L is not None,"night":j,"games":[]}; att=False
+        for m in L or []:
+            gid=_clef({"night":j,"ext":m["ext"],"dom":m["dom"]}); pv=DB.q("SELECT pd FROM prev WHERE lg=? AND gid=?",(lg,gid),"one")
+            g={"id":m["id"],"ext":m["ext"],"dom":m["dom"],"night":j,"pd":int(pv[0]) if pv else None,"lv":m,"je":[],"jd":[],"h":1}
+            if m.get("gtl"): g["gtl"]=m["gtl"]
+            for pid,nom,dom_,b,a,p,gg,aa,jou,pep,pos in DB.q("SELECT pid,nom,dom,COALESCE(fb,pb),COALESCE(fa,pa),COALESCE(fp,pp),g,a,jou,pep,pos FROM pj WHERE lg=? AND gid=?",(lg,gid),"all") or []:
+                if jou is None: att=True
+                g["jd" if dom_ else "je"].append({"id":pid,"nom":nom,"but":b,"passe":a,"point":p,"p2":_p2(p),"g":gg,"a":aa,"jou":jou,"pep":pep or 0,"poste":"Def" if pos=="D" else "Att"})
+            out["games"].append(g)
+        _hier[lg]=(cour,out,time.time()+(120 if L is None else 900 if att else 6*3600))
+        return out
+    finally: _lk_hier[lg].release()
 # ---- suivi des % JOUEURS (buteur, passeur, point) : le % d'avant match, puis ce qui s'est passe ----
 _pj_vu=set(); _pj_essai={}; _pj_cache={}; _pj_etape={}
 PJ_MAJ=("ON CONFLICT(lg,gid,pid) DO UPDATE SET "+",".join("%s=excluded.%s"%(c_,c_) for c_ in "night mid nom eq opp dom pos ln xg obcm osv rep orep pw pb pa pp created pep fb fa fp cb ca cp vc ct".split())+
@@ -5362,6 +5413,11 @@ class H(http.server.BaseHTTPRequestHandler):
             avd=avenir_cached()
             dd=json.dumps({"ok":avd is not None,"days":avd or []}, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
+        if self.path.split("?",1)[0]=="/hier.json":
+            lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha()) if "lg=" in self.path else "nhl"
+            try: obj=hier(lg) if lg in ("nhl","khl","liiga") else None
+            except Exception as e: print("hier KO",lg,type(e).__name__,e); obj=None
+            self._out(json.dumps(obj or {"ok":False},ensure_ascii=True).encode("utf-8"),"application/json; charset=utf-8"); return
         if self.path.startswith("/players.json"):
             try: lst,okt,nt=players_index()
             except Exception as e:

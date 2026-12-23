@@ -320,7 +320,7 @@ return '<button class="fa-b'+(on?' on':'')+'" data-fa="'+esc(k)+'" aria-pressed=
 function faEq(f){if(f.s!==FAS)return f.s==='f'?'foot':f.eq;return FAS==='f'?(typeof tn==='function'?tn(f.eq):''):f.eq;}
 function faInfo(f){if(f.s!=='h'||FAS!=='h'||f.lg!==LG)return '';var r=null;try{r=chFind(LG==='nhl'?S:K,f.id);}catch(e){}if(!r)return '';var j=r.jour?dlabel(r.jour):'ce soir';return j+' '+(r.a.heure||'')+' contre '+r.opp+(r.p.but!=null?' : '+r.p.but+' % de marquer':'');}
 function faLg(f){return f.s==='f'?'Foot':({nhl:'NHL',khl:'KHL',liiga:'Liiga'}[f.lg]||'Hockey');}
-function faRe(){if(FAS==='f'){if(vue==='accueil')render();}else if(LG==='nhl'){if(vue==='accueil')render();}else if(kvue==='accueil')kView(false);}
+function faRe(){if(FAS==='f'){if(vue==='accueil')render();}else if(NV.v==='mes')prRe();}
 /* la carte de l'accueil */
 function faAcc(h){return FA.L.length?faHtml()+h:h+faHtml();}
 function faHtml(){var h='<h2>Mes joueurs</h2><div class="card fa-c">';
@@ -360,7 +360,7 @@ document.addEventListener('toggle',function(e){if(e.target&&e.target.className==
 window.addEventListener('storage',function(e){if(e.key==='favoris'||e.key==='alertes_opt'){faLit();faRe();}});
 /* aller sur la fiche d'un joueur (accueil, ou en touchant une alerte) */
 function faVa(s,lg,id){if(s!==FAS){location.href=(s==='f'?'/foot/':'/')+'#j='+lg+'-'+id;return;}navGo(lg,s==='h'&&lg==='nhl'?'fiches':'joueurs','p',id);}
-function faHash(){var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{history.replaceState(null,'',location.pathname);}catch(e){}if(FAS==='h'&&['nhl','khl','liiga'].indexOf(m[1])<0)return;faVa(FAS,m[1],m[2]);}
+function faHash(){var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{history.replaceState(history.state,'',location.pathname);}catch(e){}if(FAS==='h'&&['nhl','khl','liiga'].indexOf(m[1])<0)return;faVa(FAS,m[1],m[2]);}
 window.addEventListener('hashchange',faHash);window.addEventListener('load',function(){setTimeout(faHash,60);});
 faDeb();
 '''
@@ -372,7 +372,7 @@ CSS = r'''
 .fa-v b,.fa-t{display:block;font-size:15px;color:var(--fg)}.fa-v span{display:block;margin-top:3px;font-size:13px;line-height:1.45;color:var(--fg2)}
 .fa-l{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
 .fa-g{flex:1;min-width:0;min-height:52px;padding:9px 0;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
-.fa-g b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.fa-g small{display:block;margin-top:2px;font-size:12.5px;color:var(--fg2)}
+.fa-g b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.fa-g small{display:block;margin-top:2px;font-size:13px;color:var(--fg2)}
 .fa-x{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;background:none;color:var(--gold);cursor:pointer}
 .fa-a{margin-top:12px}.fa-go{display:block;width:100%;min-height:46px;margin-bottom:8px;border:0;border-radius:10px;background:var(--acc);color:var(--acctx,#04121f);font:inherit;font-size:15px;font-weight:700;cursor:pointer}.fa-go[disabled]{opacity:.6}
 .fa-o{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px;color:var(--fg);cursor:pointer}.fa-o input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--acc)}
