@@ -355,12 +355,14 @@ var S2={fav:function(c){return c.pf;},o25:function(c){return c.o25;},nul:functio
 pre.sort(function(a,b){return S2(b)-S2(a);});if(!pre.length)return '<div class="acc-e">Rien pour le moment.</div>';
 return pre.slice(0,10).map(function(c){var v=S2(c);return row(c,'<b>'+v+'%</b>',k==='fav'?esc(tn(c.fav==='1'?c.h:c.a))+' favori'+(c.rq?', risque '+RQN[c.rq.nv]:''):(k==='o25'?fjN(Math.round((c.x[0]+c.x[1])*10)/10)+' buts attendus':(k==='nul'?'score probable '+esc((c.sc&&c.sc[0]&&c.sc[0][0])||''):'')));}).join('');}
 /* la carte du jour de ce championnat (choisie par le serveur) ; ses % viennent du match affiche s'il est la */
+/* la photo de Wikipedia en plus grand (500 de large) ; si elle n'existe pas, celle deja connue */
+function cjGr(L){var R=[];(L||[]).forEach(function(u){var g=String(u).replace(/\/\d+px-(?=[^\/]+$)/,'/500px-');if(g!==u)R.push(g);R.push(u);});return R;}
 function ftCarte(M){var o=(S.cj||{})[LG];if(!o)return '';var m=null,p=o.p;M.forEach(function(c){['h','a'].forEach(function(s){(c['j'+s]||[]).forEach(function(x){if(String(x.id)===String(o.id)&&(!m||c.st!=='post')){m=c;p=x;}});});});
 var c=m||(o.d>=today()?o:null),b='',bl='',s=esc(tn(o.eq)),dos,opp=m?(m.h===o.eq?m.a:m.h):o.opp,dom=m?m.h===o.eq:o.dom,n=m?(m.ev||[]).filter(function(e){return (e.k==='but'||e.k==='pen')&&String(e.p)===String(o.id);}).length:0;
 if(p&&c){b=p.but+'&nbsp;%';bl='but';s+='<br>'+(dom?'contre ':'chez ')+esc(tn(opp))+(n?' : '+n+' but'+(n>1?'s':''):', '+esc(fdate(c.d)));
 dos='<div class="cj-q">'+[['but','But'],['passe','Passe'],['dec','Décisif'],['dbl','Doublé']].map(function(z){return '<div><b>'+(p[z[0]]==null?'–':p[z[0]]+'&nbsp;%')+'</b><small>'+z[1]+'</small></div>';}).join('')+'</div><p>'+(c.st==='post'?'Match terminé':(c.st==='in'?'Match en cours':esc(dlabel(c.d))+(c.hr?', '+esc(c.hr):'')))+(n?' : '+n+' but'+(n>1?'s':''):'')+'.</p>';}
 else{if(o.g){b=o.g;bl='but'+(o.g>1?'s':'');}dos='<p style="margin-top:12px">'+(o.g?o.g+' but'+(o.g>1?'s':'')+' cette saison. ':'')+'Pas de match affiché pour le moment.</p>';}
-return carteJour({id:o.id,n:o.n,s:s,b:b,bl:bl,ph:o.ph,logo:T_(o.eq).logo,code:tab(o.eq),c:coul(o.eq),dos:dos,pg:o.pg,lien:'<button data-pid="'+esc(o.id)+'" data-plg="'+esc(LG)+'">Voir sa fiche</button>'});}
+return carteJour({id:o.id,n:o.n,s:s,b:b,bl:bl,ph:cjGr(o.ph),logo:T_(o.eq).logo,code:tab(o.eq),c:coul(o.eq),dos:dos,pg:o.pg,lien:'<button data-pid="'+esc(o.id)+'" data-plg="'+esc(LG)+'">Voir sa fiche</button>'});}
 function enLg(lg){return 'en '+lgNom(lg);}
 function rAccueil(){var par=accPar(),A=par?(ACCL[LG]||{m:(ACC.m||[]).filter(function(c){return c.lg===LG;}),fin:ACC.fin,next:ACC.next,fb:ACC.fb,tmp:1}):ACC,M=A.m||[];
 if(accAge()>(M.length&&!A.tmp?120000:15000))accLoad();var h='';
