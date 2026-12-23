@@ -371,7 +371,7 @@ var k=accChip||'but';h+='<div class="chips">'+CHIPS.map(function(x){return '<but
 h+='<div class="acc acc5">';LGS.forEach(function(l){var n=M.filter(function(c){return c.lg===l.id;}),nl=n.length,ld=n.some(function(c){return c.st==='in';}),nx=(A.next||ACC.next||{})[l.id],F=(A.fb||ACC.fb||{})[l.id];
 if(A.cnt){var cn=A.cnt[l.id]||[0,0];nl=cn[0];ld=cn[1]>0;}
 h+='<div class="card acc-t acc-lgt'+(l.eu?' eu c-'+l.id:'')+(l.id===LG&&par?' cur':'')+'" data-goto="'+l.id+'|'+(par&&l.id!==LG?'accueil':'matchs')+'"><div class="acc-h"><span>'+lgMk(l.id)+esc(l.nom)+'</span><em>&#8250;</em></div><div class="acc-sub">'+(nl?'<b>'+nl+'</b> match'+(nl>1?'s':'')+' '+(ld?'<b class="live">dont en direct</b>':''):(nx?'Prochain : '+esc(dlabel(nx)):'—'))+(F&&F.n>=20?'<br><span>favori gagnant '+F.taux+'% ('+F.n+' matchs)</span>':'')+'</div></div>';});
-return h+'</div>';}
+return typeof FA!=='undefined'&&FA?faAcc(h+'</div>'):h+'</div>';}
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-accc]');if(!b)return;accChip=b.getAttribute('data-accc');render();});
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-accall]');if(!b)return;ACCALL=b.getAttribute('data-accall')==='1';render();});
 /* ===================== PRONOSTICS DU SITE (tout le foot) : joueurs a tenter, grosses cotes, tickets prudents et tickets, vrais resultats, bilan ===================== */
@@ -731,7 +731,7 @@ if(!C||Date.now()-C.t>120000){if(!C||!C.loading){PLC[k]=C||{t:0,d:null};PLC[k].l
 var p=C.d;if(!p)return back+'<div class="status">Fiche indisponible : ce joueur n’a pas encore joué cette saison.</div>';var S_=p.S;
 if(p.phpg&&!PHW[p.id])PHW[p.id]={u:p.photo,pg:p.phpg};var pw=PHW[p.id],ini=esc(String(p.nom).charAt(0));
 var pim=pw&&!pw.u?'<i class="nl">'+ini+'</i>':'<img src="'+esc(pw?pw.u:p.photo)+'" alt="" data-ab="'+ini+'"'+(pw?' data-wkt="1"':' data-wk="'+esc(p.id)+'"')+'>';
-var h=back+'<div class="card tprof"><div class="teamhead"><div class="logo big ph">'+pim+'</div><div><h2>'+esc(p.nom)+'</h2><div class="tm" data-team="'+esc(p.t)+'" data-tlg="'+esc(p.lg||LG)+'">'+logo(p.t,'mini')+' '+esc(tnom(p.t))+' &middot; '+esc(POS[p.pos]||'')+'</div><div class="phcr" data-pid="'+esc(p.id)+'">'+(pw&&pw.u&&pw.pg?'<a href="'+esc(pw.pg)+'" target="_blank" rel="noopener">photo Wikipédia</a>':'')+'</div></div></div>';
+var h=back+(typeof FA!=='undefined'&&FA?faBtn(p.id,p.nom,p.t,p.lg||LG):'')+'<div class="card tprof"><div class="teamhead"><div class="logo big ph">'+pim+'</div><div><h2>'+esc(p.nom)+'</h2><div class="tm" data-team="'+esc(p.t)+'" data-tlg="'+esc(p.lg||LG)+'">'+logo(p.t,'mini')+' '+esc(tnom(p.t))+' &middot; '+esc(POS[p.pos]||'')+'</div><div class="phcr" data-pid="'+esc(p.id)+'">'+(pw&&pw.u&&pw.pg?'<a href="'+esc(pw.pg)+'" target="_blank" rel="noopener">photo Wikipédia</a>':'')+'</div></div></div>';
 h+='<div class="fi-l" style="margin-top:10px">'+(p.ici?'En '+esc(lgNom(LG)):'Toutes compétitions')+' cette saison</div>';
 h+='<div class="tiles"><div class="tile"><div class="tv">'+S_.mj+'</div><div class="tl">Matchs</div></div><div class="tile"><div class="tv">'+S_.g+'</div><div class="tl">Buts</div></div><div class="tile"><div class="tv">'+S_.a+'</div><div class="tl">Passes déc.</div></div><div class="tile"><div class="tv">'+S_.min+'′</div><div class="tl">Minutes</div></div><div class="tile"><div class="tv">'+S_.sot+'/'+S_.sh+'</div><div class="tl">Tirs cadrés/tirs</div></div><div class="tile"><div class="tv">'+S_.yc+' / '+S_.rc+'</div><div class="tl">Jaunes / rouges</div></div></div>';
 if(p.par&&p.par.length){h+='<table class="gl10 parc"><tr><th class="l">Compétition</th><th>MJ</th><th>Min</th><th>B</th><th>P</th></tr>'+p.par.map(function(r){return '<tr data-goto="'+esc(r.lg)+'|joueurs|p|'+esc(p.id)+'"'+(r.lg===LG?' class="tot"':'')+'><td class="l">'+ctag(r.lg)+' '+esc(lgNom(r.lg))+'</td><td>'+r.mj+'</td><td>'+r.min+'</td><td'+(r.g?' class="hl"':'')+'>'+r.g+'</td><td>'+r.a+'</td></tr>';}).join('')+'</table>';}
@@ -852,6 +852,10 @@ def version(txt): return _hl.sha1(txt.encode("utf-8")).hexdigest()[:10]
 try:
     import carnet as _ca          # le carnet des vrais paris (carnet.py) : un seul pour le hockey et le foot
     CSS=CSS+_ca.CSS; JS=_ca.JS+JS
+except ImportError: pass
+try:
+    import alertes as _al         # mes joueurs et les alertes sur le telephone (alertes.py)
+    CSS=CSS+_al.CSS; JS=_al.JS+JS; HTML=HTML.replace("</title>","</title>"+_al.TETE,1)
 except ImportError: pass
 VCSS=version(CSS); VJS=version(JS)
 def page(obj,inline=False):

@@ -4979,6 +4979,38 @@ def _h_prefixe():
                 self.send_response(301); self.send_header("Location", self._redir); self.send_header("Content-Length", "0"); self.end_headers(); return
             return H.do_GET(self)
     return HP
+# ---- alertes : buts et absences des joueurs suivis (appele par alertes.py) ----
+def _al_txt(lg, m):
+    n = lambda t: (E[lg].eq.get(t) or {}).get("court") or (E[lg].eq.get(t) or {}).get("nom") or "?"
+    return "%s %s - %s %s" % (n(m["h"]), m.get("bh") or 0, m.get("ba") or 0, n(m["a"])) + (" · match terminé" if m.get("st") == "post" else (" · " + str(m["clk"]) if m.get("clk") else ""))
+def al_buts():
+    out = []; d0 = jour_plus(aujourdhui(), -1); d1 = jour_plus(d0, 2)
+    for lg in LG_IDS:
+        for m in list(E[lg].m.values()):
+            if not d0 <= str(m.get("date") or "") <= d1 or m.get("st") not in ("pre", "in", "post"): continue
+            n = {}
+            for e in m.get("ev") or m.get("evd") or []:
+                if e.get("k") in ("but", "pen") and e.get("p"): n[str(e["p"])] = n.get(str(e["p"]), 0) + 1
+            out.append({"cle": "foot:" + str(m["eid"]), "s": "f", "lg": lg, "buts": n, "txt": _al_txt(lg, m)})
+    return out
+def al_en_cours(): return any(m.get("st") == "in" for lg in LG_IDS for m in list(E[lg].m.values()))
+def al_absent(f):
+    """Ce joueur est-il titulaire, remplacant, hors du groupe ou suspendu pour son match du jour ? None si on ne sait pas encore."""
+    now = maintenant()
+    for lg in LG_IDS:
+        for m in list(E[lg].m.values()):
+            if m.get("st") not in ("pre", "in") or f["eq"] not in (m.get("h"), m.get("a")): continue
+            u = iso_utc(m.get("utc")); dt = (u - now).total_seconds() if u else None
+            if dt is None or not -300 < dt < 12 * 3600: continue
+            qui = _al_txt(lg, {"h": m["h"], "a": m["a"]}).replace(" 0 - 0 ", " - ") + " à " + heure_paris(u); X = (m.get("xi") or {}).get(f["eq"])
+            if X and X.get("xi"):
+                if f["id"] in {str(p[0]) for p in X["xi"]}: return ("joue", "")
+                if f["id"] in {str(p[0]) for p in X.get("banc") or []}: return ("banc", "Il commence sur le banc (" + qui + ").")
+                return ("abs", "Il n'est pas dans le groupe officiel (" + qui + ").") if X.get("banc") else None
+            S = ((safe(effectif, lg, f["eq"], m["date"]) or {}).get("j") or {}).get(f["id"])
+            if S and S.get("flag") == "susp": return ("susp", "Il a pris un carton rouge (" + qui + ").")
+            return None
+    return None
 def aiguilleur(AutreH):
     """Choisit le site (foot ou hockey) en lisant la 1re ligne de la requete sans la consommer."""
     HP = _h_prefixe()

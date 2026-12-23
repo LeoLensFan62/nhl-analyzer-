@@ -957,7 +957,7 @@ def get_scores():
                 an=txt(a.get("name")) if a.get("name") else (txt(a.get("firstName"),"")+" "+txt(a.get("lastName"),"")).strip()
                 if an and an!="?": pa.append(an); pid.append(a.get("playerId"))
             buts.append({"eq":txt(go.get("teamAbbrev"),""),"j":nm,"a":pa,"per":go.get("period",""),"t":go.get("timeInPeriod",""),"id":go.get("playerId"),"aid":pid})
-        out.append({"ext":txt(at.get("abbrev"),"?"),"dom":txt(ht.get("abbrev"),"?"),"se":at.get("score",0),"sd":ht.get("score",0),"etat":m.get("gameState",""),"per":m.get("period",0),"clock":((m.get("clock") or {}).get("timeRemaining","")),**_clk_info(m),"goals":buts,**gt_info(m)})
+        out.append({"id":m.get("id"),"ext":txt(at.get("abbrev"),"?"),"dom":txt(ht.get("abbrev"),"?"),"se":at.get("score",0),"sd":ht.get("score",0),"etat":m.get("gameState",""),"per":m.get("period",0),"clock":((m.get("clock") or {}).get("timeRemaining","")),**_clk_info(m),"goals":buts,**gt_info(m)})
     return out
 def _nhl_eq_ligne(e):
     """Une equipe du classement NHL -> le format du site (avec conference et division)."""
@@ -1732,8 +1732,10 @@ SESS_DAYS=30; MAX_BUT=3; PW_ITER=200000
 def utcnow(): return datetime.now(timezone.utc)
 try: import carnet          # le carnet des vrais paris
 except ImportError: carnet=None
+try: import alertes         # mes joueurs et les alertes sur le telephone
+except ImportError: alertes=None
 _ca_lk=threading.Lock()
-HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet")
+HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes")
 class Store:
     def __init__(self):
         self.lk=threading.RLock(); self.cx=None; self.ready=False; self.fail_t=0.0; self.err=""
@@ -1780,6 +1782,7 @@ class Store:
                   "CREATE TABLE IF NOT EXISTS pj(lg TEXT NOT NULL,gid TEXT NOT NULL,pid TEXT NOT NULL,night TEXT NOT NULL,mid TEXT,nom TEXT,eq TEXT,opp TEXT,dom INTEGER,pos TEXT,ln INTEGER,xg REAL,obcm REAL,osv REAL,rep INTEGER,orep INTEGER,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,g INTEGER,a INTEGER,jou INTEGER,created BIGINT NOT NULL,PRIMARY KEY(lg,gid,pid))",
                   "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)",
                   "CREATE TABLE IF NOT EXISTS carnet(user_id INTEGER PRIMARY KEY,js TEXT NOT NULL,maj BIGINT NOT NULL)",      # carnet des vrais paris (carnet.py)
+                  "CREATE TABLE IF NOT EXISTS alertes(ep TEXT PRIMARY KEY,js TEXT NOT NULL,maj BIGINT NOT NULL)",      # telephones qui veulent des alertes (alertes.py)
                   "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)",
                   "CREATE TABLE IF NOT EXISTS prono(lg TEXT NOT NULL,night TEXT NOT NULL,data TEXT NOT NULL,fige INTEGER NOT NULL DEFAULT 0,regle INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,maj BIGINT NOT NULL,PRIMARY KEY(lg,night))"):
             self._run(q)
@@ -4842,7 +4845,14 @@ def _res_pari(lg,night,mid,pid,k):
 def api_regle(h,u,qs,b):
     k=b.get("k") if isinstance(b.get("k"),list) else []
     return ({"ok":True,"r":carnet.regle(k,_nuit_prono,_pr_jambes,_res_pari) if carnet is not None else {}},200)
-API={("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
+def api_alertes(h,u,qs,b):
+    if alertes is None: return ({"ok":False,"err":"Alertes indisponibles."},200)
+    if b.get("q")=="abo":
+        k="al:"+client_ip(h)
+        if rl_count(k,3600)>=80: return ({"ok":False,"err":"Trop de changements d'un coup. Réessaie plus tard."},200)
+        rl_add(k)
+    return (alertes.api(h,b),200)
+API={("POST","/api/alertes"):(api_alertes,0),("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
      ("POST","/api/signup"):(api_signup,0),("POST","/api/login"):(api_login,0),("POST","/api/logout"):(api_logout,0),("GET","/api/me"):(api_me,0),
      ("GET","/api/paris"):(api_paris,1),("POST","/api/pick"):(api_pick,1),("GET","/api/mes"):(api_mes,1),("GET","/api/board"):(api_board,1),("POST","/api/password"):(api_password,1),
      ("GET","/api/admin"):(api_admin,2),("POST","/api/admin/reset"):(api_admin_reset,2),("POST","/api/admin/delete"):(api_admin_delete,2)}
@@ -5329,6 +5339,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.split("?",1)[0]=="/app.css": return self._asset("css")
         if self.path.split("?",1)[0]=="/app.js": return self._asset("js")
         if self.path.startswith("/api/"): return self._api("GET")
+        f_=alertes.fichier(self.path.split("?",1)[0]) if alertes is not None else None      # application sur le telephone : icones, /sw.js, /app.webmanifest
+        if f_: return self._out(f_[0],f_[1],cache=f_[2])
         _t=self._sid()
         if _t: touch_tok(_t)
         if self.path.startswith("/liiga/") and not self.path.startswith("/liiga/diag"):
@@ -5384,7 +5396,9 @@ class H(http.server.BaseHTTPRequestHandler):
             except Exception as ex: b=("<h2>Erreur</h2><p>"+_html.escape(str(ex)[:300])+"</p>").encode("utf-8")
             self._out(b,"text/html; charset=utf-8"); return
         if self.path.startswith("/nhl/diag.json"):
-            dd=json.dumps(nhl_diag_cached("force=1" in self.path and force_ok("nhl")), ensure_ascii=False, indent=1).encode("utf-8")
+            d_=nhl_diag_cached("force=1" in self.path and force_ok("nhl"))
+            if isinstance(d_,dict) and alertes is not None: d_=dict(d_,alertes=alertes.diag())      # seulement des nombres : ni adresse de telephone, ni nom
+            dd=json.dumps(d_, ensure_ascii=False, indent=1).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.split("?",1)[0]=="/liiga/diag":
             try: b=liiga_diag_page(liiga_diag_cached("force=1" in self.path and force_ok("liiga"))).encode("utf-8")
@@ -5498,6 +5512,42 @@ def _khl_live(): return any(isinstance(g,dict) and g.get("etat")=="LIVE" for g i
 def _liiga_live():
     try: return any(isinstance(g,dict) and g.get("etat")=="LIVE" for g in (liiga._lv.get("d") or []))
     except Exception: return False
+# ---- alertes : ce que le site sait deja sur les buts et les absences ----
+_AL_PER={1:"1re période",2:"2e période",3:"3e période"}
+def _al_match(lg,g):
+    n={}
+    for x in g.get("goals") or []:
+        if x.get("id"): n[str(x["id"])]=n.get(str(x["id"]),0)+1
+    p=g.get("per") or 0; fin=g.get("etat") in ("FINAL","OFF")
+    return {"cle":lg+":"+str(g.get("id") or (str(g.get("ext"))+"@"+str(g.get("dom")))),"s":"h","lg":lg,"buts":n,
+            "txt":str(g.get("ext"))+" "+str(g.get("se") or 0)+" - "+str(g.get("sd") or 0)+" "+str(g.get("dom"))+(" · match terminé" if fin else (" · "+_AL_PER.get(p,"prolongation") if p else ""))}
+def al_buts_hockey(lgs):
+    out=[]
+    for lg,fn in (("nhl",get_scores_cached),("khl",k_live),("liiga",liiga.live if liiga else None)):
+        if lg in lgs and fn: out+=[_al_match(lg,g) for g in fn() or [] if isinstance(g,dict)]
+    return out
+def al_buts_foot(): return FOOT.al_buts() if FOOT is not None else []
+def al_absent(f):
+    """Ce joueur NHL joue-t-il ce soir ? (« joue », «») / (« abs », raison) / None si on ne sait pas encore."""
+    if f["lg"]!="nhl" or not f["id"].isdigit(): return None
+    pid=int(f["id"]); now=time.time()
+    for a in ((_cache.get("d") or {}).get("an") or []):
+        gid=str(a.get("id")); deb=_nc_debut(gid)
+        if not deb or not -300<deb-now<12*3600: continue
+        t=next((x for x in (a["dom"],a["ext"]) if pid in (nc_effectif(x) or {})),None) or (f["eq"] if f["eq"] in (a["dom"],a["ext"]) else None)
+        if not t: continue
+        quand=str(a.get("ext"))+" @ "+str(a.get("dom"))+" à "+str(a.get("heure") or ""); co=(_nc_t["co"].get(gid) or (0,None))[1]
+        if co:
+            if any(pid in v for v in co.values()): return ("joue","")
+            return ("abs","Il n'est pas dans la composition officielle ("+quand+").") if t in co else None
+        b=_bless_de((_blesses_nhl() or {}).get(t),f["n"])
+        if b and any(_nom_cle(b.get("s")).startswith(x) for x in FIN_ABS): return ("abs","Annoncé absent"+(" ("+str(b["lieu"])+")" if b.get("lieu") else "")+" pour "+quand+".")
+        return None
+    return None
+FOOT=None
+def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or (FOOT is not None and FOOT.al_en_cours())
+if alertes is not None:
+    alertes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,post=lambda *a,**k: requests.post(*a,**k),fuseau=FUSEAU,buts_hockey=al_buts_hockey,buts_foot=al_buts_foot,absent_hockey=al_absent,absent_foot=lambda f: FOOT.al_absent(f) if FOOT is not None else None,en_cours=al_en_cours)
 def robot_mini():
     if ROBOT is None: return {"ok":False,"txt":"Robot anti-veille absent : ajoute robot.py sur GitHub à côté de serveur.py."}
     e=ROBOT.etat_json(); p=e["ping"]
@@ -5526,6 +5576,7 @@ try:
         ("Fiches joueurs NHL",players_index,1800,12 if nhl_match is not None else 100),
         ("Mémoire NHL (matchs terminés)",(nhl_memoire.maj if nhl_match is not None else (lambda: None)),600,75),
         ("Fiches joueurs KHL",k_players_index,1800,140),
+        ("Alertes des joueurs suivis",(alertes.tour if alertes is not None else (lambda: None)),(alertes.pas if alertes is not None else 3600),110),
     ])
 except ImportError:
     ROBOT=None; ROBOT_ERR="Le fichier robot.py n'est pas sur GitHub à côté de serveur.py : ajoute-le pour que le site ne s'endorme plus."
