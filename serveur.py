@@ -1738,6 +1738,8 @@ try: import mentions        # bas de page et page /mentions (textes legaux)
 except ImportError: mentions=None
 try: import demandes        # « Demande a l'admin » : le chat avec l'admin
 except ImportError: demandes=None
+try: import pepites as recap_pep      # les pepites qui passent : recapitulatif et % de reussite
+except ImportError: recap_pep=None
 _ca_lk=threading.Lock()
 HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes")
 class Store:
@@ -2264,6 +2266,12 @@ def _fin_bilan(FN,i):
         dd=_bilan([(x["f"][i],x["ok"][i]) for x in FN if a_<=x["f"][i]<b_])
         if dd["n"]>=10: dd.update({"a":a_,"b":min(b_,100)}); out["tr"].append(dd)
     return out
+def pepites_hockey():
+    """Toutes les pepites gardees avant les matchs (NHL, KHL, Liiga) et leur resultat ; NHL : + la mesure faite sur les matchs rejoues."""
+    L=DB.q("SELECT lg,night,pid,nom,eq,opp,dom,COALESCE(fb,pb),COALESCE(fa,pa),COALESCE(fp,pp),g,a,jou,pep FROM pj WHERE pep>0 ORDER BY night DESC LIMIT 20000",(),"all") or []
+    PV=nc_preuve("pep") or {}; j_=datetime.now(FUSEAU)
+    return recap_pep.bilan([tuple(r)+(True,) for r in L],(("nhl","NHL"),("khl","KHL"),("liiga","Liiga")),{"nhl":{k:(z[0],z[2],z[3]) for k,z in PV.items() if z and z[0]}} if PV else None,
+                         (j_-timedelta(days=recap_pep.JOURS)).strftime("%Y-%m-%d"),(j_-timedelta(days=1)).strftime("%Y-%m-%d"),sport="h")
 def fiab_joueurs(lg):
     c=_pj_cache.get(lg)
     if c and time.time()-c[0]<600: return c[1]
@@ -5352,6 +5360,7 @@ class H(http.server.BaseHTTPRequestHandler):
         f_=alertes.fichier(self.path.split("?",1)[0]) if alertes is not None else None      # application sur le telephone : icones, /sw.js, /app.webmanifest
         if f_: return self._out(f_[0],f_[1],cache=f_[2])
         f_=demandes.fichier(self.path.split("?",1)[0],self.path.endswith("?foot")) if demandes is not None else None      # le chat avec l'admin
+        if not f_ and recap_pep is not None: f_=recap_pep.fichier(self.path.split("?",1)[0],self.path.endswith("?foot"))
         if f_:
             self._csp=CSP_PAGE
             return self._out(f_[0],f_[1],cache=f_[2])
@@ -5478,6 +5487,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 print("pronostics KO",type(e).__name__,e); obj={"ok":False}
             dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
+        if self.path.split("?",1)[0]=="/pepites.json":
+            try: obj=recap_pep.servir("h",pepites_hockey,self.path.endswith("?r=1")) if recap_pep is not None else {"ok":False}
+            except Exception as e: print("pepites recap KO",type(e).__name__,e); obj={"ok":False}
+            self._out(json.dumps(obj,ensure_ascii=True,separators=(",",":")).encode("utf-8"),"application/json; charset=utf-8"); return
         if self.path.startswith("/fiabj.json"):
             lg=""
             if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())

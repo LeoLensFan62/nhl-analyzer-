@@ -31,6 +31,8 @@ except Exception:
 # cn = coupe nationale (Coupe de France) : un seul match par tour, tirs au but directement si egalite, des clubs amateurs
 # (inc = niveau suppose d'un club amateur : il recoit en general, et perd le plus souvent contre un club pro).
 EU_ZONES = [(1, 8, "q8", "Qualifié pour les 8es"), (9, 24, "kob", "Barrages (16es)"), (25, 36, "elim", "Éliminé")]
+try: import pepites as recap_pep      # les pepites qui passent (commun avec le hockey)
+except ImportError: recap_pep = None
 LIGUES = OrderedDict([
     ("l1",   {"espn": "fra.1", "nom": "Ligue 1", "court": "L1", "pays": "France", "q": 0.85,
               "zones": [(1, 3, "ldc", "Ligue des champions"), (4, 4, "ldcq", "Ligue des champions (qualif.)"), (5, 5, "lde", "Ligue Europa"),
@@ -4789,6 +4791,14 @@ def route(p):
 @route("/data.json")
 def r_data(qs):
     d = qs.get("d", ""); return data_ligue(_lg(qs), d if NIGHT_RE.match(d) else None)
+def pepites_foot():
+    """Toutes les pepites du foot et leur resultat. « avant » : gardees avant le match ; « recalc » : match rejoue avec ce qui etait connu avant."""
+    L = DB.q("SELECT lg,date,pid,nom,tid,opp,dom,pb,pa,pp,g,a,jou,pep,mode FROM ft_pj WHERE pep>0 ORDER BY date DESC LIMIT 30000", (), "all") or []
+    nom = lambda lg, t: ((E[lg].eq.get(str(t)) or {}) if lg in E else {}).get("court") or str(t)
+    a_ = aujourdhui()
+    return recap_pep.bilan([tuple(r[:14]) + (r[14] == "avant",) for r in L if r[12] is not None or r[1] <= jour_plus(a_, 2)], [(i, LIGUES[i]["court"]) for i in LG_IDS], None, jour_plus(a_, -recap_pep.JOURS), a_, nom, "f")
+@route("/pepites.json")
+def r_pepites(qs): return recap_pep.servir("f", pepites_foot, qs.get("r") == "1") if recap_pep is not None else {"ok": False}
 @route("/accueil.json")
 def r_acc(qs):
     lg = qs.get("lg", "")

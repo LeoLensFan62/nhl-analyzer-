@@ -141,7 +141,7 @@ VUES.forEach(function(v){var sub=(v[0]==='matchs'||v[0]==='equipes'||v[0]==='jou
 var nb='';if(X&&v[0]==='matchs')nb=X.m.length;
 var lv=v[0]==='live'&&LV&&(LV.m||[]).some(function(c){return c.st==='in';});
 h+='<div class="drw-s'+(vue===v[0]?' cur':'')+(op?' op':'')+'"><div class="drw-r"><button class="drw-go" data-nav="'+LG+'|'+v[0]+'"><span class="drw-ic">'+v[1]+'</span>'+(v[0]==='classement'&&lgCn(LG)?'Tableau':v[2])+(nb!==''?' <i class="drw-nb">'+nb+'</i>':'')+(lv?' <i class="drw-live"></i>':'')+'</button>'+(sub?'<button class="drw-ex" data-drwex="'+v[0]+'" aria-label="Plus de choix">'+(op?'&#9662;':'&#9656;')+'</button>':'')+'</div>'+(sub&&op?'<div class="drw-sub">'+drwSub(v[0])+'</div>':'')+'</div>';});
-if(typeof dmMenu==='function')h+=dmMenu();
+if(typeof peMenu==='function')h+=peMenu();if(typeof dmMenu==='function')h+=dmMenu();
 h+='<div class="drw-s"><div class="drw-r"><button class="drw-go" data-nav="'+LG+'|leg"><span class="drw-ic">&#9432;</span>Que veulent dire les % ?</button></div></div>';
 var cm=document.body.classList.contains('calme');h+='<button class="drw-calme'+(cm?' on':'')+'" id="calmeb" aria-pressed="'+(cm?'true':'false')+'"><span class="dc-t"><b>Mode fluide</b><small>moins d’animations, pour les téléphones qui rament</small></span><span class="dc-s"><i></i></span></button>';
 h+='<div class="drw-f">FOOT ANALYZER &middot; by xLeo62</div>';el.innerHTML=h;}
@@ -372,7 +372,7 @@ var k=accChip||'but';h+='<div class="chips">'+CHIPS.map(function(x){return '<but
 h+='<div class="acc acc5">';LGS.forEach(function(l){var n=M.filter(function(c){return c.lg===l.id;}),nl=n.length,ld=n.some(function(c){return c.st==='in';}),nx=(A.next||ACC.next||{})[l.id],F=(A.fb||ACC.fb||{})[l.id];
 if(A.cnt){var cn=A.cnt[l.id]||[0,0];nl=cn[0];ld=cn[1]>0;}
 h+='<div class="card acc-t acc-lgt'+(l.eu?' eu c-'+l.id:'')+(l.id===LG&&par?' cur':'')+'" data-goto="'+l.id+'|'+(par&&l.id!==LG?'accueil':'matchs')+'"><div class="acc-h"><span>'+lgMk(l.id)+esc(l.nom)+'</span><em>&#8250;</em></div><div class="acc-sub">'+(nl?'<b>'+nl+'</b> match'+(nl>1?'s':'')+' '+(ld?'<b class="live">dont en direct</b>':''):(nx?'Prochain : '+esc(dlabel(nx)):'—'))+(F&&F.n>=20?'<br><span>favori gagnant '+F.taux+'% ('+F.n+' matchs)</span>':'')+'</div></div>';});
-return typeof FA!=='undefined'&&FA?faAcc(h+'</div>'):h+'</div>';}
+h+='</div>'+(typeof peHtml==='function'?peHtml():'');return typeof FA!=='undefined'&&FA?faAcc(h):h;}
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-accc]');if(!b)return;accChip=b.getAttribute('data-accc');render();});
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-accall]');if(!b)return;ACCALL=b.getAttribute('data-accall')==='1';render();});
 /* ===================== PRONOSTICS DU SITE (tout le foot) : joueurs a tenter, grosses cotes, tickets prudents et tickets, vrais resultats, bilan ===================== */
@@ -543,7 +543,7 @@ var gcv=false,gcT='<h2 id="pr-gc">Grosses cotes en simple</h2><div class="pr-gi"
 if(s.g==='cotes'&&!gcv){gcv=true;hS=h;h=gcT;}
 h+='<div class="card pr-sec s-'+esc(s.k)+'">'+(s.b?'<div class="pr-sh pr-sht"><span class="pr-tier"><small>cote</small>'+esc(s.b)+'</span><span class="pr-shx"><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></span></div>':'<div class="pr-sh"><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></div>')+s.p.map(function(x){return prPick(x,!!s.b||s.k==='pep');}).join('')+'</div>';});
 if(!gcv){hS=h;h='';}if(agc&&!gcv)h+=gcT+'<div class="card"><div class="pr-e">Pas de grosse cote intéressante '+prSoir(P)+' : aucun joueur n’a assez de chances pour sa cote.</div></div>';
-hC=h;h=H0+(typeof CA!=='undefined'&&CA?caHtml():'')+'<h2>Tout le reste</h2>'+prPli('pr-sel','Joueurs à tenter',npk+' joueur'+(npk>1?'s':''),hS)+prPli('pr-gc','Grosses cotes en simple',ngc+' pari'+(ngc>1?'s':''),hC)+prPli('pr-pd','Tickets prudents','cotes de ~5 à ~25',prPdBloc(P))+prPli('pr-tk','Gros tickets','cotes de ~30 à ~500, très risqués',prTkBloc(P));}
+hC=h;h=H0+(typeof CA!=='undefined'&&CA?caHtml():'')+(typeof peHtml==='function'?peHtml():'')+'<h2>Tout le reste</h2>'+prPli('pr-sel','Joueurs à tenter',npk+' joueur'+(npk>1?'s':''),hS)+prPli('pr-gc','Grosses cotes en simple',ngc+' pari'+(ngc>1?'s':''),hC)+prPli('pr-pd','Tickets prudents','cotes de ~5 à ~25',prPdBloc(P))+prPli('pr-tk','Gros tickets','cotes de ~30 à ~500, très risqués',prTkBloc(P));}
 else h+='<div class="card"><div class="pr-e">'+(P.vide||!P.night?'Pas de match au programme dans les 15 prochains jours (trêve ?). Les pronos reviennent dès que les prochains matchs sont programmés.':'Pas de prono pour l’instant : aucun joueur assez fiable dans les matchs pas encore commencés '+prSoir(P)+'. La liste se met à jour jusqu’au 1er match.')+'</div></div>';
 h+=prBilC(P.bil)+prPli('pr-bil','Bilan complet des pronos','type par type, journée par journée',prBil(P.bil))+prPli('pr-tb','Ce que nos % donnent vraiment','annoncé et arrivé',prRr(P)+prTb(P));
 h+='<div class="card pr-rg"><b>Jouer doit rester un plaisir</b><div class="small">Un prono n’est jamais une certitude : même à 70&nbsp;%, ça rate 3 fois sur 10, et un ticket à cote 50 ne passe qu’une fois sur plusieurs dizaines, et un ticket à 500 presque jamais : sur ceux-là, mise toujours très petit. Ne mise que ce que tu peux te permettre de perdre. Les paris sont interdits aux moins de 18 ans. Besoin d’aide&nbsp;? Joueurs Info Service : 09&nbsp;74&nbsp;75&nbsp;13&nbsp;13 (appel non surtaxé).</div></div>';
@@ -857,6 +857,10 @@ except ImportError: pass
 try:
     import alertes as _al         # mes joueurs et les alertes sur le telephone (alertes.py)
     CSS=CSS+_al.CSS; JS=_al.JS+JS; HTML=HTML.replace("</title>","</title>"+_al.TETE,1)
+except ImportError: pass
+try:
+    import pepites as _pe         # les pepites qui passent (pepites.py) : lien du menu et petite carte
+    CSS=CSS+_pe.CSS; JS=_pe.JS+JS
 except ImportError: pass
 try:
     import demandes as _dm        # « Demande a l'admin » (demandes.py) : lien du menu et pastille
