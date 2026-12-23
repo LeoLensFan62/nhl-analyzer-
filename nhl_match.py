@@ -219,13 +219,16 @@ def analyse(dom,ext,gid,nuit,gt,cl=None,cal=None,BL=None):
     if manque: r["fz"]=1
     return r
 # ---------------------------------------------------------------- les % d'avant match sont figes au coup d'envoi
-_g={}; _gl=threading.Lock(); _gs={"t":0.0,"sale":set(),"lu":set()}
+_g={}; _gl=threading.Lock(); _gs={"t":time.time(),"sale":set(),"lu":{}}
 def _debut(utc):
     try: return datetime.fromisoformat(str(utc).replace("Z","+00:00")).timestamp()
     except Exception: return None
-def _relit(nuit):
-    if nuit in _gs["lu"] or not _h["kv_get"]: return
-    _gs["lu"].add(nuit)
+def _relit(nuit,force=False):
+    """Reprend en base les pronostics figes de la soiree. A une mise en ligne, la derniere copie de l'ancien serveur arrive parfois quelques
+    secondes apres le demarrage : pendant les 20 premieres minutes, tant qu'il en manque, on relit (au plus toutes les 20 s)."""
+    now=time.time(); vu=_gs["lu"].get(nuit)
+    if not _h["kv_get"] or (vu is not None and not force and (now-_gs["t"]>1200 or now-vu<20)): return
+    _gs["lu"][nuit]=now
     try:
         kv=_h["kv_get"]("nf:"+nuit)
         if kv and isinstance(kv[0],dict) and kv[0].get("e"):
@@ -236,7 +239,8 @@ def match(dom,ext,gid,nuit,gt,utc,cl=None,cal=None,BL=None):
     k=str(gid); deb=_debut(utc); now=time.time()
     if deb is not None and now>=deb:
         with _gl:
-            _relit(nuit); g=_g.get(k)
+            g=_g.get(k)
+            if not g: _relit(nuit); g=_g.get(k)
         if g: return copy.deepcopy(g[2])
         r=analyse(dom,ext,gid,nuit,gt,cl,cal,BL)
         if r: r["ap"]=1      # rien de garde avant le match : calcul fait apres coup (signale sur la page, jamais compte dans la fiabilite)
@@ -251,7 +255,9 @@ def garde(avance=2700):
     now=time.time(); auj=MM._ici_ny(); lim=(datetime.fromisoformat(auj)-timedelta(days=3)).date().isoformat()
     with _gl:
         for k in [k for k,v in _g.items() if v[0]<lim]: _g.pop(k,None)
-        nuits={n for n in _gs["sale"] if n<=auj}; lots={n:{k:v[1:] for k,v in _g.items() if v[0]==n} for n in nuits}
+        nuits={n for n in _gs["sale"] if n<=auj}
+        for n in nuits: _relit(n,True)      # ce qui est deja en base et pas ici est garde (jamais efface par une ecriture incomplete)
+        lots={n:{k:v[1:] for k,v in _g.items() if v[0]==n} for n in nuits}
     for n,L in lots.items():
         if not L or not any(now>=v[2]-avance for v in L.values()): continue      # 1er match de la soiree dans plus de 45 min : rien ne presse
         _h["kv_set"]("nf:"+n,{"v":1,"e":N.compresse(L)})

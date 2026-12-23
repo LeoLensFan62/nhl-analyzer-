@@ -383,6 +383,11 @@ def sauver(lot, final=False):
             except Exception: pass
     return res
 
+def vite():
+    """Memoire du serveur trop haute (menage.py) : tout ce qui est nouveau part vers Neon dans les 5 secondes, au cas ou Render couperait le site."""
+    for c in COPIES.values():
+        if c.pret and c.dirty(): c.urgent_t = time.time(); c.reessai_t = 0.0
+
 def _releve():
     """Pendant 10 min apres le chargement : l'ancien serveur envoie sa derniere copie en s'arretant, on la reprend."""
     now = time.time()

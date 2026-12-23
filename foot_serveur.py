@@ -15,6 +15,9 @@ try: _ICI = os.path.dirname(os.path.abspath(__file__))
 except NameError: _ICI = os.getcwd()
 sys.path.insert(0, _ICI or ".")
 try:
+    import menage; menage.regler()      # memoire du serveur rendue apres chaque grosse lecture (fichier menage.py)
+except Exception: menage = None
+try:
     from zoneinfo import ZoneInfo
     FUSEAU = ZoneInfo("Europe/Paris")
 except Exception:
@@ -3578,6 +3581,20 @@ def _fub_state(h):
         try: return json.loads(t)
         except Exception: pass
     return None
+def _fub_garde(g):
+    """Les seuls groupes de paris utiles d'une page de match (memes regles que fub_lire_match)."""
+    gd = _fub_norm(g.get("description"))
+    if gd.startswith(("1 n 2 90 min", "double chance 90 min", "buteurs double chance")): return True
+    if any(x in gd for x in ("periode", "mi temps", "double", "triple", "coaching")): return False
+    for m in g.get("markets") or []:
+        md = _fub_norm(m.get("description"))
+        if md in ("buteur", "buteurs", "buteur 2") or md.startswith(("joueur buteur ou passeur decisif", "joueur buteur et passeur decisif", "nbre de passes decisives")): return True
+    return False
+def _fub_evt(h):
+    """Page d'un match Unibet -> le match et ses paris utiles (lu morceau par morceau si menage.py est la : une page de foot pese plusieurs Mo)."""
+    if menage is not None: return menage.evenement(h, _fub_garde)
+    evs = ((_fub_state(h) or {}).get("EventsDetail") or {}).get("events") or []
+    return evs[0] if evs else None
 def fub_liste(h, base):
     """Page d'une competition sur Unibet -> {id du match Unibet : (chemin de sa page, mots equipe 1, mots equipe 2)}"""
     out = {}
@@ -3588,9 +3605,9 @@ def fub_liste(h, base):
     return out
 def fub_lire_match(h):
     """Page d'un match Unibet -> paris joueurs : {"start":..., "p":{nom normalise:{"n":nom,"b":cote,"d":...,"a":...,"2":...}}}"""
-    d = _fub_state(h); evs = ((d or {}).get("EventsDetail") or {}).get("events") or []
-    if not evs: return None
-    ev = evs[0]; P = {}; R1 = {}; RDC = {}; DCB = []
+    ev = _fub_evt(h)
+    if not ev: return None
+    P = {}; R1 = {}; RDC = {}; DCB = []
     A = (ev.get("opponentA") or {}).get("label") or ""; B = (ev.get("opponentB") or {}).get("label") or ""
     nA, nB = _fub_norm(A), _fub_norm(B)
     def cote_(o):
@@ -3763,6 +3780,7 @@ def _fub_maj(veut):
                     np=sum(sum(len(v) - 1 for v in M_["p"].values()) for M_ in _fub["ev"].values()))
     finally:
         _fub.update(t=time.time(), run=False)
+        if menage is not None: menage.rendre()
 def fub_cotes(J):
     """Les paris Unibet des matchs du jour, lus en tache de fond et gardes 30 minutes. -> {"lg:id": paris}"""
     if not FUB_ON: return {}

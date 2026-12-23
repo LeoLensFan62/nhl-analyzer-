@@ -3,6 +3,9 @@ import hashlib, hmac, secrets, random, urllib.parse, gzip, html as _html
 try: _ICI = os.path.dirname(os.path.abspath(__file__))
 except NameError: _ICI = os.getcwd()
 sys.path.insert(0, _ICI or ".")
+try:
+    import menage; menage.regler()      # memoire du serveur rendue apres chaque grosse lecture (fichier menage.py ; a regler avant de lancer les fils)
+except Exception: menage = None
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 try:
@@ -3828,6 +3831,15 @@ def _ub_state(h):
         try: return json.loads(t)
         except Exception: pass
     return None
+def _ub_garde(g):
+    """Les seuls groupes de paris utiles d'une page de match : le vainqueur et les joueurs."""
+    gd=_ub_norm(g.get("description"))
+    return gd.startswith("face a face") or ("joueur" in gd and "tiers" not in gd)
+def _ub_ev(h):
+    """Page d'un match Unibet -> le match et ses paris (lu morceau par morceau si menage.py est la : ces pages sont tres lourdes)."""
+    if menage is not None: return menage.evenement(h,_ub_garde)
+    evs=((_ub_state(h) or {}).get("EventsDetail") or {}).get("events") or []
+    return evs[0] if evs else None
 def ub_liste(h):
     """Page NHL d'Unibet -> {id du match : (chemin de sa page, paire d'equipes)}"""
     out={}
@@ -3838,9 +3850,9 @@ def ub_liste(h):
     return out
 def ub_lire_match(h):
     """Page d'un match Unibet -> paris joueurs : {"start":..., "eq":(A,B), "p":{nom normalise:{"n":nom,"b":cote,"a":...,"p":...,"2":...}}}"""
-    d=_ub_state(h); evs=((d or {}).get("EventsDetail") or {}).get("events") or []
-    if not evs: return None
-    ev=evs[0]; P={}; FA={}
+    ev=_ub_ev(h)
+    if not ev: return None
+    P={}; FA={}
     for g in ev.get("groupedMarkets") or []:
         gd=_ub_norm(g.get("description"))
         if gd.startswith("face a face") and gd.endswith(" match") and "handicap" not in gd:      # vainqueur du match (prolongation et tirs au but compris)
@@ -3928,6 +3940,7 @@ def _ub_maj(veut):
         if time.time()-_ub["tok"]>=UB_GARDE: _ub["ev"]={}
     finally:
         _ub.update(t=time.time(),run=False)
+        if menage is not None: menage.rendre()
 def ub_cotes(an):
     """Les paris Unibet des matchs de la soiree, lus en tache de fond et gardes 30 minutes. -> {id du match NHL: paris}"""
     if not UB_ON: return {}
@@ -4931,6 +4944,7 @@ def nhl_diag():
     rep={"etapes":[],"resume":{},"lignes":[]}; R=rep["resume"]
     try: rep["lignes"].append(("Base de données",db_etat()))
     except Exception as e: rep["lignes"].append(("Base de données","vérification KO : "+type(e).__name__))
+    if menage is not None: rep["lignes"].append(("Mémoire du serveur",menage.texte()))
     def add(st,j,n=600):
         st["cles"]=list(j.keys())[:25] if isinstance(j,dict) else None
         rep["etapes"].append(st); return j
@@ -5471,6 +5485,7 @@ print("Serveur lance sur le port",PORT,"(multi-connexions)")
 try:
     import econome     # a l'arret (mise en ligne, redemarrage) : derniere copie envoyee a Neon
     if econome.installer_arret(): print("Mode econome : derniere copie envoyee a Neon a chaque arret")
-except ImportError: pass
+except ImportError: econome=None
+if menage is not None: menage.surveiller(getattr(econome,"vite",None))      # memoire trop haute : menage, puis sauvegarde de precaution
 with socketserver.ThreadingTCPServer(("0.0.0.0",PORT),H_SITE) as s:
     s.serve_forever()
