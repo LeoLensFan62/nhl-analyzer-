@@ -3155,7 +3155,28 @@ def api_admin_delete(h, u, qs, b):
     with DB.lk:
         DB.q("DELETE FROM ft_picks WHERE user_id=?", (uid,)); DB.q("DELETE FROM ft_sessions WHERE user_id=?", (uid,)); DB.q("DELETE FROM ft_users WHERE id=?", (uid,))
     return ({"ok": True}, 200)
-API = {("POST", "/api/signup"): (api_signup, 0), ("POST", "/api/login"): (api_login, 0), ("POST", "/api/logout"): (api_logout, 0), ("GET", "/api/me"): (api_me, 0),
+def _nuit_prono(lg, day):
+    if lg != FPR_LG: return None
+    r = DB.q("SELECT data FROM ft_prono WHERE lg=? AND night=?", (lg, day), "one"); return _jl(r[0]) if r else None
+def _res_pari(_lg0, day, mid, pid, k):
+    """Un pari qui n'est plus dans les pronos gardes (le site a change ses choix dans la journee) : resultat lu dans la feuille de match."""
+    lg = next((l_ for l_ in E if str(mid) in E[l_].m), None)
+    if lg is None: return None
+    if k in ("v", "dc"): return _fvar_regle_res(lg, mid, {"dom": str(E[lg].m[str(mid)].get("h")) == pid[3:], "k": k})
+    R = _fpr_res(lg, mid)
+    if R == "rep": return "r"
+    if R is None: return None
+    L = [R.get(p_) for p_ in pid.split("+")[:2]]; L = [v if v is not None and int(v[2] or 0) > 0 else None for v in L]
+    if k == "db": return "g" if any(v and int(v[0] or 0) > 0 for v in L) else ("p" if any(L) else "r")
+    v = L[0]
+    if v is None or (k in FPR_TIT and not v[3]): return "r"
+    return "g" if _fpr_ok(k, int(v[0] or 0), int(v[1] or 0)) else "p"
+def api_regle(h, u, qs, b):
+    """Les paris du site notes dans le carnet : passes, rates ou rembourses."""
+    try: import carnet
+    except ImportError: return ({"ok": True, "r": {}}, 200)
+    return ({"ok": True, "r": carnet.regle(b.get("k") if isinstance(b.get("k"), list) else [], _nuit_prono, _fpr_jambes, _res_pari)}, 200)
+API = {("POST", "/api/regle"): (api_regle, 0), ("POST", "/api/signup"): (api_signup, 0), ("POST", "/api/login"): (api_login, 0), ("POST", "/api/logout"): (api_logout, 0), ("GET", "/api/me"): (api_me, 0),
        ("GET", "/api/paris"): (api_paris, 1), ("POST", "/api/pick"): (api_pick, 1), ("GET", "/api/mes"): (api_mes, 1), ("GET", "/api/board"): (api_board, 1), ("POST", "/api/password"): (api_password, 1),
        ("GET", "/api/admin"): (api_admin, 2), ("POST", "/api/admin/reset"): (api_admin_reset, 2), ("POST", "/api/admin/delete"): (api_admin_delete, 2)}
 

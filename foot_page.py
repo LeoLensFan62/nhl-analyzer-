@@ -418,10 +418,11 @@ function prRd(x){return (+x.pe||0)*(+x.c||0)/100;}
 function prFini(x){return x.r==='g'||x.r==='p'||x.r==='r';}
 function prCmin(p){p=(+p||0)/100;if(p<=0)return 0;for(var c=1.03/p;c<60;c+=c<4?0.05:0.1)if((p+Math.pow(c,-1/0.88))/2*c>=PRPAY)return Math.ceil(c*20-1e-6)/20;return 0;}
 function prPayB(r){return r>=PRPAY?'<b class="pr-pb up">Bien payé</b>':(r>=PRJUST?'<b class="pr-pb eq">Payé juste</b>':'<b class="pr-pb dn">Mal payé</b>');}
-function prPaye(x){if(prFini(x)||!(+x.pe)||!(+x.c>1))return '';if(x.ub){var r=prRd(x);return '<div class="pr-pay">'+prPayB(r)+'<span>10&nbsp;€ joués rendent en moyenne <b>'+prE(10*r)+'&nbsp;€</b></span></div>';}
-var c=prCmin(x.pe);return c?'<div class="pr-pay"><b class="pr-pb eq">Cote à trouver</b><span>Bien payé à partir de <b>'+prC(c)+'</b></span></div>':'';}
+function prPaye(x){if(prFini(x)||!(+x.pe)||!(+x.c>1))return '';if(x.ub){var r=prRd(x);return '<div class="pr-pay">'+prPayB(r)+'<span>10&nbsp;€ joués rendent en moyenne <b>'+prE(10*r)+'&nbsp;€</b></span>'+prJo(x)+'</div>';}
+var c=prCmin(x.pe);return c?'<div class="pr-pay"><b class="pr-pb eq">Cote à trouver</b><span>Bien payé à partir de <b>'+prC(c)+'</b></span>'+prJo(x)+'</div>':'';}
 function prPayT(c){if(prFini(c)||!(+c.pe)||!(+c.c>1))return '';var L=c.legs||[],ub=L.length&&L.every(function(x){return x.ub;}),r=prRd(c);
-return '<div class="pr-pay">'+(ub?prPayB(r):'<b class="pr-pb eq">Cotes estimées</b>')+'<span>10&nbsp;€ joués rendent en moyenne <b>'+(ub?'':'environ ')+prE(10*r)+'&nbsp;€</b></span></div>';}
+return '<div class="pr-pay">'+(ub?prPayB(r):'<b class="pr-pb eq">Cotes estimées</b>')+'<span>10&nbsp;€ joués rendent en moyenne <b>'+(ub?'':'environ ')+prE(10*r)+'&nbsp;€</b></span>'+prJo(c)+'</div>';}
+function prJo(x){return typeof CA!=='undefined'&&CA?caBtn(x):'';}
 function prTous(P){var o=[],vu={};(P.sec||[]).forEach(function(s){(s.p||[]).forEach(function(x){var k=x.pid+'|'+x.k+'|'+x.mid;if(vu[k])return;vu[k]=1;o.push([x,s.k]);});});return o;}
 function prVerdict(P){var T=prTous(P).map(function(z){return z[0];}).filter(function(x){return x.ub&&!prFini(x);});if(!T.length)return '<div class="pr-vd eq"><b>Cotes estimées pour l’instant</b><span>Compare avec ton site de paris : sous chaque prono, le site écrit la cote à partir de laquelle il est bien payé. En dessous, laisse passer.</span></div>';
 var n=T.filter(function(x){return prRd(x)>=PRPAY;}).length;if(!n)return '<div class="pr-vd dn"><b>Aucun pari bien payé '+prSoir(P)+'</b><span>Sur '+T.length+' paris regardés, tous rendent moins que ce qu’ils coûtent en moyenne. Ne rien jouer est un bon choix.</span></div>';
@@ -541,7 +542,7 @@ var gcv=false,gcT='<h2 id="pr-gc">Grosses cotes en simple</h2><div class="pr-gi"
 if(s.g==='cotes'&&!gcv){gcv=true;hS=h;h=gcT;}
 h+='<div class="card pr-sec s-'+esc(s.k)+'">'+(s.b?'<div class="pr-sh pr-sht"><span class="pr-tier"><small>cote</small>'+esc(s.b)+'</span><span class="pr-shx"><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></span></div>':'<div class="pr-sh"><b>'+esc(s.t)+'</b><small>'+esc(s.s)+'</small></div>')+s.p.map(function(x){return prPick(x,!!s.b||s.k==='pep');}).join('')+'</div>';});
 if(!gcv){hS=h;h='';}if(agc&&!gcv)h+=gcT+'<div class="card"><div class="pr-e">Pas de grosse cote intéressante '+prSoir(P)+' : aucun joueur n’a assez de chances pour sa cote.</div></div>';
-hC=h;h=H0+'<h2>Tout le reste</h2>'+prPli('pr-sel','Joueurs à tenter',npk+' joueur'+(npk>1?'s':''),hS)+prPli('pr-gc','Grosses cotes en simple',ngc+' pari'+(ngc>1?'s':''),hC)+prPli('pr-pd','Tickets prudents','cotes de ~5 à ~25',prPdBloc(P))+prPli('pr-tk','Gros tickets','cotes de ~30 à ~500, très risqués',prTkBloc(P));}
+hC=h;h=H0+(typeof CA!=='undefined'&&CA?caHtml():'')+'<h2>Tout le reste</h2>'+prPli('pr-sel','Joueurs à tenter',npk+' joueur'+(npk>1?'s':''),hS)+prPli('pr-gc','Grosses cotes en simple',ngc+' pari'+(ngc>1?'s':''),hC)+prPli('pr-pd','Tickets prudents','cotes de ~5 à ~25',prPdBloc(P))+prPli('pr-tk','Gros tickets','cotes de ~30 à ~500, très risqués',prTkBloc(P));}
 else h+='<div class="card"><div class="pr-e">'+(P.vide||!P.night?'Pas de match au programme dans les 15 prochains jours (trêve ?). Les pronos reviennent dès que les prochains matchs sont programmés.':'Pas de prono pour l’instant : aucun joueur assez fiable dans les matchs pas encore commencés '+prSoir(P)+'. La liste se met à jour jusqu’au 1er match.')+'</div></div>';
 h+=prBilC(P.bil)+prPli('pr-bil','Bilan complet des pronos','type par type, journée par journée',prBil(P.bil))+prPli('pr-tb','Ce que nos % donnent vraiment','annoncé et arrivé',prRr(P)+prTb(P));
 h+='<div class="card pr-rg"><b>Jouer doit rester un plaisir</b><div class="small">Un prono n’est jamais une certitude : même à 70&nbsp;%, ça rate 3 fois sur 10, et un ticket à cote 50 ne passe qu’une fois sur plusieurs dizaines, et un ticket à 500 presque jamais : sur ceux-là, mise toujours très petit. Ne mise que ce que tu peux te permettre de perdre. Les paris sont interdits aux moins de 18 ans. Besoin d’aide&nbsp;? Joueurs Info Service : 09&nbsp;74&nbsp;75&nbsp;13&nbsp;13 (appel non surtaxé).</div></div>';
@@ -848,6 +849,10 @@ def donnees(obj):
     t=_json.dumps(obj,ensure_ascii=True).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     return '<script id="d0" type="application/json">'+t+'</script>'
 def version(txt): return _hl.sha1(txt.encode("utf-8")).hexdigest()[:10]
+try:
+    import carnet as _ca          # le carnet des vrais paris (carnet.py) : un seul pour le hockey et le foot
+    CSS=CSS+_ca.CSS; JS=_ca.JS+JS
+except ImportError: pass
 VCSS=version(CSS); VJS=version(JS)
 def page(obj,inline=False):
     """Page complete. Le style et le script sont des fichiers a part (mis en cache par le telephone)."""

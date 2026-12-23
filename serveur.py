@@ -1730,7 +1730,10 @@ UNAME_RE=re.compile(r"^[A-Za-z0-9_.-]{3,20}$")
 NIGHT_RE=re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SESS_DAYS=30; MAX_BUT=3; PW_ITER=200000
 def utcnow(): return datetime.now(timezone.utc)
-HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono")
+try: import carnet          # le carnet des vrais paris
+except ImportError: carnet=None
+_ca_lk=threading.Lock()
+HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet")
 class Store:
     def __init__(self):
         self.lk=threading.RLock(); self.cx=None; self.ready=False; self.fail_t=0.0; self.err=""
@@ -1776,6 +1779,7 @@ class Store:
                   "CREATE INDEX IF NOT EXISTS prev_night ON prev(night)",
                   "CREATE TABLE IF NOT EXISTS pj(lg TEXT NOT NULL,gid TEXT NOT NULL,pid TEXT NOT NULL,night TEXT NOT NULL,mid TEXT,nom TEXT,eq TEXT,opp TEXT,dom INTEGER,pos TEXT,ln INTEGER,xg REAL,obcm REAL,osv REAL,rep INTEGER,orep INTEGER,pw INTEGER,pb INTEGER,pa INTEGER,pp INTEGER,g INTEGER,a INTEGER,jou INTEGER,created BIGINT NOT NULL,PRIMARY KEY(lg,gid,pid))",
                   "CREATE INDEX IF NOT EXISTS pj_att ON pj(jou,night)",
+                  "CREATE TABLE IF NOT EXISTS carnet(user_id INTEGER PRIMARY KEY,js TEXT NOT NULL,maj BIGINT NOT NULL)",      # carnet des vrais paris (carnet.py)
                   "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)",
                   "CREATE TABLE IF NOT EXISTS prono(lg TEXT NOT NULL,night TEXT NOT NULL,data TEXT NOT NULL,fige INTEGER NOT NULL DEFAULT 0,regle INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,maj BIGINT NOT NULL,PRIMARY KEY(lg,night))"):
             self._run(q)
@@ -4809,9 +4813,37 @@ def api_admin_delete(h,u,qs,b):
     except Exception: return E("Compte inconnu.")
     if uid==u["id"]: return E("Tu ne peux pas supprimer ton propre compte admin.")
     with DB.lk:
-        DB.q("DELETE FROM picks WHERE user_id=?",(uid,)); DB.q("DELETE FROM sessions WHERE user_id=?",(uid,)); DB.q("DELETE FROM users WHERE id=?",(uid,))
+        DB.q("DELETE FROM carnet WHERE user_id=?",(uid,)); DB.q("DELETE FROM picks WHERE user_id=?",(uid,)); DB.q("DELETE FROM sessions WHERE user_id=?",(uid,)); DB.q("DELETE FROM users WHERE id=?",(uid,))
     return ({"ok":True},200)
-API={("POST","/api/signup"):(api_signup,0),("POST","/api/login"):(api_login,0),("POST","/api/logout"):(api_logout,0),("GET","/api/me"):(api_me,0),
+def api_carnet(h,u,qs,b):
+    if carnet is None: return ({"ok":False,"err":"Carnet indisponible."},200)
+    if "b" not in b: return ({"ok":True,"b":carnet.lire(DB,u["id"])},200)
+    L=b.get("b") if isinstance(b.get("b"),list) else []
+    with _ca_lk: n=len(carnet.ecrire(DB,u["id"],L[:60]))
+    return ({"ok":True,"n":n},200)
+def _nuit_prono(lg,night):
+    if lg not in ("nhl","khl","liiga"): return None
+    r=DB.q("SELECT data FROM prono WHERE lg=? AND night=?",(lg,night),"one"); return _jl(r[0]) if r else None
+def _res_pari(lg,night,mid,pid,k):
+    """Un pari qui n'est plus dans les pronos gardes (le site a change ses choix dans la journee) : resultat lu dans le suivi."""
+    if lg not in ("nhl","khl","liiga"): return None
+    if k=="v":
+        eq=pid[3:]; r=DB.q("SELECT dom,res FROM prev WHERE lg=? AND night=? AND res IS NOT NULL AND (dom=? OR ext=?)",(lg,night,eq,eq),"one")
+        return ("g" if (r[1]=="d")==(r[0]==eq) else "p") if r and r[1] in ("d","e") else None
+    if k not in ("b","a","p","2","db"): return None
+    R=[]
+    for p_ in pid.split("+")[:2]:
+        r=DB.q("SELECT g,a,jou FROM pj WHERE lg=? AND mid=? AND pid=?",(lg,mid,p_),"one"); R.append(r if r and r[2] is not None else None)
+    if k=="db":          # double chance buteur : l'un des deux marque
+        if any(r and int(r[2]) and int(r[0] or 0)>0 for r in R): return "g"
+        return None if None in R else ("p" if any(int(r[2]) for r in R) else "r")
+    r=R[0]
+    return None if r is None else ("r" if not int(r[2]) else ("g" if _pr_ok(k,int(r[0] or 0),int(r[1] or 0)) else "p"))
+def api_regle(h,u,qs,b):
+    k=b.get("k") if isinstance(b.get("k"),list) else []
+    return ({"ok":True,"r":carnet.regle(k,_nuit_prono,_pr_jambes,_res_pari) if carnet is not None else {}},200)
+API={("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
+     ("POST","/api/signup"):(api_signup,0),("POST","/api/login"):(api_login,0),("POST","/api/logout"):(api_logout,0),("GET","/api/me"):(api_me,0),
      ("GET","/api/paris"):(api_paris,1),("POST","/api/pick"):(api_pick,1),("GET","/api/mes"):(api_mes,1),("GET","/api/board"):(api_board,1),("POST","/api/password"):(api_password,1),
      ("GET","/api/admin"):(api_admin,2),("POST","/api/admin/reset"):(api_admin_reset,2),("POST","/api/admin/delete"):(api_admin_delete,2)}
 
