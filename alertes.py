@@ -17,7 +17,8 @@ MAX_FAV = 30; MAX_TEL = 400
 NUIT = (0, 8)          # de minuit a 8 h : silence (sauf si la personne veut etre reveillee), puis un resume le matin
 LIGUES = {"nhl", "khl", "liiga"}
 H = {}                 # outils donnes par serveur.py (voir init)
-CONTACT = (os.environ.get("ALERTES_CONTACT") or "").strip()      # adresse https:// ou mailto: exigee par Apple (iPhone) ; vide = pas d'alertes sur iPhone
+CONTACT = (os.environ.get("ALERTES_CONTACT") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")      # adresse publique du site, donnee a Apple seulement (iPhone) : il l'exige ; vide = pas d'alertes sur iPhone
+if not CONTACT.startswith(("https://", "mailto:")): CONTACT = ""
 
 # ---------------- signature ES256 (courbe P-256) ----------------
 _P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
@@ -89,7 +90,7 @@ def _jeton(ep):
     u = urllib.parse.urlsplit(ep); aud = "https://" + u.netloc; j = _JET.get(aud); now = int(time.time())
     if not j or j[1] - now < 3600:
         c = {"aud": aud, "exp": now + 12 * 3600}
-        if CONTACT.startswith(("https://", "mailto:")): c["sub"] = CONTACT
+        if CONTACT and _apple(ep): c["sub"] = CONTACT
         t = b64(b'{"typ":"JWT","alg":"ES256"}') + "." + b64(json.dumps(c, separators=(",", ":")).encode())
         j = (t + "." + b64(signer(cle()["d"], t.encode())), c["exp"]); _JET[aud] = j
     return j[0]
