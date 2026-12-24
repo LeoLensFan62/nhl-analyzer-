@@ -178,7 +178,7 @@ function xRai(w){var L=(Array.isArray(w)?w:String(w||'').replace(/^.*?Pépite du
 o : {at, cl, aria, tag, x limite des couleurs, y (foot : fin du match nul), p palet, m au milieu, b dessous, e et z : {c couleur, ph, logo photo, lo petit logo, n nom, v chiffre, f favori, at}} */
 function xCote(t,z){var g=t.at?'button':'span';return '<'+g+' class="x-eq'+(z?' z':'')+(t.f?' fv':'')+'"'+(t.at?' '+t.at:'')+'>'+(t.lo?'<img class="mlo" src="'+esc(t.lo)+'" alt="">':'')+'<span><b'+(xLong(t.n,10)?' class="lo"':'')+'>'+esc(t.n)+'</b><em>'+t.v+'</em></span></'+g+'>';}
 function xMatch(o,i){var lim=/\bxg\b/.test(o.cl||'')?42:38,x=Math.max(lim,Math.min(100-lim,o.x)),y=o.y==null?x:o.y,k=o.y==null?x/100:(o.x+o.y)/200,st='--n:'+(i||0)+';--a:'+esc(o.e.c)+';--z:'+esc(o.z.c)+';--x:'+(o.y==null?x:o.x)+'%;--y:'+y+'%;--k3:'+k,T=o.tag||'button';
-return '<'+T+' class="x-ma'+(o.cl?' '+o.cl:'')+'" '+(o.at||'')+(o.aria?' aria-label="'+esc(o.aria)+'"':'')+' style="'+st+'"><span class="x-pw"><span class="x-pt"><i class="a"></i><i class="z"></i><i class="r"></i></span><span class="x-vi">'+xImg(o.e.ph,o.e.logo,'ga')+xImg(o.z.ph,o.z.logo,'dr')+'</span>'+(o.p||'')+'</span>'+
+return '<'+T+' class="x-ma'+(o.cl?' '+o.cl:'')+'" '+(o.at||'')+(o.aria?' aria-label="'+esc(o.aria)+'"':'')+' style="'+st+'"><span class="x-pw"><span class="x-pt"><i class="a"></i><i class="z"></i><i class="r"></i></span><span class="x-vi">'+xImg(o.e.ph,o.e.logo,'ga')+xImg(o.z.ph,o.z.logo,'dr')+'</span>'+(o.p||'')+xConf(o)+'</span>'+
 '<span class="x-nm">'+xCote(o.e,0)+'<span class="x-mi">'+(o.m||'')+'</span>'+xCote(o.z,1)+'</span>'+(o.b?'<span class="x-mb">'+o.b+'</span>':'')+'</'+T+'>';}
 
 /* ---------- un joueur : la carte dont le visage depasse ----------

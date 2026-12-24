@@ -127,7 +127,7 @@ return h+'<div class="small">La composition probable vient des derniers matchs (
 var lvTimer=null,FLT={};
 function fSc(){var o={};((LV&&LV.m)||[]).forEach(function(c){o[c.id]=c;});return o;}
 function pullLive(){jget('live.json?v='+encodeURIComponent((LV&&LV.v)||'')+'&t='+Date.now(),15000).then(function(x){if(!x||!x.ok){planLive();return;}if(x.same&&LV){LVT=Date.now();vBas();vPanne();planLive();return;}eqAdd(x.eq);phAdd(x.ph);var a=LV?fSc():null;LV=x;LVT=Date.now();
-var ch={};if(a)LV.m.forEach(function(c){var p=a[c.id];if(!p||(p.st===c.st&&p.bh===c.bh&&p.ba===c.ba))return;ch[c.lg]=1;if(c.st==='in'&&p.st==='in'&&(c.bh>p.bh||c.ba>p.ba)){FLASH[c.id]=1;clearTimeout(FLT[c.id]);FLT[c.id]=setTimeout(function(){delete FLASH[c.id];prRe();},12000);}});
+var ch={};if(a)LV.m.forEach(function(c){var p=a[c.id];if(!p||(p.st===c.st&&p.bh===c.bh&&p.ba===c.ba))return;ch[c.lg]=1;if(c.st==='in'&&p.st==='in'&&(c.bh>p.bh||c.ba>p.ba)){FLASH[c.id]=c.bh>p.bh?'e':'z';clearTimeout(FLT[c.id]);FLT[c.id]=setTimeout(function(){delete FLASH[c.id];prRe();},12000);}});
 for(var l in ch){if(D[l])loadData(l,'',true);for(var k in MC)if(k.indexOf(l+'|')===0)MC[k].t=0;}
 if(vue==='matchs'||vue==='match')prRe();vBas();vPanne();planLive();}).catch(function(){vPanne();planLive();});}
 function planLive(){clearTimeout(lvTimer);var en=LV&&(LV.m||[]).some(function(c){return c.st==='in';}),bientot=LV&&(LV.m||[]).some(function(c){return c.st==='pre';});lvTimer=setTimeout(pullLive,document.hidden?300000:(en?2000:(bientot?60000:180000)));}
@@ -505,6 +505,8 @@ try:
     import mentions as _ml        # bas de page legal (mentions.py) : un seul pour le hockey et le foot
     CSS=CSS+_ml.CSS; HTML=_ml.avec_pied(HTML,foot=True)
 except ImportError: pass
+import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)
+CSS=CSS+_ec.CSS; JS=_ec.JS+JS
 VCSS=version(CSS); VJS=version(JS)
 def page(obj,inline=False):
     """Page complete. Normalement le style et le script sont des fichiers a part (mis en cache par le telephone)."""

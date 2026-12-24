@@ -971,7 +971,7 @@ def _nhl_eq_ligne(e):
 def get_data():
     st=requests.get("https://api-web.nhle.com/v1/standings/now",timeout=30).json().get("standings",[])
     sc=requests.get("https://api-web.nhle.com/v1/schedule/now",timeout=30).json().get("gameWeek",[])
-    try: ld=requests.get("https://api-web.nhle.com/v1/skater-stats-leaders/current?categories=goals,assists&limit=12",timeout=30).json()
+    try: ld=requests.get("https://api-web.nhle.com/v1/skater-stats-leaders/current?categories=goals,assists,points&limit=40",timeout=30).json()
     except Exception: ld={}
     eq={}
     for e in st:
@@ -1012,8 +1012,13 @@ def get_data():
         print("repos KO",e); rm={}
     an=[analyse_match(dom,ext,heure,eq,cl,dict({"id":gid,"utc":iso,"night":night},**gi),
                       {"rd":rm.get((dom,night)),"re":rm.get((ext,night)),"cal":cal_}) for dom,ext,heure,gid,iso,gi in base]
-    def lead(c): return [{"nom":txt(p.get("lastName"),"?"),"prenom":txt(p.get("firstName"),""),"eq":txt(p.get("teamAbbrev"),""),"val":p.get("value",0),"photo":p.get("headshot",""),"id":p.get("id")} for p in ld.get(c,[])]
-    return {"night":night,"eq":eq,"an":an,"but":lead("goals"),"pas":lead("assists"),"live":get_scores_cached(),"maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M")}
+    def lead(c): return [{"nom":txt(p.get("lastName"),"?"),"prenom":txt(p.get("firstName"),""),"eq":txt(p.get("teamAbbrev"),""),"val":p.get("value",0),"photo":p.get("headshot",""),"id":p.get("id")} for p in ld.get(c,[])[:12]]
+    poi=lead("points"); vb,va=[{p.get("id"):p.get("value") for p in ld.get(c,[])} for c in ("goals","assists")]
+    for p in poi:      # le detail : buts + passes = points, l'un des deux suffit donc
+        b,a=vb.get(p["id"]),va.get(p["id"])
+        if b is None and a is not None: b=p["val"]-a
+        if b is not None: p["b"],p["a"]=b,p["val"]-b
+    return {"night":night,"eq":eq,"an":an,"but":lead("goals"),"pas":lead("assists"),"poi":poi,"live":get_scores_cached(),"maj":datetime.now(FUSEAU).strftime("%d/%m %H:%M")}
 
 _sc={"t":0.0,"d":None,"ok":True,"at":0.0,"n":0}
 _lk_sc=threading.Lock()
@@ -1079,7 +1084,7 @@ def get_data_cached():
         except Exception as e:
             print("get_data a echoue, on ressert le cache:",e)
             if _cache["d"] is None:
-                _cache["d"]={"eq":{},"an":[],"but":[],"pas":[],"live":[],"maj":""}
+                _cache["d"]={"eq":{},"an":[],"but":[],"pas":[],"poi":[],"live":[],"maj":""}
             _cache["t"]=time.time()-100
         return _cache["d"]
     finally:
@@ -1635,11 +1640,13 @@ def k_build(core):
     live=[{"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":{"in_progress":"LIVE","finished":"FINAL"}.get(g["st"],"FUT"),"per":g["per"] if (g["per"] or 0)>0 else 0,"clock":"","goals":[]} for g in days.get(today,[])]
     sk_all=[p for p in players.values() if p["pos"]!="G"]
     def lead(k): return [{"prenom":"","nom":p["n"],"eq":p["t"],"val":int(knum(p.get(k))),"photo":p["ph"],"id":p["id"]} for p in sorted(sk_all,key=lambda p:-knum(p.get(k)))[:10]]
+    poi=[{"prenom":"","nom":p["n"],"eq":p["t"],"val":int(knum(p.get("g"))+knum(p.get("a"))),"b":int(knum(p.get("g"))),"a":int(knum(p.get("a"))),"photo":p["ph"],"id":p["id"]}
+         for p in sorted(sk_all,key=lambda p:(-knum(p.get("g"))-knum(p.get("a")),-knum(p.get("g"))))[:10]]
     s_=core["sinfo"] or {}
     if s_.get("type")=="playoff":
         for a_ in an+[g_ for d_ in av for g_ in d_["games"]]: a_["gt"]=3; a_["gtl"]="Séries"
     K={"night":today,"saison":(("Saison régulière" if s_.get("type")=="regular" else "Séries" if s_.get("type")=="playoff" else (s_.get("title") or ""))+" "+(s_.get("season") or "")).strip(),
-       "eq":eq,"an":an,"av":av,"live":live,"but":lead("g"),"pas":lead("a"),"maj":datetime.now(FUSEAU).strftime("%H:%M")}
+       "eq":eq,"an":an,"av":av,"live":live,"but":lead("g"),"pas":lead("a"),"poi":poi,"maj":datetime.now(FUSEAU).strftime("%H:%M")}
     return {"K":K,"players":players,"games":games,"codes":codes,"tid":tid,"stage":core["stage"]}
 _kc={"t":0.0,"d":None,"ttl":900,"fail":0.0,"err":""}; _lk_kc=threading.Lock()
 def k_cached():

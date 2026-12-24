@@ -444,9 +444,15 @@ def build():
         return [{"prenom": p.get("firstName") or "", "nom": p.get("lastName") or "", "eq": (p.get("teamShortName") or "").upper(),
                  "val": int(_n(p.get(k))), "photo": p.get("pictureUrl") or "", "id": str(p.get("playerId"))} for p in L]
 
+    def tete_points():
+        g, a = lambda p: int(_n(p.get("goals"))), lambda p: int(_n(p.get("assists")))
+        L = sorted([p for p in ps if not p.get("goalkeeper")], key=lambda p: (-g(p) - a(p), -g(p)))[:10]
+        return [{"prenom": p.get("firstName") or "", "nom": p.get("lastName") or "", "eq": (p.get("teamShortName") or "").upper(),
+                 "val": g(p) + a(p), "b": g(p), "a": a(p), "photo": p.get("pictureUrl") or "", "id": str(p.get("playerId"))} for p in L]
+
     en_series = bool(jeux_s) and all(g["etat"] == "FINAL" for g in jeux)
     return {"night": auj, "saison": ("Séries %d-%d" if en_series else "Saison reguliere %d-%d") % (S - 1, S), "codes": codes, "S": S,
-            "eq": eq, "an": an, "av": av, "live": live, "but": tete("goals"), "pas": tete("assists"),
+            "eq": eq, "an": an, "av": av, "live": live, "but": tete("goals"), "pas": tete("assists"), "poi": tete_points(),
             "maj": datetime.now(H["FUSEAU"]).strftime("%H:%M")}
 
 
