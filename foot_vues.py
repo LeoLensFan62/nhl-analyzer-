@@ -2,6 +2,8 @@
 # ================== LES PAGES DU SITE FOOT ==================
 # Memes pages que le hockey (vues.py) : Matchs, Pronos, Bilan, Plus. Ici, seulement ce qui change au foot :
 # le terrain avec le match nul, les ballons, les types de paris, les competitions.
+try: from cartes import GAZON
+except Exception: GAZON = "none"
 JS = r'''
 /* ===== FOOT : ce qui change par rapport aux pages du hockey ===== */
 VT['class']='Classement';VKP.p='de marquer ou de faire une passe';VKP.d=VKP.p;VKP['2']='de marquer 2 buts';VKP.e='de marquer et de faire une passe';VKF.p='but ou passe';VKF.d='but ou passe';
@@ -200,8 +202,8 @@ if(t.closest('[data-guide]')){feu(vHd('Comprendre les %')+'<div class="fgd">'+do
 '''
 CSS = r"""
 /* ---------- le foot : la pelouse tondue en bandes, les cartons jaunes ---------- */
-.fb{--bg:#a9d793;--gl:repeating-linear-gradient(180deg,#a9d793 0 76px,#9dcf86 76px 152px);--gls:auto;--muted:#36455a;--dim:#3f4e61}
-.fb:not(.x-acc) .topbar{background:#a9d793}.fb:not(.x-acc) .topbar::after{height:6px;background:#fff}.fb .msx{background:#a9d793}
+.fb{--bg:#a9d793;--gl:__GAZON__;--gls:320px 320px;--muted:#36455a;--dim:#3f4e61}
+.fb{--bb:#fff}.fb:not(.x-acc) .topbar::after{height:6px;background:#fff}
 .fb .foot,.fb .foot a,.fb .foot~*{color:#1f2d40}.fb #content>.mg,.fb #content>.small,.fb #content>.vnote{color:#26344a}
 /* sur la pelouse, le vert et le rouge sont plus fonces */
 .fb .x-nm .mok{color:#054a27}.fb .x-nm .mko{color:#8a0e19}.fb .x-nm .mdi{color:#a50d18}
@@ -211,4 +213,4 @@ CSS = r"""
 .fb .bnav .on.lv::after,.fb .bnav .on.dm-on::before{border-color:var(--jau)}.fb .bnav .on.lv::after{background:#d3232f}
 @media (max-width:389px){.fb .bnav::after{left:7px;width:calc(25% - 14px);transform:translateX(calc(var(--k)*(100% + 14px))) rotate(-4deg)}}
 @media (min-width:900px){.fb .bnav{background:#fff;left:auto;right:calc(50% - 266px);transform:none}.fb .topbar .mlig.lo{font-size:22px}.fb .bnav::after{left:6px;top:4px;width:calc(25% - 12px);height:36px;transform:translateX(calc(var(--k)*(100% + 12px))) rotate(-2deg)}}
-"""
+""".replace("__GAZON__", GAZON)

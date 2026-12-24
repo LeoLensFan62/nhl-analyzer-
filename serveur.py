@@ -1,5 +1,5 @@
 import http.server, socketserver, requests, math, json, time, sys, os, threading, re
-import hashlib, hmac, secrets, random, urllib.parse, gzip, html as _html
+import hashlib, hmac, secrets, random, urllib.parse, gzip, base64, html as _html
 try: _ICI = os.path.dirname(os.path.abspath(__file__))
 except NameError: _ICI = os.getcwd()
 sys.path.insert(0, _ICI or ".")
@@ -1417,6 +1417,7 @@ def kstat(lst):
     return out
 def kstat_list(lst):
     out=[]
+    if isinstance(lst,dict): return [{"id":k,"t":"","v":v} for k,v in kstat(lst).items()]
     for x in lst or []:
         x=khl_unwrap(x)
         if isinstance(x,dict) and x.get("id") is not None: out.append({"id":str(x["id"]),"t":x.get("title") or "","v":x.get("val")})
@@ -1487,6 +1488,28 @@ def k_svpct(st):
             v=knum(st.get(k)); return v/100.0 if v>1 else v
     sv=knum(st.get("sv")); ga=knum(st.get("ga"))
     return sv/(sv+ga) if sv+ga>0 else None
+# les chiffres de saison des joueurs : une grosse demande par equipe, que la source met du temps a donner.
+# On garde la derniere reponse de chaque joueur (en memoire et en base) ; on ne la redemande que si son equipe a rejoue.
+_KPL={"d":None,"sv":0.0}; _lk_kpl=threading.Lock()
+def _kpl_lire():
+    with _lk_kpl:
+        if _KPL["d"] is None:
+            _KPL["d"]={}
+            try:
+                v=_kv_get("khl:pj"); z=v[0].get("z") if v and isinstance(v[0],dict) else None
+                if z: _KPL["d"]=json.loads(gzip.decompress(base64.b64decode(z)).decode())
+            except Exception as e: print("chiffres KHL gardes KO",type(e).__name__,e)
+        return _KPL["d"]
+def _kpl_garder():
+    try:
+        with _lk_kpl: d=dict((k,v) for k,v in _KPL["d"].items() if time.time()-v["t"]<40*86400)
+        _kv_set("khl:pj",{"z":base64.b64encode(gzip.compress(json.dumps(d,separators=(",",":"),ensure_ascii=False).encode(),6)).decode()}); _KPL["sv"]=time.time()
+    except Exception as e: print("chiffres KHL a garder KO",type(e).__name__,e)
+def _kpl_leger(p):
+    """une fiche joueur sans les textes inutiles (articles, titres des statistiques)"""
+    sc=p.get("seasons_count") if isinstance(p.get("seasons_count"),dict) else {}
+    return {"id":p.get("id"),"role_key":p.get("role_key"),"age":p.get("age"),"birthday":p.get("birthday"),"height":p.get("height"),"weight":p.get("weight"),"stick":p.get("stick") or "",
+            "stats":{k:v for k,v in kstat(p.get("stats")).items() if k not in ("top_speed","time_on_ice","distance_travelled","sft_avg","sds","pim_avg")},"seasons_count":{"khl":sc.get("khl")},"teams":[{k:x.get(k) for k in ("name","location","seasons","image")} for x in kl(p.get("teams"))][:8]}
 def k_core():
     d=kd(kget("/data.json",{"locale":"en"}))
     stage=d.get("current_stage_id"); sinfo={}
@@ -1505,20 +1528,37 @@ def k_core():
             print("equipe KHL KO",t.get("name"),e); return None
     with ThreadPoolExecutor(max_workers=6) as ex:
         dets=list(ex.map(tdet,teams))
-    def pbatch(td):
-        ids=[x.get("id") for x in (td or {}).get("players",[]) if x.get("id")]
-        if not ids: return None
-        try:
-            q=dict(P); q["q[id_in][]"]=ids; L=kl(kget("/players_v2.json",q,timeout=30))
-            for p in L: p.pop("quotes",None)
-            return L
-        except Exception as e:
-            print("joueurs KHL KO",e); return None
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        pls=list(ex.map(pbatch,dets))
     now=time.time()
     evs=k_events(stage,now-35*86400,now+9*86400)
-    return {"stage":stage,"sinfo":sinfo,"teams":teams,"dets":[x or {} for x in dets],"pls":[x or [] for x in pls],"evs":evs,"full":all(x is not None for x in dets) and all(x is not None for x in pls)}
+    ordre={}                                      # les equipes qui jouent bientot d'abord
+    for e in sorted((x for x in evs if knum(kstart(x))>now-21600),key=lambda x:knum(kstart(x))):
+        for z in ("team_a","team_b"): ordre.setdefault(str((e.get(z) or {}).get("id")),len(ordre))
+    G=_kpl_lire(); lim=time.time()+45; neuf=[0]
+    def pbatch(z):
+        """les fiches des joueurs d'une equipe, par paquets de 15 (la source n'en donne jamais plus de 16 a la fois)"""
+        t,td=z; ids=[str(x.get("id")) for x in (td or {}).get("players",[]) if x.get("id")]
+        if not ids: return None,False
+        sg=str(stage)+"|"+str(kstat((td or {}).get("stats")).get("gp")); ok=True
+        vieux=[i for i in ids if (G.get(i) or {}).get("s")!=sg or time.time()-G[i]["t"]>43200]
+        for n in range(0,len(vieux),15):
+            lot=vieux[n:n+15]
+            if time.time()>lim: ok=False; break          # trop long : la suite au prochain passage
+            try:
+                q=dict(P); q["q[id_in][]"]=lot; L={str(p.get("id")):_kpl_leger(p) for p in kl(kget("/players_v2.json",q,timeout=25,tries=1))}
+                if not L: raise Exception("reponse vide")
+                with _lk_kpl:
+                    for i in lot: G[i]={"t":time.time(),"s":sg,"p":L.get(i)}
+                neuf[0]+=1
+            except Exception as e:
+                print("joueurs KHL KO",t.get("name"),type(e).__name__); ok=False
+        # une autre saison : ces chiffres ne valent plus
+        return [G[i]["p"] for i in ids if i in G and G[i].get("p") and G[i]["s"].split("|")[0]==str(stage)],ok
+    Z=sorted(zip(teams,dets),key=lambda z:ordre.get(str(z[0].get("id")),99))
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        R_={str(z[0].get("id")):r for z,r in zip(Z,ex.map(pbatch,Z))}
+    pls=[R_[str(t.get("id"))][0] for t in teams]; fini=all(r[1] for r in R_.values())
+    if neuf[0] and (fini or time.time()-_KPL["sv"]>900): _kpl_garder()
+    return {"stage":stage,"sinfo":sinfo,"teams":teams,"dets":[x or {} for x in dets],"pls":[x or [] for x in pls],"evs":evs,"full":all(x is not None for x in dets) and fini}
 def k_player(r,p,code):
     role=(p.get("role_key") or r.get("role_key") or "")
     sc=p.get("seasons_count") if isinstance(p.get("seasons_count"),dict) else {}
@@ -1598,17 +1638,23 @@ def k_cached():
     c=_kc
     if c["d"] is not None and time.time()-c["t"]<c["ttl"]: return c["d"]
     if c["d"] is None and time.time()-c["fail"]<20: return None
-    if not _lk_kc.acquire(blocking=(c["d"] is None)): return c["d"]
-    try:
-        if c["d"] is not None and time.time()-c["t"]<c["ttl"]: return c["d"]
-        try:
-            core=k_core(); c["d"]=k_build(core); c["t"]=time.time(); c["ttl"]=900 if core["full"] else 180; c["err"]=""
-        except Exception as e:
-            print("KHL KO:",type(e).__name__,e); c["fail"]=time.time(); c["err"]=(type(e).__name__+": "+str(e))[:200]
-            if c["d"] is not None: c["t"]=time.time()-c["ttl"]+60
+    if c["d"] is not None:                        # deja des donnees : on les montre, et la suite se lit a cote (cela peut prendre une minute)
+        if _lk_kc.acquire(blocking=False):
+            try: threading.Thread(target=_k_lire,daemon=True).start()
+            except Exception: _lk_kc.release()
         return c["d"]
-    finally:
-        _lk_kc.release()
+    _lk_kc.acquire()
+    if c["d"] is not None or time.time()-c["fail"]<20: _lk_kc.release(); return c["d"]
+    _k_lire(); return c["d"]
+def _k_lire():
+    """lit la KHL ; le verrou est deja pris, on le rend a la fin"""
+    c=_kc
+    try:
+        core=k_core(); d=k_build(core); c["ttl"]=900 if core["full"] else 60; c["t"]=time.time(); c["d"]=d; c["err"]=""
+    except Exception as e:
+        print("KHL KO:",type(e).__name__,e); c["fail"]=time.time(); c["err"]=(type(e).__name__+": "+str(e))[:200]
+        if c["d"] is not None: c["t"]=time.time()-c["ttl"]+60
+    finally: _lk_kc.release()
 # ---- feuilles de match KHL (resume compact garde en memoire une fois le match fini) ----
 _kev={}; _lk_kev=threading.Lock()
 def k_digest(det,codes):

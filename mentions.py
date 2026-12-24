@@ -28,7 +28,7 @@ def contact():
 
 CSS = r'''
 .ml-pied{margin:14px 0 8px;padding:16px 4px 4px;border-top:1px solid var(--line);text-align:center;font-size:16px;line-height:1.55;color:var(--fg2)}
-.ml-pied p{margin:0 0 6px}.ml-pied nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0;margin:2px -4px 6px}
+.ml-pied p{margin:0 0 6px}.ml-pied nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0;max-width:300px;margin:2px auto 6px}@media (min-width:480px){.ml-pied nav{max-width:none}}
 .ml-pied nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--acc2);font-size:16px;text-decoration:underline;text-underline-offset:3px}
 .ml-pied a[href^="tel"]{color:inherit;white-space:nowrap}
 '''
