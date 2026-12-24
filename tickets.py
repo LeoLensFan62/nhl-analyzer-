@@ -123,32 +123,35 @@ JS = r'''
 /* ===== les tickets : 3 securite, 3 fun (un ticket = une ligne, on touche pour l'ouvrir) ===== */
 function tkMil(n){return String(Math.round(+n||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'\u202f');}
 function tkCh(c){return (+c.pe||0)>=10?Math.round(c.pe)+'&nbsp;% de chances':'1 chance sur '+tkMil(c.n||1);}
-function tkLg(x){return typeof accLogo==='function'?accLogo(x.eq):logo(x.eq,'');}
+/* ce que le joueur (ou l'equipe) doit faire pour que le pari passe */
+var TKV={b:'marque',a:'fait une passe',p:XF?'fait 2 passes ou plus':'fait un point','2':XF?'marque 2 buts ou plus':'fait 2 points ou plus',d:'marque ou fait une passe',e:'marque et fait une passe',v:'gagne',dc:'gagne ou fait match nul',db:'l’un des deux marque'};
 var TKA=['c5','c10','c15','c20','c25','c30','c50','c100','c250','c500'];
 function tkAnc(P){var L=[];TKA.forEach(function(k){if(P&&P[k])L=L.concat([P[k]],(P.alt||{})[k]||[]);});return L;}
 function tkN(P){var K=P&&P.tks;return K?(K.s||[]).length+(K.f||[]).length:tkAnc(P).length;}
 function tkUn(P){var K=P&&P.tks;return K?(K.s||[])[0]||null:(P&&(P.c5||P.c10||P.c15))||null;}
-function tkL(c,k,nom){var L=c.legs||[],sur=tkCh(c);
-return '<details class="tk-d'+(c.r?' res-'+c.r:'')+'" data-pli="'+k+'"'+(PRO_D[k]?' open':'')+'><summary><span class="tk-c"><small>cote</small>'+prC(c.c)+'</span><span class="tk-t"><b>'+nom+'</b><small>'+L.length+' paris &middot; '+sur+'</small></span>'+prRes(c.r,1)+'</summary><div class="tk-b"><ul>'+
-L.map(function(x){return '<li><span class="pr-lg">'+tkLg(x)+'</span><span class="tk-w">'+prWho(x)+'<small>'+(x.pep?'&#128142; Pépite &middot; ':'')+(x.k==='v'||x.k==='dc'?'':esc(PRML[x.k]||x.k)+' &middot; ')+prP(x.pe)+'&nbsp;% de chances</small><small>'+prMatch(x)+'</small></span><span class="tk-x">'+prC(x.c)+'</span>'+(x.r?'<i class="tk-r '+x.r+'">'+(x.r==='g'?'&#10003;':(x.r==='p'?'&#10007;':'&#8634;'))+'</i>':'')+'</li>';}).join('')+
+/* un ticket : la cote sur le talon, puis qui doit faire quoi ; on le touche pour le detail */
+function tkL(c,k,nom,f){var L=c.legs||[];
+return '<details class="tk-d'+(f?' f':'')+(c.r?' res-'+c.r:'')+'" data-pli="'+k+'"'+(PRO_D[k]?' open':'')+'><summary><span class="tk-c"><small>cote</small><b>'+prC(c.c)+'</b></span><span class="tk-t"><b>'+nom+'</b><small>'+tkCh(c)+'</small>'+(c.r?prRes(c.r,1):'')+
+L.map(function(x){return '<span class="tk-j">'+prTete(x)+'<span><b>'+prNom(x)+(x.pep?' '+GEM:'')+'</b><small>'+(TKV[x.k]||esc(PRML[x.k]||x.k))+'</small></span>'+(x.r?'<i class="tk-r '+x.r+'">'+(x.r==='g'?'&#10003;':(x.r==='p'?'&#10007;':'&#8634;'))+'</i>':'')+'</span>';}).join('')+'</span></summary><div class="tk-b"><ul>'+
+L.map(function(x){return '<li><span class="tk-w">'+prWho(x)+'<small>'+prP(x.pe)+'&nbsp;% de chances</small><small>'+prMatch(x)+'</small></span><span class="tk-x">'+prC(x.c)+'</span></li>';}).join('')+
 '</ul><p>5&nbsp;€ joués donnent <b>'+prE(5*(c.cr||c.c))+'&nbsp;€</b> si tout passe. Un seul raté et c’est perdu.</p>'+prPayT(c)+'</div></details>';}
-function tkBloc(P){var K=P&&P.tks,h='<h2 id="tk">Les tickets</h2>';
-if(!K){var A=tkAnc(P);return A.length?h+'<div class="card tk"><p class="tk-i">Ces tickets étaient déjà figés avant la nouvelle formule. Les 3 tickets sécurité et les 3 tickets fun arrivent aux prochains matchs.</p>'+A.map(function(c,i){return tkL(c,'tka'+i,'Ticket '+(i+1));}).join('')+'</div>':'';}
-var S=K.s||[],F=K.f||[],vide='<p class="tk-i">Pas assez de matchs pour en faire un. Il en faut au moins 2 pas encore commencés.</p>',peu=function(L){return L.length&&L.length<3?'<p class="tk-i">Peu de matchs : le site n’en propose que '+L.length+'.</p>':'';};
-return h+'<div class="card tk"><h3>Sécurité</h3><p class="tk-i">Peu de paris, les plus sûrs. Petit gain, et ça peut quand même rater.</p>'+(S.length?S.map(function(c,i){return tkL(c,'tks'+i,'Sécurité '+(i+1));}).join('')+peu(S):vide)+'</div>'+
-'<div class="card tk tk-f"><h3>Fun</h3><p class="tk-i">Que des outsiders : gros gain, mais ça rate presque toujours. Juste pour s’amuser, avec une toute petite mise.</p>'+(F.length?F.map(function(c,i){return tkL(c,'tkf'+i,esc(c.t||'Fun '+(i+1)));}).join('')+peu(F):vide)+'</div>';}
+/* g = 's' (securite) ou 'f' (fun) */
+function tkCartes(P,g){var K=P&&P.tks,A=K?null:tkAnc(P),L=K?K[g]||[]:(g==='s'?A:[]);
+if(A&&A.length)return '<p class="mg">'+(g==='s'?'Ces tickets étaient déjà figés avant la nouvelle formule. ':'')+'Les 3 tickets sécurité et les 3 tickets fun arrivent aux prochains matchs.</p>'+L.map(function(c,i){return tkL(c,'tka'+i,'Ticket '+(i+1));}).join('');
+if(!L.length)return '<p class="mvide">Pas assez de matchs pour faire un ticket. Il en faut au moins 2 pas encore commencés.</p>';
+return '<div class="tk" id="tk">'+L.map(function(c,i){return tkL(c,'tk'+g+i,g==='f'?esc(c.t||'Fun '+(i+1)):'Sécurité '+(i+1),g==='f');}).join('')+'</div>'+(L.length<3?'<p class="mg">Peu de matchs : le site n’en propose que '+L.length+'.</p>':'');}
 function tkBil(B){var o=function(t,z){return z&&z.n?'<div class="pr-bsr"><span>'+t+'</span><b>'+z.g+' gagné'+(z.g>1?'s':'')+' sur '+z.n+'</b><em class="'+(z.gain>=0?'up':'dn')+'">'+(z.gain>=0?'+':'&minus;')+prE(Math.abs(z.gain))+'&nbsp;€</em></div>':'';},A={n:0,g:0,gain:0};
 TKA.concat(['tpp']).forEach(function(k){var z=B[k];if(z){A.n+=z.n||0;A.g+=z.g||0;A.gain+=z.gain||0;}});return o('Tickets sécurité',B.ts)+o('Tickets fun',B.tf)+o('Anciens tickets (arrêtés)',A);}
 function tkAcc(P){var K=P&&P.tks||{},a=(K.s||[])[0],b=(K.f||[])[0];return (a?'<span class="tk">Ticket sécurité <b>'+prC(a.c)+'</b></span>':'')+(b?'<span class="tk">Ticket fun <b>'+prC(b.c)+'</b></span>':'');}
 '''
 CSS = r'''
-.tk h3{margin:0 0 2px;font-size:17px;font-weight:700;color:var(--ok)}.tk-f h3{color:var(--gold)}
-.tk-i{margin:0 0 8px;font-size:14px;line-height:1.45;color:var(--fg2)}
-.tk-d{border-top:1px solid var(--line)}.tk-d summary{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0;cursor:pointer;list-style:none}.tk-d summary::-webkit-details-marker{display:none}
-.tk-d summary::after{content:"";flex:none;width:8px;height:8px;margin:0 4px 4px auto;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}.tk-d[open] summary::after{margin-bottom:-4px;transform:rotate(-135deg)}
-.tk-c{flex:none;min-width:62px;font-size:20px;font-weight:700;color:var(--fg)}.tk-c small{display:block;font-size:13px;font-weight:400;line-height:1.2;color:var(--fg2)}.tk-t{flex:1;min-width:0}.tk-t b{display:block;font-size:15px;color:var(--fg)}.tk-t small{display:block;font-size:13px;color:var(--fg2)}
-.tk-b{padding-bottom:12px}.tk-b ul{margin:0;padding:0;list-style:none}.tk-b li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
-.tk-b .pr-lg{flex:none;width:30px;height:30px}.tk-b .pr-lg img{width:24px;height:24px}.tk-w{flex:1;min-width:0}.tk-w b{font-size:15px}.tk-w small{display:block;font-size:13px;color:var(--fg2)}.tk-w small i{font-style:normal}.tk-w small u{text-decoration:none}
-.tk-x{font-weight:700}.tk-r{font-style:normal;font-weight:700;color:var(--muted)}.tk-r.g{color:var(--ok)}.tk-r.p{color:var(--bad)}
-.tk-b p{margin:8px 0;font-size:14px;color:var(--fg2)}.tk-b p b{color:var(--fg)}
+.tk{display:grid;gap:16px;margin:16px 0}.tk-d{position:relative;overflow:hidden;border-radius:14px;background:#fff}
+.tk-d summary{display:grid;grid-template-columns:96px minmax(0,1fr);cursor:pointer;list-style:none}.tk-d summary::-webkit-details-marker{display:none}
+.tk-d:not([open]){-webkit-mask:radial-gradient(circle 9px at 96px 0,#0000 97%,#000) 0 0/100% 51% no-repeat,radial-gradient(circle 9px at 96px 100%,#0000 97%,#000) 0 100%/100% 51% no-repeat;mask:radial-gradient(circle 9px at 96px 0,#0000 97%,#000) 0 0/100% 51% no-repeat,radial-gradient(circle 9px at 96px 100%,#0000 97%,#000) 0 100%/100% 51% no-repeat}
+.tk-c{display:grid;align-content:center;justify-items:center;gap:2px;background:var(--c1);color:var(--t1);border-right:2px dashed #fff}.tk-d.f .tk-c{background:var(--jau);color:var(--enc)}.tk-c small{font-size:17px;font-weight:700;color:inherit}.tk-c b{font:900 37px/.9 var(--ft)}
+.tk-t{position:relative;display:block;min-width:0;padding:14px 12px 14px 16px}.tk-t>b{display:block;padding-right:30px;font-size:19px;font-weight:800;line-height:1.25}.tk-t>small{display:block;font-size:17px;color:var(--fg2)}.tk-t::after{content:"";position:absolute;top:20px;right:18px;width:10px;height:10px;border:solid var(--fg);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}.tk-d[open] .tk-t::after{top:25px;transform:rotate(-135deg)}
+.tk-j{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:11px;align-items:center;margin-top:11px;line-height:1.2}.tk-j b{display:block;font-size:18px;font-weight:700;overflow-wrap:anywhere}.tk-j small{display:block;font-size:17px;color:var(--fg2)}
+.tk-r{font-style:normal;font-size:22px;font-weight:800;color:var(--muted)}.tk-r.g{color:var(--ok)}.tk-r.p{color:var(--bad)}
+.tk-b{padding:4px 16px 14px;border-top:2px dashed #0f1b2d40}.tk-b ul{margin:0;padding:0;list-style:none}.tk-b li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.tk-w{flex:1;min-width:0}.tk-w b{font-size:17px}.tk-w small{display:block;font-size:16px;color:var(--fg2)}.tk-w small i{font-style:normal}.tk-w small u{text-decoration:none}.tk-x{font:900 25px/1 var(--ft)}.tk-b p{margin:12px 0 8px;font-size:17px;line-height:1.35}
+@media (max-width:389px){.tk-d summary{grid-template-columns:78px minmax(0,1fr)}.tk-d:not([open]){-webkit-mask:none;mask:none}.tk-c b{font-size:30px}.tk-t{padding:12px 10px 12px 12px}.tk-j{grid-template-columns:46px minmax(0,1fr) auto;gap:9px}.tk-j .x-av{width:46px;height:46px}}
 '''

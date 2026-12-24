@@ -288,7 +288,7 @@ self.addEventListener('push',function(e){e.waitUntil(self.registration.pushManag
 self.addEventListener('notificationclick',function(e){e.notification.close();var u=(e.notification.data||{}).u||'/';if(u.charAt(0)!=='/'||u.charAt(1)==='/')u='/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(function(L){for(var i=0;i<L.length;i++){if('navigate' in L[i])return L[i].navigate(u).then(function(c){return (c||L[i]).focus();}).catch(function(){return self.clients.openWindow(u);});}return self.clients.openWindow(u);}));});
 '''
 
-MANIFESTE = {"id": "/", "name": "Analyzer hockey et foot", "short_name": "Analyzer", "lang": "fr", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#ffc834", "theme_color": "#ffc834",
+MANIFESTE = {"id": "/", "name": "Analyzer hockey et foot", "short_name": "Analyzer", "lang": "fr", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#e3edf4", "theme_color": "#e3edf4",
              "icons": [{"src": "/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
 TETE = '<link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/icone-192.png" type="image/png"><link rel="apple-touch-icon" href="/icone-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Analyzer"><meta name="apple-mobile-web-app-status-bar-style" content="default">'
 
@@ -320,7 +320,7 @@ return '<button class="fa-b'+(on?' on':'')+'" data-fa="'+esc(k)+'" aria-pressed=
 function faEq(f){if(f.s!==FAS)return f.s==='f'?'foot':f.eq;return FAS==='f'?(typeof tn==='function'?tn(f.eq):''):f.eq;}
 function faInfo(f){if(f.s!=='h'||FAS!=='h'||f.lg!==LG)return '';var r=null;try{r=chFind(LG==='nhl'?S:K,f.id);}catch(e){}if(!r)return '';var j=r.jour?dlabel(r.jour):'ce soir';return j+' '+(r.a.heure||'')+' contre '+r.opp+(r.p.but!=null?' : '+r.p.but+' % de marquer':'');}
 function faLg(f){return f.s==='f'?'Foot':({nhl:'NHL',khl:'KHL',liiga:'Liiga'}[f.lg]||'Hockey');}
-function faRe(){if(FAS==='f'){if(vue==='accueil')render();}else if(NV.v==='mes')prRe();}
+function faRe(){if(NV.v==='mes')prRe();}
 /* la carte de l'accueil */
 function faAcc(h){return FA.L.length?faHtml()+h:h+faHtml();}
 function faHtml(){var h='<h2>Mes joueurs</h2><div class="card fa-c">';
@@ -366,18 +366,18 @@ faDeb();
 '''
 
 CSS = r'''
-.fa-b{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0 0 12px;padding:8px 14px;border:1px solid var(--line2);border-radius:10px;background:none;color:var(--fg);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.fa-b{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0 0 12px;padding:8px 14px;border:1px solid var(--line2);border-radius:10px;background:none;color:var(--fg);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
 .fa-b svg,.fa-x svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .fa-b.on{border-color:var(--gold);color:var(--gold)}.fa-b.on svg,.fa-x svg{fill:currentColor}
-.fa-v b,.fa-t{display:block;font-size:15px;color:var(--fg)}.fa-v span{display:block;margin-top:3px;font-size:13px;line-height:1.45;color:var(--fg2)}
+.fa-v b,.fa-t{display:block;font-size:16px;color:var(--fg)}.fa-v span{display:block;margin-top:3px;font-size:16px;line-height:1.45;color:var(--fg2)}
 .fa-l{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
 .fa-g{flex:1;min-width:0;min-height:52px;padding:9px 0;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
-.fa-g b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.fa-g small{display:block;margin-top:2px;font-size:13px;color:var(--fg2)}
+.fa-g b{display:block;font-size:16px;font-weight:600;overflow-wrap:anywhere}.fa-g small{display:block;margin-top:2px;font-size:16px;color:var(--fg2)}
 .fa-x{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;background:none;color:var(--gold);cursor:pointer}
-.fa-a{margin-top:12px}.fa-go{display:block;width:100%;min-height:46px;margin-bottom:8px;border:0;border-radius:10px;background:var(--acc);color:var(--acctx);font:inherit;font-size:15px;font-weight:700;cursor:pointer}.fa-go[disabled]{opacity:.6}
-.fa-o{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px;color:var(--fg);cursor:pointer}.fa-o input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--acc)}
-.fa-m{margin-bottom:10px;font-size:13.5px;line-height:1.45;color:var(--warn)}.fa-m.ok{color:var(--ok)}
-.fa-d summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;color:var(--ok);cursor:pointer;list-style:none}.fa-d summary::-webkit-details-marker{display:none}.fa-d summary:after{content:'Régler';font-size:13px;color:var(--acc2)}.fa-d[open] summary:after{content:'Fermer'}
-.fa-ol{margin:8px 0;padding-left:20px;font-size:13.5px;line-height:1.5;color:var(--fg2)}.fa-ol li{margin-bottom:6px}
-.fa-s{min-height:44px;padding:0;border:0;background:none;color:var(--fg2);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+.fa-a{margin-top:12px}.fa-go{display:block;width:100%;min-height:46px;margin-bottom:8px;border:0;border-radius:10px;background:var(--enc);color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer}.fa-go[disabled]{opacity:.6}
+.fa-o{display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px;color:var(--fg);cursor:pointer}.fa-o input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--acc)}
+.fa-m{margin-bottom:10px;font-size:16px;line-height:1.45;color:var(--warn)}.fa-m.ok{color:var(--ok)}
+.fa-d summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:600;color:var(--ok);cursor:pointer;list-style:none}.fa-d summary::-webkit-details-marker{display:none}.fa-d summary:after{content:'Régler';font-size:16px;color:var(--acc2)}.fa-d[open] summary:after{content:'Fermer'}
+.fa-ol{margin:8px 0;padding-left:20px;font-size:16px;line-height:1.5;color:var(--fg2)}.fa-ol li{margin-bottom:6px}
+.fa-s{min-height:44px;padding:0;border:0;background:none;color:var(--fg2);font:inherit;font-size:16px;text-decoration:underline;cursor:pointer}
 '''

@@ -2865,6 +2865,32 @@ def photo_connue(pid):
             if row: c = PHO[pid] = (row[0] or "", row[1] or "", float(row[2] or 0))
         except Exception: pass
     return c
+_pho_lu = {"t": 0.0}
+def _ph_url(u): return str(u or "").split("?")[0]          # l'adresse de l'image, sans les mots de suivi de Wikipedia
+def photos_pour(ids):
+    """{joueur: photo} pour ceux dont la photo est deja trouvee. La table est lue une seule fois, en un bloc : jamais une demande par joueur."""
+    if time.time() - _pho_lu["t"] > (1800 if PHO else 60):
+        _pho_lu["t"] = time.time()
+        try:
+            for pid, u, pg, t in DB.q("SELECT pid,url,page,t FROM ft_photo WHERE url<>''", (), "all") or []:
+                PHO.setdefault(str(pid), (u or "", pg or "", float(t or 0)))
+        except Exception as e: print("photos lecture KO", type(e).__name__)
+    out = {}
+    for i in ids:
+        c = PHO.get(str(i))
+        if c and c[0]: out[str(i)] = _ph_url(c[0])
+    return out
+def _ph_cartes(L):
+    """Les joueurs montres sur des cartes de match : probables, pepites, buteurs."""
+    ids = set()
+    for c in L or []:
+        for k in ("jh", "ja"): ids.update(p.get("id") for p in c.get(k) or [])
+        for e in c.get("ev") or []: ids.add(e.get("p")); ids.add(e.get("ap"))
+        for q in (c.get("pep") or {}).values():
+            if isinstance(q, dict): ids.update(x.get("id") for x in q.values() if isinstance(x, dict))
+        for q in (c.get("ch"), c.get("ca")):                                       # les compositions (page du match)
+            if isinstance(q, dict): ids.update(p[0] for p in q.get("xi") or [] if p)
+    ids.discard(None); return ids
 def _ph_frais(c, now, demande=False):
     """Encore valable : photo trouvee (60 jours) ; « pas de photo » de la recherche actuelle (14 jours).
     Pour une fiche ouverte (demande=True), « rien par titre » ne suffit pas : on tente aussi la recherche plein texte."""
@@ -4701,9 +4727,10 @@ def _lg(qs):
     return v if v in LIGUES else LG_DEF
 def _digits(v, n=12): return "".join(ch for ch in str(v or "")[:n] if ch.isdigit())
 def premiere_page():
+    acc = safe(accueil) or {"m": [], "eq": {}}
     return {"lgs": [{"id": lg, "nom": LIGUES[lg]["nom"], "court": LIGUES[lg]["court"], "pays": LIGUES[lg]["pays"], "eu": 1 if est_eu(lg) else 0, "cn": 1 if est_cn(lg) else 0} for lg in LG_IDS], "def": LG_DEF,
             "fonds": [{"id": c, "nom": v[0], "court": v[1]} for c, v in FOND.items()],
-            "cj": cartes_jour(), "acc": safe(accueil) or {"m": [], "eq": {}}, "today": aujourdhui(), "hk": "/" if PREFIXE else ""}
+            "cj": cartes_jour(), "acc": acc, "ph": photos_pour(_ph_cartes(acc.get("m"))), "today": aujourdhui(), "hk": "/" if PREFIXE else ""}
 # ---- la carte du jour (cartes.py) : un joueur different chaque matin dans chaque competition, avec sa photo Wikipedia ----
 def cartes_jour(L=None):
     if cartes is None: return {}
@@ -4725,10 +4752,10 @@ def cj_photo(lg, L):
     """Le premier qui a deja sa photo ; sinon on la demande pour les trois meilleurs."""
     for x in L:
         c = photo_connue(x["id"])
-        if c and c[0]: x["ph"] = [c[0]]; x["pg"] = c[1]; return x
+        if c and c[0]: x["ph"] = [_ph_url(c[0])]; x["pg"] = c[1]; return x
     for x in L[:3]:
         c = safe(photo_joueur, x["id"])
-        if c and c[0]: x["ph"] = [c[0]]; x["pg"] = c[1]; return x
+        if c and c[0]: x["ph"] = [_ph_url(c[0])]; x["pg"] = c[1]; return x
     return None
 if cartes is not None: cartes.init(LG_IDS, fuseau=FUSEAU, kv_get=kv_get, kv_set=kv_set, joueurs=cj_joueurs, photo=cj_photo)
 _GET = {}
@@ -4737,7 +4764,8 @@ def route(p):
     return deco
 @route("/data.json")
 def r_data(qs):
-    d = qs.get("d", ""); return data_ligue(_lg(qs), d if NIGHT_RE.match(d) else None)
+    d = qs.get("d", ""); x = data_ligue(_lg(qs), d if NIGHT_RE.match(d) else None)
+    return dict(x, ph=photos_pour(_ph_cartes(x.get("m")))) if isinstance(x, dict) else x
 def pepites_foot():
     """Toutes les pepites du foot et leur resultat. « avant » : gardees avant le match ; « recalc » : match rejoue avec ce qui etait connu avant."""
     L = DB.q("SELECT lg,date,pid,nom,tid,opp,dom,pb,pa,pp,g,a,jou,pep,mode FROM ft_pj WHERE pep>0 ORDER BY date DESC LIMIT 30000", (), "all") or []
@@ -4745,20 +4773,26 @@ def pepites_foot():
     a_ = aujourdhui()
     return recap_pep.bilan([tuple(r[:14]) + (r[14] == "avant",) for r in L if r[12] is not None or r[1] <= jour_plus(a_, 2)], [(i, LIGUES[i]["court"]) for i in LG_IDS], None, jour_plus(a_, -recap_pep.JOURS), a_, nom, "f")
 @route("/pepites.json")
-def r_pepites(qs): return recap_pep.servir("f", pepites_foot, qs.get("r") == "1") if recap_pep is not None else {"ok": False}
+def r_pepites(qs):
+    if recap_pep is None: return {"ok": False}
+    d = recap_pep.servir("f", pepites_foot, qs.get("r") == "1")
+    return dict(d, ph=photos_pour({str(z[0]) for x in (d.get("l") or {}).values() for z in x.get("w") or []})) if qs.get("r") == "1" else d
 @route("/accueil.json")
 def r_acc(qs):
     lg = qs.get("lg", "")
-    return dict(accueil(lg if lg in E else None), ok=True, cj=cartes_jour([lg]) if lg in E else cartes_jour())
+    a = accueil(lg if lg in E else None)
+    return dict(a, ok=True, cj=cartes_jour([lg]) if lg in E else cartes_jour(), ph=photos_pour(_ph_cartes(a.get("m"))))
 @route("/avenir.json")
-def r_avenir(qs): return {"ok": True, "lg": _lg(qs), "days": avenir(_lg(qs)), "eq": eq_pub(_lg(qs))}
+def r_avenir(qs):
+    J = avenir(_lg(qs))
+    return {"ok": True, "lg": _lg(qs), "days": J, "eq": eq_pub(_lg(qs)), "ph": photos_pour(_ph_cartes([c for j in J or [] for c in j.get("m") or []]))}
 @route("/live.json")
 def r_live(qs):
     d = live(); v = str(qs.get("v") or "")[:20]
-    return {"ok": True, "same": 1, "v": d["v"], "t": d.get("t")} if v and v == d.get("v") else d
+    return {"ok": True, "same": 1, "v": d["v"], "t": d.get("t")} if v and v == d.get("v") else dict(d, ph=photos_pour(_ph_cartes(d.get("m"))))
 @route("/match.json")
 def r_match(qs):
-    x = detail(_lg(qs), _digits(qs.get("id"))); return {"ok": x is not None, "m": x}
+    x = detail(_lg(qs), _digits(qs.get("id"))); return {"ok": x is not None, "m": x, "ph": photos_pour(_ph_cartes([x])) if x else {}}
 @route("/team.json")
 def r_team(qs):
     x = equipe(_lg(qs), _digits(qs.get("id"))); return {"ok": x is not None, "t": x}
@@ -4767,14 +4801,19 @@ def r_player(qs):
     x = joueur(_lg(qs), _digits(qs.get("id")))
     if x:
         c = photo_connue(str(x.get("id") or ""))
-        if c and c[0]: x = dict(x, photo=c[0], phpg=c[1])          # photo Wikipedia deja trouvee : affichee tout de suite
+        if c and c[0]: x = dict(x, photo=_ph_url(c[0]), phpg=c[1])          # photo Wikipedia deja trouvee : affichee tout de suite
     return {"ok": x is not None, "p": x}
 @route("/photo.json")
 def r_photo(qs):
     pid = _digits(qs.get("id"))
     if not pid: return {"ok": False}
     u, pg, _t = photo_joueur(pid)
-    return {"ok": True, "u": u, "pg": pg if u else ""}
+    return {"ok": True, "u": _ph_url(u), "pg": pg if u else ""}
+@route("/photos.json")
+def r_photos(qs):
+    """Les photos deja trouvees des joueurs affiches dans une liste (60 au plus) ; vide si rien n'est connu : la page ne redemande pas."""
+    ids = [i for i in (_digits(x) for x in str(qs.get("ids") or "")[:900].split(",")[:60]) if i]
+    d = photos_pour(ids); return {"ok": True, "ph": {i: d.get(i, "") for i in ids}}
 @route("/players.json")
 def r_players(qs): return {"ok": True, "p": joueurs_index(), "eq": {lg: eq_pub(lg) for lg in LG_IDS}}
 @route("/fiabilite.json")
@@ -4784,7 +4823,10 @@ def r_fiab(qs):
 def r_fiabj(qs):
     f = fiab_joueurs(_lg(qs)); return {"ok": f is not None, "f": f, "pv": FC.S.preuve if nc_ok() else None}
 @route("/pronos.json")
-def r_pronos(qs): return fpr_payload()
+def r_pronos(qs):
+    d = fpr_payload(); ids = set()
+    for x in _fpr_jambes(d): ids.add(x.get("pid")); ids.update(x["p2"] if isinstance(x.get("p2"), (list, tuple)) else ())
+    return dict(d, ph=photos_pour(i for i in ids if i))
 class H(http.server.BaseHTTPRequestHandler):
     timeout = 30
     server_version = "Analyzer"; sys_version = ""

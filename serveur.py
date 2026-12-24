@@ -5562,19 +5562,43 @@ if alertes is not None:
 if demandes is not None:
     demandes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,alertes=alertes,admin=is_admin,limite=rl_count,ajoute=rl_add,ip=client_ip)
 # ---- la carte du jour (cartes.py) : un joueur different chaque matin, avec une vraie photo ----
+# joueurs qui viennent de changer d'equipe : la NHL met une photo d'arena vide a la place (une par equipe), on les reconnait
+CJ_ARENE={"5357ba97","2511c6f8","2998288c","0ffeda09","b1e06d78","d044b10b","08c0e98d","9fb394d4","6269e2a9","257ba056","eaec14f1","baf36abb","aa7908da","ee7966a1","7ab09bc9","4f3575e0"}
+CJ_CADRE={"8483515":"19%","8481540":"26%","8478398":"31%","8476460":"29%","8479314":"76%","8477934":"66%","8477956":"56%"}      # photos ou le joueur n'est pas au milieu
 CJ_ACT="https://assets.nhle.com/mugs/actionshots/1296x729/%s.jpg"; CJ_VISAGE="https://assets.nhle.com/mugs/nhl/latest/%s.png"
 def avec_carte(lg,D):
     """Les donnees de la ligue + sa carte du jour (sans toucher aux donnees gardees en memoire)."""
     if cartes is None or not isinstance(D,dict): return D
-    c=cartes.carte(lg); return dict(D,cj=c) if c else D
+    c=cartes.carte(lg); p=photos_ligue(lg,D) if lg!="nhl" else None
+    if not c and not p: return D
+    D=dict(D)
+    if c: D["cj"]=c
+    if p: D["ph"]=p
+    return D
+_phl={}
+def photos_ligue(lg,D):
+    """KHL et Liiga : la photo de chaque joueur des matchs affiches, {b: debut commun des adresses, m: {joueur: fin}} (en NHL l'adresse se deduit du numero du joueur)."""
+    try:
+        k=(id(D),D.get("maj")); c=_phl.get(lg)
+        if c and c[0]==k: return c[1]
+        U=fiches_ligue(lg); ids={str(p.get("id")) for a in list(D.get("an") or [])+[g for d_ in D.get("av") or [] for g in d_.get("games") or []] for z in ("jd","je","jxd","jxe") for p in a.get(z) or []}
+        M={i:str((U.get(i) or {}).get("ph") or "") for i in ids}; M={i:u for i,u in M.items() if u.startswith("https://")}
+        b=os.path.commonprefix(list(M.values())) if len(M)>1 else ""
+        r={"b":b,"m":{i:u[len(b):] for i,u in M.items()}} if M else None
+        _phl[lg]=(k,r); return r
+    except Exception as e: print("photos",lg,type(e).__name__,e); return None
+def fiches_ligue(lg):
+    """KHL et Liiga : {joueur: {ph, no}}."""
+    if lg=="khl": return {str(k):p for k,p in ((_kc.get("d") or {}).get("players") or {}).items()}
+    if liiga is None or liiga._lc.get("d") is None: return {}
+    return {str(p.get("id")):p for p in liiga.joueurs() or []}
 def cj_joueurs(lg,j):
     """Les candidats : les plus fortes chances de point de la journee, sinon les meilleurs buteurs de la saison."""
     if lg=="nhl": D=_cache.get("d"); av=(avenir_cached() or []) if D else []; fiche={}
     elif lg=="khl":
-        kc=_kc.get("d"); D=kc["K"] if kc else None; av=(D or {}).get("av") or []; fiche={k:p.get("ph") for k,p in ((kc or {}).get("players") or {}).items()}
+        kc=_kc.get("d"); D=kc["K"] if kc else None; av=(D or {}).get("av") or []; fiche=fiches_ligue(lg) if D else {}
     else:
-        D=liiga.cached() if liiga is not None and liiga._lc.get("d") is not None else None; av=(D or {}).get("av") or []; fiche={}
-        if D: fiche={str(p.get("id")):p.get("ph") for p in liiga.joueurs() or []}
+        D=liiga.cached() if liiga is not None and liiga._lc.get("d") is not None else None; av=(D or {}).get("av") or []; fiche=fiches_ligue(lg) if D else {}
     if not D: return []
     G=[a for a in D.get("an") or [] if (a.get("night") or D.get("night"))==j]+[a for d_ in av if d_.get("date")==j for a in d_.get("games") or []]
     L={}
@@ -5588,17 +5612,20 @@ def cj_joueurs(lg,j):
     for x in L: x["but"]=B.get(str(x["id"]))
     if not L: L=[{"id":b["id"],"n":(str(b.get("prenom") or "")+" "+str(b.get("nom") or "")).strip(),"eq":b.get("eq"),"but":b.get("val")} for b in D.get("but") or [] if b.get("id")]
     for x in L:
-        u=fiche.get(str(x["id"]))
-        if lg!="nhl": x["ph"]=[u] if str(u or "").startswith("https://") else []
+        f=fiche.get(str(x["id"])) or {}; u=f.get("ph")
+        if lg!="nhl": x["ph"]=[u] if str(u or "").startswith("https://") else []; x["no"]=f.get("no")
     return L
 def cj_photo(lg,L):
     """NHL : la photo de match de la NHL. Liiga : celle de la ligue. KHL : une photo libre de Wikipedia si elle existe (une seule demande par jour)."""
     if lg=="nhl":
         for x in L[:8]:
-            try: ok=requests.head(CJ_ACT%x["id"],headers={"User-Agent":"Mozilla/5.0 (compatible; HockeyAnalyzer/1.0)"},timeout=8,allow_redirects=False).status_code==200
+            try: r=requests.head(CJ_ACT%x["id"],headers={"User-Agent":"Mozilla/5.0 (compatible; HockeyAnalyzer/1.0)"},timeout=8,allow_redirects=False); ok=r.status_code==200 and str(r.headers.get("etag") or "").strip('W/"')[:8] not in CJ_ARENE
             except Exception: ok=False
-            if ok: x["ph"]=[CJ_ACT%x["id"],CJ_VISAGE%x["id"]]; return x
-        L[0]["ph"]=[CJ_VISAGE%L[0]["id"]]; return L[0]
+            if ok: x["ph"]=[CJ_ACT%x["id"],CJ_VISAGE%x["id"]]; x["op"]=CJ_CADRE.get(str(x["id"])); break
+        else: x=L[0]; x["ph"]=[CJ_VISAGE%x["id"]]
+        try: x["no"]=next((p["no"] for p in roster(x["eq"]) if str(p["id"])==str(x["id"])),None)      # le numero du maillot, en grand dans les tribunes
+        except Exception: pass
+        return x
     if lg=="liiga": return next((x for x in L if x["ph"]),None)
     if FOOT is None: return None
     noms={" ".join(x["n"].split()[1:]+x["n"].split()[:1]):x for x in L[:40]}      # « Bailey Justin » -> « Justin Bailey »

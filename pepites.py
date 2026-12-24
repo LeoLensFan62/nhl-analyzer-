@@ -24,7 +24,7 @@ def bilan(lignes, ligues, rejeu=None, debut="", auj="", nom_eq=None, sport="h"):
                     z = T.setdefault(c, {"v": _vide(), "r": _vide()})["v" if vrai else "r"][k]
                     z[0] += 1; z[1] += 1 if ok else 0; z[2] += float(v or 0)
         if not P: continue
-        x = {"lg": lg, "id": str(pid), "n": nom or "?", "eq": ne(lg, eq), "op": ne(lg, opp), "do": 1 if dom else 0, "p": P}
+        x = {"lg": lg, "id": str(pid), "n": nom or "?", "eq": ne(lg, eq), "op": ne(lg, opp), "do": 1 if dom else 0, "p": P, "c": eq}
         if jou is None:
             if jour >= auj and len(A) < 200: A.append(dict(x, d=jour, p=[[k, v] for k, v, _o in P]))
         elif jou == 1 and jour >= debut and nb < MAX_J:
@@ -50,7 +50,8 @@ def court(B):
             if L: break
         else: L = []
         P = [p for x in L for p in x["p"]]
-        out[lg] = {"v": _som(T["v"]), "r": _som(T["r"]), "d": J["d"] if L else "", "n": len(P), "ok": sum(p[2] for p in P), "j": [x["n"] for x in L if any(p[2] for p in x["p"])][:6]}
+        out[lg] = {"v": _som(T["v"]), "r": _som(T["r"]), "d": J["d"] if L else "", "n": len(P), "ok": sum(p[2] for p in P), "j": [x["n"] for x in L if any(p[2] for p in x["p"])][:6],
+                   "w": [[x["id"], x["n"], x["c"], next(p[0] for p in x["p"] if p[2])] for x in L if any(p[2] for p in x["p"])][:6]}
     return {"ok": True, "s": B["s"], "l": out}
 def _som(m): return [sum(z[0] for z in m.values()), sum(z[1] for z in m.values()), round(sum(z[2] for z in m.values()), 1)]
 
@@ -68,25 +69,25 @@ try:
 except ImportError: _POL = ""
 _CSS = r'''
 :root{color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:#ffc834 radial-gradient(#f2b200 1.6px,#0000 1.8px) 0 0/14px 14px;color:#1c1a3a;font:16px/1.5 "Sofia Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+body{margin:0;background:linear-gradient(#fff 0 7px,#f7c62f 7px) 0 0/100% 13px no-repeat #e3edf4;padding-top:13px;color:#0f1b2d;font:16px/1.5 "Sofia Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:720px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
 a{color:inherit}.haut{display:flex;justify-content:space-between;gap:10px}
-.r,.ch button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1px solid #1c1a3a66;border-radius:12px;background:#fff;color:#1c1a3a;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer}
-:focus-visible{outline:2px solid #1a45ad;outline-offset:2px}
-h1{font:900 36px/.95 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:18px 0 6px}h2{font:900 26px/1 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:26px 0 2px}.m{margin:0 0 12px;color:#4d4660;font-size:14px}
-.ch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.ch button[aria-pressed=true]{border-color:#2a66d8;background:#2a66d8;color:#fff}
-.gr{padding:18px 16px;border:1px solid #1c1a3a24;border-radius:16px;background:#fff}
-.deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px}.gr strong{display:block;margin:2px 0;font-size:40px;line-height:1.1;letter-spacing:-.02em}.gr p{margin:0}.gr small{display:block;color:#4d4660;font-size:13px;line-height:1.4}.gr .cl{margin-top:16px}.gr .m{margin:8px 0 0}
-dl{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;margin:14px 0 0;padding-top:12px;border-top:1px solid #1c1a3a24;font-size:15px}dt,dd{margin:0}dd{text-align:right}dd.p{font-weight:700}dd.n{color:#4d4660}
+.r,.ch button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1px solid #0f1b2d66;border-radius:12px;background:#fff;color:#0f1b2d;font:inherit;font-size:16px;font-weight:600;text-decoration:none;cursor:pointer}
+:focus-visible{outline:2px solid #1a4a99;outline-offset:2px}
+h1{font:900 36px/.95 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:18px 0 6px}h2{font:900 26px/1 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:26px 0 2px}.m{margin:0 0 12px;color:#3f4e61;font-size:16px}
+.ch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.ch button[aria-pressed=true]{border-color:#12171c;background:#12171c;color:#fff}
+.gr{padding:18px 16px;border:1px solid #0f1b2d24;border-radius:16px;background:#fff}
+.deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px}.gr strong{display:block;margin:2px 0;font-size:40px;line-height:1.1;letter-spacing:-.02em}.gr p{margin:0}.gr small{display:block;color:#3f4e61;font-size:16px;line-height:1.4}.gr .cl{margin-top:16px}.gr .m{margin:8px 0 0}
+dl{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;margin:14px 0 0;padding-top:12px;border-top:1px solid #0f1b2d24;font-size:16px}dt,dd{margin:0}dd{text-align:right}dd.p{font-weight:700}dd.n{color:#3f4e61}
 ul{margin:8px 0 0;padding:0;list-style:none}
-li a,li>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 0;border-bottom:1px solid #1c1a3a24;text-decoration:none}
-li b{display:block;font-weight:600}li small{color:#4d4660;font-size:13px}.et{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
-.b{padding:2px 9px;border-radius:9px;background:#fff4d6;color:#4d4660;font-size:13px;font-weight:600;white-space:nowrap}.b.ok{background:#d3f3e0;color:#0a5c34}
-details summary{display:flex;align-items:center;min-height:44px;color:#1a45ad;font-size:15px;cursor:pointer}
+li a,li>div{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 0;border-bottom:1px solid #0f1b2d24;text-decoration:none}
+li b{display:block;font-weight:600}li small{color:#3f4e61;font-size:16px}.et{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
+.b{padding:2px 9px;border-radius:9px;background:#edf3f7;color:#3f4e61;font-size:16px;font-weight:600;white-space:nowrap}.b.ok{background:#d3f3e0;color:#0a5c34}
+details summary{display:flex;align-items:center;min-height:44px;color:#1a4a99;font-size:16px;cursor:pointer}
 '''
 def page(foot=False):
     r = ("/foot/", "foot", "/pepites", "Hockey") if foot else ("/", "hockey", "/pepites?foot", "Foot")
-    return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#ffc834">'
+    return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#e3edf4">'
             '<title>Les pépites qui passent</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _POL + _CSS + '</style></head><body data-s="' + ("f" if foot else "h") + '"><main>'
             '<div class="haut"><a class="r" href="' + r[0] + '">← Retour au ' + r[1] + '</a><a class="r" href="' + r[2] + '">' + r[3] + '</a></div>'
             '<h1>Les pépites qui passent</h1><p class="m">Une pépite est un joueur à petit %, mais avec une vraie occasion ce jour-là. Le site les choisit avant le match, puis note le résultat.</p>'
@@ -129,7 +130,7 @@ lit();})();
 '''
 VPAGE = hashlib.sha1(PAGEJS.encode()).hexdigest()[:10]
 def fichier(chemin, foot=False):
-    if chemin.rstrip("/") == "/pepites": return page(foot).encode(), "text/html; charset=utf-8", "no-cache"
+    if chemin.rstrip("/") == "/pepites": return (page(foot).replace("#e3edf4", "#a9d793") if foot else page()).encode(), "text/html; charset=utf-8", "no-cache"
     if chemin == "/pepites.js": return PAGEJS.encode(), "text/javascript; charset=utf-8", "public, max-age=86400"
     return None
 
@@ -143,8 +144,8 @@ var d=new Date(x.d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'
 return '<h2>Les pépites qui passent</h2><a class="card pe-c" href="/pepites'+(PEF?'?foot':'')+(k==='*'?'':'#'+k)+'"><b>'+x.ok+' passée'+(x.ok>1?'s':'')+' sur '+x.n+' <span>('+pc(x.ok,x.n)+')</span></b><small>'+(PEF?'':'Soirée du ')+esc(d)+'</small>'+
 (x.j.length?'<p>&#128142; '+x.j.map(esc).join(', ')+(x.ok>x.j.length&&x.j.length===6?'…':'')+'</p>':'')+(t[0]?'<small>En moyenne, '+pc(t[1],t[0])+' des pépites passent</small>':'')+'<em>Voir toutes les pépites</em></a>';}
 function peHtml(){return '<div class="pe-z">'+peIn()+'</div>';}
-function peLit(){if(Date.now()-PET<600000)return;PET=Date.now();fetch((PEF?'/foot':'')+'/pepites.json?r=1').then(function(r){return r.json();}).then(function(d){if(!d||!d.ok)return;PEB=d;[].forEach.call(document.querySelectorAll('.pe-z'),function(z){z.innerHTML=peIn();});if(typeof NV!=='undefined'&&NV.v==='bilan')prRe();}).catch(function(){PET=Date.now()-540000;});}
+function peLit(){if(Date.now()-PET<600000)return;PET=Date.now();fetch((PEF?'/foot':'')+'/pepites.json?r=1').then(function(r){return r.json();}).then(function(d){if(!d||!d.ok)return;PEB=d;if(d.ph&&typeof phAdd==='function')phAdd(d.ph);[].forEach.call(document.querySelectorAll('.pe-z'),function(z){z.innerHTML=peIn();});if(typeof NV!=='undefined'&&(NV.v==='bilan'||NV.v==='tips'))prRe();}).catch(function(){PET=Date.now()-540000;});}
 '''
 CSS = r'''
-.pe-c{display:block;color:var(--fg);text-decoration:none}.pe-c b{display:block;font-size:18px}.pe-c b span{color:var(--ok)}.pe-c small{display:block;color:var(--fg2);font-size:13px}.pe-c p{margin:8px 0;font-size:14px;line-height:1.45}.pe-c em{display:block;margin-top:8px;color:var(--acc2);font-size:14px;font-weight:600;font-style:normal}
+.pe-c{display:block;color:var(--fg);text-decoration:none}.pe-c b{display:block;font-size:18px}.pe-c b span{color:var(--ok)}.pe-c small{display:block;color:var(--fg2);font-size:16px}.pe-c p{margin:8px 0;font-size:16px;line-height:1.45}.pe-c em{display:block;margin-top:8px;color:var(--acc2);font-size:16px;font-weight:600;font-style:normal}
 '''

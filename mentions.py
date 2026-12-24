@@ -27,9 +27,9 @@ def contact():
     return "adresse-toi directement à " + AUTEUR + ", la personne qui gère le site"
 
 CSS = r'''
-.ml-pied{margin:14px 0 8px;padding:16px 4px 4px;border-top:1px solid var(--line);text-align:center;font-size:13px;line-height:1.55;color:var(--fg2)}
+.ml-pied{margin:14px 0 8px;padding:16px 4px 4px;border-top:1px solid var(--line);text-align:center;font-size:16px;line-height:1.55;color:var(--fg2)}
 .ml-pied p{margin:0 0 6px}.ml-pied nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0;margin:2px -4px 6px}
-.ml-pied nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--acc2);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.ml-pied nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--acc2);font-size:16px;text-decoration:underline;text-underline-offset:3px}
 .ml-pied a[href^="tel"]{color:inherit;white-space:nowrap}
 '''
 
@@ -52,14 +52,14 @@ try:
 except ImportError: _POL = ""
 _STYLE = r'''
 :root{color-scheme:light}*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:#ffc834 radial-gradient(#f2b200 1.6px,#0000 1.8px) 0 0/14px 14px;color:#1c1a3a;font:16px/1.6 "Sofia Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:linear-gradient(#fff 0 7px,#f7c62f 7px) 0 0/100% 13px no-repeat #e3edf4;padding-top:13px;color:#0f1b2d;font:16px/1.6 "Sofia Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:720px;margin:0 auto;padding:14px 16px calc(40px + env(safe-area-inset-bottom))}
-a{color:#1a45ad;text-underline-offset:3px;overflow-wrap:anywhere}
-.r{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid #1c1a3a66;border-radius:12px;background:#fff;color:#1c1a3a;text-decoration:none;font-weight:600;font-size:15px}
+a{color:#1a4a99;text-underline-offset:3px;overflow-wrap:anywhere}
+.r{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid #0f1b2d66;border-radius:12px;background:#fff;color:#0f1b2d;text-decoration:none;font-weight:600;font-size:16px}
 h1{font:900 36px/.95 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:20px 0 4px}h2{font:900 27px/1 "Sofia Titre","Arial Narrow",sans-serif;text-transform:uppercase;margin:0 0 10px}h3{font-size:16px;margin:18px 0 4px}
-.m{color:#4d4660;font-size:14px;margin:0 0 12px}
+.m{color:#3f4e61;font-size:16px;margin:0 0 12px}
 nav{display:flex;flex-wrap:wrap;gap:0 18px;margin-bottom:10px}nav a{display:inline-flex;align-items:center;min-height:44px}
-section{background:#fff;border:1px solid #1c1a3a24;border-radius:16px;padding:18px 16px;margin:0 0 14px;scroll-margin-top:10px}
+section{background:#fff;border:1px solid #0f1b2d24;border-radius:16px;padding:18px 16px;margin:0 0 14px;scroll-margin-top:10px}
 p{margin:0 0 10px}ul{margin:0 0 10px;padding-left:20px}li{margin:0 0 6px}address{font-style:normal;margin:0 0 10px}
 section>:last-child{margin-bottom:0}
 '''
@@ -102,7 +102,7 @@ def page(foot=False):
     h = h.replace("@A", AUTEUR).replace("@Y", annees()).replace("@C", contact().replace('"/demande"', '"/demande?foot"') if foot else contact())
     r = '<a class="r" href="%s">← Retour au %s</a>' % (("/foot/", "foot") if foot else ("/", "hockey"))
     return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-            '<meta name="theme-color" content="#ffc834"><title>Mentions légales et vie privée</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _POL + _STYLE + '</style></head><body><main>'
+            '<meta name="theme-color" content="#e3edf4"><title>Mentions légales et vie privée</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _POL + _STYLE + '</style></head><body><main>'
             + r + '<h1>Mentions légales et vie privée</h1><p class="m">Mis à jour le ' + MAJ + '</p>'
             '<nav aria-label="Sommaire"><a href="#mentions">Mentions légales</a><a href="#jeu">Paris</a><a href="#vie">Vie privée</a><a href="#cookies">Cookies</a><a href="#droits">Droits d’auteur</a></nav>'
-            + h + r + '</main></body></html>')
+            + h + r + '</main></body></html>').replace("#e3edf4", "#a9d793" if foot else "#e3edf4")      # glace au hockey, pelouse au foot
