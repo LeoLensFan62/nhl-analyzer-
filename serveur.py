@@ -2536,7 +2536,9 @@ def pep_modele(lg):
     return M
 def pepites(r,lg,eq):
     """Pour chaque equipe et chaque type (but, passe, point) : le petit % qui a la meilleure occasion ce soir."""
-    M=pep_modele(lg); Q=M["Q"] or _pep_Q_ligue(lg,eq); out={}
+    M=pep_modele(lg); Q=_pep_Q_ligue(lg,eq); out={}
+    for k,v in (M["Q"] or {}).items():           # une mesure absente du suivi (gardiens KHL, longtemps sans chiffres) : on garde les reperes de la ligue
+        if v[0] is not None and v[1] is not None: Q[k]=v
     for cote in ("d","e"):
         dom_=cote=="d"; L=r.get("jd" if dom_ else "je") or []; lui=r["ext"] if dom_ else r["dom"]
         pd_=r.get("pd") or 50
