@@ -10,7 +10,7 @@ VT['class']='Classement';VKP.p='de marquer ou de faire une passe';VKP.d=VKP.p;VK
 VTYP=[['but','But','b'],['passe','Passe','a'],['dec','Décisif','d'],['dbl','Doublé','2']];VTY='but';
 VDEF={l1:['#12325a','#c4122e'],liga:['#c8102e','#17181b'],pl:['#4a1c6b','#e0357a'],bl:['#c8141f','#17181b'],sa:['#0b4a9e','#17181b'],ucl:['#0b1f63','#2b62d9'],uel:['#d96a00','#17181b'],uecl:['#0b7a3b','#17181b'],cdf:['#12325a','#c4122e']};
 /* les photos connues du serveur, et la page Wikipedia de la photo */
-var PHO={},PHP={},DJ={};
+var PHO={},PHP={},PHC={},DJ={};
 function phAdd(m){for(var k in m||{})if(m[k]||PHO[k]===undefined)PHO[k]=m[k];}
 // les photos manquantes d'une liste : une seule demande pour toute la liste, jamais redemandee
 var PHD={};
@@ -88,7 +88,7 @@ var p=r?r.p:o.p,c=r?fLv(r.c):(o.p&&o.d>=today()?{d:o.d,hr:o.hr,st:'pre'}:null),o
 if(p){b=p.but;u='de marquer';s=(dom?'contre ':'chez ')+esc(tn(opp))+',<br>'+(e==='L'?'en direct':(e==='F'?'match fini':(c.d===today()?'aujourd’hui':vJr(c.d))+(c.hr?', '+esc(c.hr):'')));
 txt=(e==='F'?'Match terminé':(e==='L'?'Match en cours':esc(tnom(o.eq))+' '+(dom?'contre ':'chez ')+esc(tnom(opp))))+(fa?' : '+fa:'')+'.';}
 else{if(o.g){b=o.g;u='but'+(o.g>1?'s':'')+' cette saison';}s=esc(tnom(o.eq));txt=(o.g?'Parmi les meilleurs buteurs de la compétition. ':'')+'Pas de match affiché pour le moment.';}
-return carteJour({id:o.id,n:o.n,no:tab(o.eq),b:b,pc:!!p,u:u,s:s,ph:cjGr(o.ph),logo:vLo(o.eq),op:o.op,q:p?VTYP.map(function(t){return [t[1],xPc(p[t[0]])];}):[],txt:txt,pg:o.pg,lien:'<button data-pid="'+esc(String(o.id))+'" data-plg="'+esc(LG)+'">Voir sa fiche</button>'});}
+return carteJour({id:o.id,n:o.n,no:tab(o.eq),b:b,pc:!!p,u:u,s:s,ph:cjGr(o.ph),logo:vLo(o.eq),op:o.op,q:p?VTYP.map(function(t){return [t[1],xPc(p[t[0]])];}):[],txt:txt,pg:o.pg,cr:o.cr,lien:'<button data-pid="'+esc(String(o.id))+'" data-plg="'+esc(LG)+'">Voir sa fiche</button>'});}
 
 /* ---------- les pepites ---------- */
 function vPepM(c){var L={},e=fEt(c),C=fCompte(c),cot={};if(PRO&&PRO.ok)prTous(PRO).forEach(function(z){if(String(z[0].mid)===String(c.id))cot[z[0].pid+'|'+z[0].k]=z[0];});

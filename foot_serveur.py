@@ -2676,6 +2676,36 @@ def joueur(lg, pid):
 WIKI_BASE = (os.environ.get("WIKI_BASE") or "").strip().rstrip("/")        # ne pas toucher (sert aux tests)
 PHO = {}                                       # pid -> (url photo, page wikipedia, quand)
 PHO_ST = {"n": 0, "ok": 0, "t": [], "err": "", "pause": {}, "lots": 0, "pf": 0, "pf_t": 0.0, "pf_run": False, "pf_reste": 0}
+# ---- photos preparees a l'avance (dossier photos_foot) : libres (Wikimedia Commons), recadrees sur le visage, choisies une par une ----
+_PFD = os.path.join(_ICI or ".", "photos_foot")
+PF, PF_V, PF_NON = {}, "0", set()              # pid -> [fichier Commons, auteur, licence, adresse de la licence] ; PF_NON : aucune photo libre convenable
+def _pf_lire():
+    global PF_V
+    try:
+        with open(os.path.join(_PFD, "credits.json"), encoding="utf-8") as f: d = json.load(f)
+        PF.update(d.get("p") or {}); PF_NON.update(str(x) for x in d.get("n") or []); PF_V = str(d.get("v") or "0")
+    except FileNotFoundError: pass
+    except Exception as e: print("photos preparees KO", type(e).__name__, e)
+_pf_lire()
+def pf_photo(pid):
+    """(adresse sur ce site, page de l'original, quand) ; ("", ...) si aucune photo libre ne convient ; None si ce joueur n'est pas dans le dossier."""
+    c = PF.get(pid)
+    if c: return ("ph/%s.webp?v=%s" % (pid, PF_V), "https://commons.wikimedia.org/wiki/File:" + urllib.parse.quote(c[0].replace(" ", "_")), time.time())
+    return ("", PHO_V, time.time()) if pid in PF_NON else None
+def pf_credit(pid):
+    c = PF.get(str(pid)); return "%s, %s" % (c[1], c[2]) if c else ""
+def pf_page():
+    """Les auteurs et les licences de toutes les photos (demande par les licences libres)."""
+    noms = {str(r[0]): str(r[1]) for r in joueurs_index() or []}; L = []
+    for pid, c in PF.items():
+        L.append((noms.get(pid) or c[0].rsplit(".", 1)[0], pid, c))
+    e = lambda x: _html.escape(str(x or ""), quote=True); L.sort(key=lambda z: _sans_acc(z[0]))
+    return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Auteurs des photos</title><style>'
+            'body{margin:0;background:#a9d793;color:#12171c;font:17px/1.45 system-ui,sans-serif}main{max-width:720px;margin:0 auto;padding:20px 16px 60px}h1{font-size:28px;line-height:1.1}a{color:#0f1b2d}'
+            'ul{margin:0;padding:0;list-style:none}li{padding:10px 12px;margin:6px 0;border-radius:10px;background:#fff;overflow-wrap:anywhere}</style></head><body><main><p><a href="/foot/">← Retour au foot</a></p><h1>Auteurs des photos</h1>'
+            '<p>Merci aux photographes de Wikimedia Commons. Chaque photo a été recadrée et réduite pour le site ; elle garde sa licence d’origine.</p><ul>'
+            + "".join('<li><b>%s</b> : <a href="%s" rel="noopener">photo</a> de %s, %s</li>' % (e(n), e(pf_photo(p)[1]), e(c[1]), ('<a href="%s" rel="noopener">%s</a>' % (e(c[3]), e(c[2]))) if str(c[3]).startswith("http") else e(c[2])) for n, p, c in L)
+            + "</ul></main></body></html>")
 PHO_V = "v2"                                   # « pas de photo » note avec cette version ; les plus anciens sont recherches de nouveau
 _pho_sem = threading.Semaphore(2)              # au plus 2 demandes a Wikipedia en meme temps
 PHO_PAS = float(os.environ.get("PHO_PAS") or 4)
@@ -2858,7 +2888,7 @@ def _ph_memo(pid, u, pg, now, titres_seuls=False):
     return c
 def photo_connue(pid):
     """Ce qu'on sait deja (memoire, puis base), sans rien demander a Wikipedia. -> (url, page, quand) ou None"""
-    c = PHO.get(pid)
+    c = pf_photo(str(pid)) or PHO.get(pid)
     if c is None:
         try:
             row = DB.q("SELECT url,page,t FROM ft_photo WHERE pid=?", (pid,), "one")
@@ -2866,7 +2896,7 @@ def photo_connue(pid):
         except Exception: pass
     return c
 _pho_lu = {"t": 0.0}
-def _ph_url(u): return str(u or "").split("?")[0]          # l'adresse de l'image, sans les mots de suivi de Wikipedia
+def _ph_url(u): return str(u or "") if str(u or "").startswith("ph/") else str(u or "").split("?")[0]          # l'adresse de l'image, sans les mots de suivi de Wikipedia
 def photos_pour(ids):
     """{joueur: photo} pour ceux dont la photo est deja trouvee. La table est lue une seule fois, en un bloc : jamais une demande par joueur."""
     if time.time() - _pho_lu["t"] > (1800 if PHO else 60):
@@ -2877,7 +2907,7 @@ def photos_pour(ids):
         except Exception as e: print("photos lecture KO", type(e).__name__)
     out = {}
     for i in ids:
-        c = PHO.get(str(i))
+        c = pf_photo(str(i)) or PHO.get(str(i))
         if c and c[0]: out[str(i)] = _ph_url(c[0])
     return out
 def _ph_cartes(L):
@@ -4734,7 +4764,13 @@ def premiere_page():
 # ---- la carte du jour (cartes.py) : un joueur different chaque matin dans chaque competition, avec sa photo Wikipedia ----
 def cartes_jour(L=None):
     if cartes is None: return {}
-    return {lg: c for lg, c in ((lg, cartes.carte(lg)) for lg in (L or LG_IDS)) if c}
+    out = {}
+    for lg in (L or LG_IDS):
+        c = cartes.carte(lg)
+        if not c: continue
+        f = pf_photo(str(c.get("id") or ""))                               # la photo preparee passe devant celle gardee ce matin
+        out[lg] = dict(c, ph=[f[0]], pg=f[1], cr=pf_credit(c.get("id"))) if f and f[0] else c
+    return out
 def cj_joueurs(lg, j):
     """Les candidats : les plus fortes chances de marquer des prochains matchs, sinon les meilleurs buteurs de la saison."""
     if not E[lg].sync.get("init"): return []
@@ -4752,7 +4788,7 @@ def cj_photo(lg, L):
     """Le premier qui a deja sa photo ; sinon on la demande pour les trois meilleurs."""
     for x in L:
         c = photo_connue(x["id"])
-        if c and c[0]: x["ph"] = [_ph_url(c[0])]; x["pg"] = c[1]; return x
+        if c and c[0]: x["ph"] = [_ph_url(c[0])]; x["pg"] = c[1]; x["cr"] = pf_credit(x["id"]); return x
     for x in L[:3]:
         c = safe(photo_joueur, x["id"])
         if c and c[0]: x["ph"] = [_ph_url(c[0])]; x["pg"] = c[1]; return x
@@ -4801,14 +4837,14 @@ def r_player(qs):
     x = joueur(_lg(qs), _digits(qs.get("id")))
     if x:
         c = photo_connue(str(x.get("id") or ""))
-        if c and c[0]: x = dict(x, photo=_ph_url(c[0]), phpg=c[1])          # photo Wikipedia deja trouvee : affichee tout de suite
+        if c and c[0]: x = dict(x, photo=_ph_url(c[0]), phpg=c[1], phc=pf_credit(x.get("id")))          # photo Wikipedia deja trouvee : affichee tout de suite
     return {"ok": x is not None, "p": x}
 @route("/photo.json")
 def r_photo(qs):
     pid = _digits(qs.get("id"))
     if not pid: return {"ok": False}
     u, pg, _t = photo_joueur(pid)
-    return {"ok": True, "u": _ph_url(u), "pg": pg if u else ""}
+    return {"ok": True, "u": _ph_url(u), "pg": pg if u else "", "c": pf_credit(pid) if u else ""}
 @route("/photos.json")
 def r_photos(qs):
     """Les photos deja trouvees des joueurs affiches dans une liste (60 au plus) ; vide si rien n'est connu : la page ne redemande pas."""
@@ -4862,6 +4898,18 @@ class H(http.server.BaseHTTPRequestHandler):
         if gz: self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(b))); self.end_headers()
         if self.command != "HEAD": self.wfile.write(b)
+    def _photo(self, nom):
+        """Une photo preparee : le numero du joueur seulement, jamais un chemin."""
+        pid = nom[:-5] if nom.endswith(".webp") else ""; b = None
+        if pid.isdigit() and pid in PF:
+            try:
+                with open(os.path.join(_PFD, pid + ".webp"), "rb") as f: b = f.read()
+            except OSError: pass
+        if b is None:
+            self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
+        self.send_response(200); self.send_header("Content-Type", "image/webp"); self.send_header("Cache-Control", "public, max-age=31536000, immutable" if "v=" + PF_V in self.path else "public, max-age=3600")
+        self.send_header("Content-Length", str(len(b))); self.end_headers()
+        if self.command != "HEAD": self.wfile.write(b)
     def _sid(self):
         for part in (self.headers.get("Cookie") or "").split(";"):
             k, _, v = part.strip().partition("=")
@@ -4913,6 +4961,8 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", "text/plain"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok"); return
         if path == "/app.css": return self._asset("css")
         if path == "/app.js": return self._asset("js")
+        if path.startswith("/ph/"): return self._photo(path[4:])
+        if path == "/photos": return self._out(pf_page(), "text/html; charset=utf-8", cache="public, max-age=3600")
         if path.startswith("/api/"): return self._api("GET")
         if path in _GET:
             try: obj = _GET[path](self._qs())

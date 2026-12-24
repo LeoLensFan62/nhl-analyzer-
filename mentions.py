@@ -96,7 +96,7 @@ def page(foot=False):
 <section id="droits"><h2>Droits d’auteur</h2>
 <p>© @Y @A. Tous droits réservés. Le nom, les textes, la présentation et les calculs propres au site ne peuvent pas être copiés sans accord.</p>
 <p>Les noms, logos, marques et photos des ligues, des clubs et des joueurs appartiennent à leurs propriétaires. Ils servent seulement à reconnaître les équipes et les joueurs.</p>
-<ul><li>Données de hockey : NHL, KHL et Liiga.</li><li>Données de foot : ESPN.</li><li>Certaines photos : Wikipédia et Wikimedia Commons, sous la licence indiquée sur la page de chaque photo.</li><li>Certaines cotes : pages publiques d’Unibet.</li><li>Police de caractères : <a href="/police-licence.txt">Sofia Sans</a>, licence libre SIL OFL.</li></ul>
+<ul><li>Données de hockey : NHL, KHL et Liiga.</li><li>Données de foot : ESPN.</li><li>Photos de foot : Wikipédia et Wikimedia Commons, recadrées, chacune sous sa licence. <a href="/foot/photos">Voir les auteurs</a>.</li><li>Certaines cotes : pages publiques d’Unibet.</li><li>Police de caractères : <a href="/police-licence.txt">Sofia Sans</a>, licence libre SIL OFL.</li></ul>
 <p>Le site est indépendant : il n’est ni créé, ni approuvé, ni payé par ces ligues, ces clubs ou ces entreprises.</p>
 <p>Une photo ou un contenu t’appartient et tu veux le faire retirer ? Voici le contact : @C.</p></section>'''
     h = h.replace("@A", AUTEUR).replace("@Y", annees()).replace("@C", contact().replace('"/demande"', '"/demande?foot"') if foot else contact())
