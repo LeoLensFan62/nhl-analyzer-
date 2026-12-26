@@ -120,6 +120,8 @@ SRC = {
     "liiga": (r"\d{4,12}", lambda i: LIIGA.get(i), None, 336),
     "espn": (r"\d{1,7}", lambda i: "https://a.espncdn.com/i/teamlogos/soccer/500/%s.png" % i,
              lambda i: "https://a.espncdn.com/combiner/i?img=/i/teamlogos/soccer/500/%s.png&w=120&h=120" % i, 160),
+    "espn.nba": (r"\d{1,12}", lambda i: "https://a.espncdn.com/i/headshots/nba/players/full/%s.png" % i,
+                 lambda i: "https://a.espncdn.com/combiner/i?img=/i/headshots/nba/players/full/%s.png&w=350&h=254" % i, 350),
 }
 MAX_FICHIERS, MAX_FILE, MAX_OCTETS = 2500, 700, 4000000
 _file = deque()
@@ -319,6 +321,7 @@ if((m=/^https:\/\/assets\.nhle\.com\/mugs\/nhl\/(?:latest|\d{8}\/[A-Z]{3})\/(8\d
 else if((m=/^https:\/\/assets\.nhle\.com\/mugs\/actionshots\/1296x729\/(8\d{6})\.jpg$/.exec(u)))m='actionshots/'+m[1];
 else if((m=/^https:\/\/liiga-backend-prod\.s3\.[^\/]+\/.+\/(\d{4,12})\.png$/.exec(u)))m='liiga/'+m[1];
 else if((m=/^https:\/\/a\.espncdn\.com\/i\/teamlogos\/soccer\/500\/(\d{1,7})\.png$/.exec(u)))m='espn/'+m[1];
+else if((m=/^https:\/\/a\.espncdn\.com\/i\/headshots\/nba\/players\/full\/(\d{1,12})\.png$/.exec(u)))m='espn.nba/'+m[1];
 if(!m)return u;m='/vig/'+m+'.webp';VIGO[m]=u;return m;}
 /* page ouverte sans le serveur (fichier partage.html) : les adresses d'origine */
 var VIGN=!/^https?:$/.test(location.protocol);

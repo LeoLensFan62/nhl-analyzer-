@@ -34,10 +34,13 @@ s.setProperty('--ry',((x-.5)*26).toFixed(1)+'deg');s.setProperty('--rx',((.5-y)*
 var VTOP='p',VTOPS=[['p','Points','poi'],['b','Buts','but'],['a','Passes','pas']];
 /* KHL : « Goldobin Nikolai » ou « Tkachyov Vladimir E. », le nom d'abord */
 function vTopN(p){var n=String(p.nom||'?').trim(),f=String(p.prenom||'').trim(),i;if(!f&&LG==='khl'&&(i=n.replace(/ \S+\.$/,'').lastIndexOf(' '))>0){f=n.slice(i+1);n=n.slice(0,i);}return [f,n];}
+/* les listes, et la phrase au-dessus (d : la liste affichee) */
+function vTopT(){return VTOPS;}
+function vTopS(d){return d==='p'?'Points = buts + passes.':'';}
 function vTopD(p){return p.b==null||p.a==null?'':p.b+' but'+(p.b>1?'s':'')+', '+p.a+' passe'+(p.a>1?'s':'');}
-function vTopH(){var T=VTOPS.filter(function(z){return (S[z[2]]||[]).length;});if(!T.length)return '';var t=T.filter(function(z){return z[0]===VTOP;})[0]||T[0],L=S[t[2]].slice(0,10),
+function vTopH(){var T=vTopT().filter(function(z){return (S[z[2]]||[]).length;});if(!T.length)return '';var t=T.filter(function(z){return z[0]===VTOP;})[0]||T[0],L=S[t[2]].slice(0,10),
 ph=function(p){return [p.photo].filter(Boolean);},at=function(p,i){return 'data-pid="'+esc(String(p.id==null?'':p.id))+'" aria-label="'+esc((i+1)+'. '+vTopN(p).join(' ')+', '+vNom(p.eq)+' : '+p.val+' '+t[1].toLowerCase())+'"';};
-return vSeg('cl',t[0],T.map(function(z){return [z[0],z[1]];}),' mty')+(t[0]==='p'?'<p class="x-sub">Points = buts + passes.</p>':'')+
+return vSeg('cl',t[0],T.map(function(z){return [z[0],z[1]];}),' mty')+(vTopS(t[0])?'<p class="x-sub">'+vTopS(t[0])+'</p>':'')+
 '<ol class="x-top">'+L.slice(0,3).map(function(p,i){var n=vTopN(p),c=doux(vCo(p.eq)),w=xLong(n[1],7)?(xLong(n[1],9)?' class="tl"':' class="lo"'):'';return '<li><button '+at(p,i)+' style="--q:'+c+';--qs:'+fonce(c,clair(c)?.86:.72)+'"><span class="x-fo'+(p.photo&&xTy(p.photo)==='ph'?' ro':'')+'">'+xImg(ph(p),vLo(p.eq))+'</span><u>'+(i+1)+'</u><small>'+(esc(n[0])||'&nbsp;')+'</small><b'+w+'>'+esc(n[1])+'</b><em>'+esc(p.val)+'</em></button></li>';}).join('')+'</ol>'+
 (L.length>3?'<ol class="mul x-tl">'+L.slice(3).map(function(p,i){var n=vTopN(p),d=t[0]==='p'?vTopD(p):'';return '<li><button class="mli" '+at(p,i+3)+'><i>'+(i+4)+'</i>'+xAv(ph(p),vLo(p.eq),doux(vCo(p.eq)))+'<span class="mtx"><b>'+esc((n[0]+' '+n[1]).trim())+'</b><small>'+esc(vCourt(p.eq))+(d?'<br>'+d:'')+'</small></span><span class="mpc">'+esc(p.val)+'</span></button></li>';}).join('')+'</ol>':'');}
 function vTops(){var h=vTopH();return h?'<h2>Les meilleurs de la saison</h2><div id="tops">'+typo(h)+'</div>':'';}

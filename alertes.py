@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 MAX_FAV = 30; MAX_TEL = 400
 NUIT = (0, 8)          # de minuit a 8 h : silence (sauf si la personne veut etre reveillee), puis un resume le matin
-LIGUES = {"nhl", "khl", "liiga"}
+LIGUES = {"nhl", "khl", "liiga", "nba"}
 H = {}                 # outils donnes par serveur.py (voir init)
 CONTACT = (os.environ.get("ALERTES_CONTACT") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")      # adresse publique du site, donnee a Apple seulement (iPhone) : il l'exige ; vide = pas d'alertes sur iPhone
 if not CONTACT.startswith(("https://", "mailto:")): CONTACT = ""
@@ -231,8 +231,11 @@ def tour():
                 if not v["opt"].get("but") or (ep, cle_) in ici: continue
                 ici.add((ep, cle_))
                 if nuit and not v["opt"].get("nuit"):
-                    v["mat"] = [x for x in v.get("mat") or [] if x[0] != cle_][-19:] + ([[cle_, f["n"], n]] if n > 0 else [])
+                    v["mat"] = [x for x in v.get("mat") or [] if x[0] != cle_][-19:] + ([[cle_, f["n"], n] + (["p"] if m.get("mots") else [])] if n > 0 else [])
                     a_gard.add(ep); continue
+                if m.get("mots"):      # basket : tous les 10 points (10, 20, 30...)
+                    if non: continue
+                    dire(ep, "%s a atteint %d points" % (f["n"], 10 * n), m["txt"], _lien(f), "but:" + cle_); a_env.add(ep); continue
                 dire(ep, f["n"] + (" : but refusé" if non else (" a marqué !" if n == 1 else " : %d buts !" % n)), m["txt"], _lien(f), "but:" + cle_); a_env.add(ep)
     try: A = absents([f for f, _ in SUIVIS.values()])
     except Exception as e: A = {}; ST["err"] = "absences " + type(e).__name__; print("alertes absences KO", type(e).__name__, e)
@@ -251,8 +254,8 @@ def tour():
             L = v.get("mat") or []
             if not L: continue
             v["mat"] = []; a_gard.add(ep); D = {}
-            for _c, nom, n in L: D[nom] = D.get(nom, 0) + n
-            dire(ep, "Cette nuit, " + (L[0][1] + " a marqué" if len(D) == 1 else "%d de tes joueurs ont marqué" % len(D)), ", ".join(k + " : %d but%s" % (n, "s" if n > 1 else "") for k, n in D.items()), "/", "nuit"); a_env.add(ep)
+            for x in L: D[(x[1], len(x) > 3)] = D.get((x[1], len(x) > 3), 0) + x[2]
+            dire(ep, "Cette nuit, " + (L[0][1] + " a marqué" if len(D) == 1 else "%d de tes joueurs ont marqué" % len(D)), ", ".join(k[0] + (" : %d points ou plus" % (10 * n) if k[1] else " : %d but%s" % (n, "s" if n > 1 else "")) for k, n in D.items()), "/", "nuit"); a_env.add(ep)
     for ep in a_gard:
         with _lk:
             if ep in _tel(): _garder(ep)
@@ -318,8 +321,8 @@ function faIdx(k){for(var i=0;i<FA.L.length;i++)if(faK(FA.L[i])===k||(k.charAt(0
 function faBtn(id,n,eq,lg){if(!id||!n)return '';var f={s:FAS,lg:String(lg),id:String(id),n:String(n),eq:String(eq||'')},k=faK(f),on=faIdx(k)>=0;FAJ[k]=f;
 return '<button class="fa-b'+(on?' on':'')+'" data-fa="'+esc(k)+'" aria-pressed="'+(on?'true':'false')+'">'+FASV+'<span>'+(on?'Dans mes joueurs':'Suivre ce joueur')+'</span></button>';}
 function faEq(f){if(f.s!==FAS)return f.s==='f'?'foot':f.eq;return FAS==='f'?(typeof tn==='function'?tn(f.eq):''):f.eq;}
-function faInfo(f){if(f.s!=='h'||FAS!=='h'||f.lg!==LG)return '';var r=null;try{r=chFind(LG==='nhl'?S:K,f.id);}catch(e){}if(!r)return '';var j=r.jour?dlabel(r.jour):'ce soir';return j+' '+(r.a.heure||'')+' contre '+r.opp+(r.p.but!=null?' : '+r.p.but+' % de marquer':'');}
-function faLg(f){return f.s==='f'?'Foot':({nhl:'NHL',khl:'KHL',liiga:'Liiga'}[f.lg]||'Hockey');}
+function faInfo(f){if(f.s!=='h'||FAS!=='h'||f.lg!==LG)return '';var r=null;try{r=chFind(LG==='nhl'?S:K,f.id);}catch(e){}if(!r)return '';var j=r.jour?dlabel(r.jour):'ce soir';return j+' '+(r.a.heure||'')+' contre '+r.opp+(LG==='nba'?(r.p.sl&&r.p.point!=null?' : '+r.p.point+' % '+VKP['p'+r.p.sl[2]]:''):(r.p.but!=null?' : '+r.p.but+' % de marquer':''));}
+function faLg(f){return f.s==='f'?'Foot':({nhl:'NHL',khl:'KHL',liiga:'Liiga',nba:'NBA'}[f.lg]||'Hockey');}
 function faRe(){if(NV.v==='mes')prRe();}
 /* la carte de l'accueil */
 function faAcc(h){return FA.L.length?faHtml()+h:h+faHtml();}
@@ -332,7 +335,7 @@ function faAl(){var m=FA.msg?'<div class="fa-m'+(FA.ok?' ok':'')+'" role="status
 if(FA.aide==='ios')return '<b class="fa-t">Sur iPhone, encore une étape</b><ol class="fa-ol"><li>Dans Safari, touche le bouton Partager (le carré avec une flèche vers le haut).</li><li>Choisis « Sur l’écran d’accueil », puis « Ajouter ».</li><li>Ouvre le site avec la nouvelle icône, remets tes joueurs et active les alertes.</li></ol>'+m;
 if(FA.aide==='non')return '<b class="fa-t">Alertes bloquées</b><div class="small">Ton navigateur bloque les notifications de ce site. Ouvre les réglages du site (le cadenas à côté de l’adresse), autorise les notifications, puis recharge la page.</div>'+m;
 if(!FA.on)return m+'<button class="fa-go" data-fac="on"'+(FA.run?' disabled':'')+'>'+(FA.run?'Un instant…':'Me prévenir sur ce téléphone')+'</button><div class="small">Une alerte quand un de tes joueurs marque ou ne joue pas. Tu peux les couper quand tu veux.</div>';
-return m+'<details class="fa-d"'+(FA.pli?' open':'')+'><summary>Alertes activées sur ce téléphone</summary>'+faTg('but','Il a marqué')+faTg('abs','Il ne joue pas (NHL et foot)')+faTg('nuit','Me réveiller aussi la nuit, de minuit à 8 h')+'<div class="small">'+(FA.opt.nuit?'Tu seras prévenu tout de suite, même la nuit.':'La nuit, ton téléphone reste silencieux : tu reçois un résumé le matin.')+' Une alerte peut arriver avec une ou deux minutes de retard.</div><button class="fa-s" data-fac="off">Couper les alertes</button></details>';}
+return m+'<details class="fa-d"'+(FA.pli?' open':'')+'><summary>Alertes activées sur ce téléphone</summary>'+faTg('but','Il a marqué (basket : tous les 10 points)')+faTg('abs','Il ne joue pas (NHL, NBA et foot)')+faTg('nuit','Me réveiller aussi la nuit, de minuit à 8 h')+'<div class="small">'+(FA.opt.nuit?'Tu seras prévenu tout de suite, même la nuit.':'La nuit, ton téléphone reste silencieux : tu reçois un résumé le matin.')+' Une alerte peut arriver avec une ou deux minutes de retard.</div><button class="fa-s" data-fac="off">Couper les alertes</button></details>';}
 /* l'abonnement du telephone */
 function faU8(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
 function faPeut(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;}
@@ -360,7 +363,7 @@ document.addEventListener('toggle',function(e){if(e.target&&e.target.className==
 window.addEventListener('storage',function(e){if(e.key==='favoris'||e.key==='alertes_opt'){faLit();faRe();}});
 /* aller sur la fiche d'un joueur (accueil, ou en touchant une alerte) */
 function faVa(s,lg,id){if(s!==FAS){location.href=(s==='f'?'/foot/':'/')+'#j='+lg+'-'+id;return;}navGo(lg,s==='h'&&lg==='nhl'?'fiches':'joueurs','p',id);}
-function faHash(){var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{history.replaceState(history.state,'',location.pathname);}catch(e){}if(FAS==='h'&&['nhl','khl','liiga'].indexOf(m[1])<0)return;faVa(FAS,m[1],m[2]);}
+function faHash(){var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{history.replaceState(history.state,'',location.pathname);}catch(e){}if(FAS==='h'&&['nhl','khl','liiga','nba'].indexOf(m[1])<0)return;faVa(FAS,m[1],m[2]);}
 window.addEventListener('hashchange',faHash);window.addEventListener('load',function(){setTimeout(faHash,60);});
 faDeb();
 '''

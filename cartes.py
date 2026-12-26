@@ -64,6 +64,8 @@ COUL2 = {"nhl": {"ANA": "#17181b", "BOS": "#17181b", "BUF": "#ffb81c", "CAR": "#
          "EDM": "#0b2a5e", "FLA": "#041e42", "LAK": "#a2aaad", "MIN": "#a6192e", "MTL": "#1b2a78", "NJD": "#17181b", "NSH": "#041e42", "NYI": "#00539b", "NYR": "#ce1126", "OTT": "#17181b",
          "PHI": "#17181b", "PIT": "#17181b", "SEA": "#68a2b9", "SJS": "#17181b", "STL": "#fcb514", "TBL": "#5b9bd8", "TOR": "#00234b", "UTA": "#17181b", "VAN": "#00205b", "VGK": "#b4975a",
          "WPG": "#ac162c", "WSH": "#041e42"}}
+COUL["nba"] = {"ATL": "#c8102e", "BOS": "#008348", "BKN": "#1c1c1e", "CHA": "#008ca8", "CHI": "#ce1141", "CLE": "#860038", "DAL": "#0064b1", "DEN": "#0e2240", "DET": "#1d428a", "GS": "#fdb927", "HOU": "#ce0e2d", "IND": "#0c2340", "LAC": "#12173f", "LAL": "#552583", "MEM": "#5d76a9", "MIA": "#98002e", "MIL": "#00471b", "MIN": "#266092", "NO": "#0a2240", "NY": "#006bb6", "OKC": "#007ac1", "ORL": "#0077c0", "PHI": "#1d428a", "PHX": "#29127a", "POR": "#e03a3e", "SAC": "#5a2d81", "SA": "#1c1c1e", "TOR": "#d91244", "UTAH": "#4e008e", "WSH": "#002b5c"}
+COUL2["nba"] = {"ATL": "#fdb927", "BOS": "#17181b", "BKN": "#707271", "CHA": "#1d1160", "CHI": "#17181b", "CLE": "#fdbb30", "DAL": "#00285e", "DEN": "#fec524", "DET": "#c8102e", "GS": "#1d428a", "HOU": "#17181b", "IND": "#fdbb30", "LAC": "#c8102e", "LAL": "#fdb927", "MEM": "#12173f", "MIA": "#f9a01b", "MIL": "#0077c0", "MIN": "#0c2340", "NO": "#c8102e", "NY": "#f58426", "OKC": "#ef3b24", "ORL": "#17181b", "PHI": "#ed174c", "PHX": "#e56020", "POR": "#17181b", "SAC": "#63727a", "SA": "#8a9399", "TOR": "#17181b", "UTAH": "#5d9bd3", "WSH": "#e31837"}
 COUL["nhl"]["STL"] = "#2f6fc4"; COUL["nhl"]["MTL"] = "#a5182a"
 
 # ---------------- la carte du jour ----------------
@@ -119,7 +121,7 @@ function sobre(){try{return document.body.classList.contains('calme')||matchMedi
 /* ---------- les couleurs du jour : celles du club de la carte ; acc = on est sur la page d'accueil (les tribunes) ---------- */
 var TN={c1:'#12325a',c2:'#0f1b2d',no:''};
 function teinte(c1,c2,no,acc){var r=document.documentElement.style,k=c1+c2,b=document.body,m;TN={c1:c1,c2:c2,no:no||''};if(teinte.k!==k){teinte.k=k;[['--c1',c1],['--c2',c2],['--t1',encre(c1)],['--t2',encre(c2)],['--p1',encre(c1)==='#fff'?'#ffffff1f':'#0000001c']].forEach(function(z){r.setProperty(z[0],z[1]);});}
-b.classList.toggle('x-acc',!!acc);var t=acc?c1:(XF?'#a9d793':'#e3edf4');if(teinte.t!==t){teinte.t=t;m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',t);}}
+b.classList.toggle('x-acc',!!acc);var t=acc?c1:(XF?'#a9d793':LG==='nba'?'#efdec3':'#e3edf4');if(teinte.t!==t){teinte.t=t;m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',t);}}
 
 /* ---------- les images : une photo, puis la suivante si elle manque, puis le logo ---------- */
 /* ac = photo de match, de = joueur detoure, ph = photo ordinaire, ec = logo */
@@ -183,7 +185,8 @@ o : {at, n, v, q couleur, ph, logo, s petite ligne, ok, g pepite} */
 function xJou(o,i){var P=(o.ph||[]).filter(Boolean),c=doux(o.q);return '<li><button class="x-jo mjo'+(o.ok?' ok':'')+'" '+(o.at||'')+' style="--n:'+(i||0)+';--q:'+c+';--qs:'+fonce(c,clair(c)?.86:.72)+'"><span class="x-fo'+(P[0]?(xTy(P[0])==='ph'?' ro':''):'')+'">'+xImg(P,o.logo)+'</span><b'+(xLong(o.n,8)?' class="lo'+(xLong(o.n,11)?' tl':'')+'"':'')+'><span>'+xNom2(o.n)+(o.g?' '+GEM:'')+'</span></b><em>'+xPc(o.v)+'</em>'+(o.s?'<small>'+o.s+'</small>':'')+'</button></li>';}
 
 /* ---------- le bilan : le palet (ou le ballon) s'arrete au bon % ---------- */
-function xBar(o){var r=o.v==null;return '<'+(o.at?'button':'div')+' class="x-bl" '+(o.at||'')+'><span class="x-bh"><span><b>'+o.t+'</b><small>'+(o.s||'')+'</small></span>'+(r?'':'<em>'+xPc(o.v)+'</em>')+'</span>'+(r?'':'<span class="x-jg" style="--x:'+Math.max(0,Math.min(100,+o.v||0))+'%"><i></i><u>'+(XF?BAL:'')+'</u></span>')+'</'+(o.at?'button':'div')+'>'+(o.h||'');}
+function xBa(){return XF?BAL:'';}
+function xBar(o){var r=o.v==null;return '<'+(o.at?'button':'div')+' class="x-bl" '+(o.at||'')+'><span class="x-bh"><span><b>'+o.t+'</b><small>'+(o.s||'')+'</small></span>'+(r?'':'<em>'+xPc(o.v)+'</em>')+'</span>'+(r?'':'<span class="x-jg" style="--x:'+Math.max(0,Math.min(100,+o.v||0))+'%"><i></i><u>'+xBa()+'</u></span>')+'</'+(o.at?'button':'div')+'>'+(o.h||'');}
 
 /* ---------- la surfaceuse (ou la tondeuse) passe et laisse la nouvelle page : elle est deja la, dessous, on n'attend pas ---------- */
 function xEngin(){var a=TN.c1,b=TN.c2;return XF?'<svg viewBox="0 0 250 150"><path d="M40 104V74q0-9 9-9h62l12-30q3-8 12-8h8v10h-6l-10 28h58q22 0 24 22v17z" fill="'+a+'"/><path d="M52 104V84h58v20z" fill="'+b+'"/><path d="M92 62h34v-8H98q-6 0-6 8zM84 34h12v28H84z" fill="#12171c"/><circle cx="106" cy="20" r="11" fill="#f1c7a3"/><path d="M94 18q12-20 24 0z" fill="'+b+'"/><path d="M94 32h26v24H94z" fill="'+b+'"/><path d="M118 100h70v14h-70z" fill="#2c3640"/><circle cx="66" cy="112" r="24" fill="#12171c"/><circle cx="66" cy="112" r="10" fill="#dfe8ee"/><circle cx="196" cy="118" r="17" fill="#12171c"/><circle cx="196" cy="118" r="7" fill="#dfe8ee"/></svg>'

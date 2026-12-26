@@ -45,9 +45,16 @@ var SMC=[[/^(\d+).% de chances de plus/,function(m){return +m[1]>=25?'match bien
 function smEq(c){return XF?tn(c):(S.eq&&S.eq[c]?vVille(c):c);}
 function smMot(t){t=String(t||'');var v=+((t.match(/\(\+(\d+).%\)\s*$/)||[])[1]||0);t=t.replace(/\s*\([+−-]\s*\d+.%\)\s*$/,'').trim();for(var i=0;i<SMC.length;i++){var m=t.match(SMC[i][0]);if(m)return [typeof SMC[i][1]==='string'?SMC[i][1]:SMC[i][1](m,v),SMC[i][2]||1];}return [t,1];}
 function smMaj(s){s=String(s||'');return s.charAt(0).toUpperCase()+s.slice(1);}
-function smListe(s){return String(s||'').replace(/^.*?Pépite du site\s*:\s*/,'').split(/,\s+|\s+et\s+(?!il )/).filter(Boolean);}
+function smListe(s){return String(s||'').replace(/^.*?Pépite du site\s*:\s*/,'').replace(/^\d+.% de chances ce soir contre \d+.% d.habitude(?: \((.*)\))?$/,'$1').split(/,\s+|\s+et\s+(?!il )/).filter(Boolean);}
 /* une phrase entiere du serveur -> [[signe, texte]...] ; rien si elle ne parle que du calcul */
-var SMP=[[/Pépite du site : (.+)/,function(m){return smListe(m[1]).map(function(t){var z=smMot(t);return [z[1],z[0]];});}],
+var SMP=[[/Pépite du site : (\d+).% de chances ce soir contre (\d+).% d.habitude(?: \((.*)\))?/,function(m){return smListe(m[3]).map(function(t){return [1,smMot(t)[0]];}).concat([[1,m[1]+' % ce soir, contre '+m[2]+' % d’habitude']]);}],
+[/^On attend (\d+,\d) (\S+(?: à 3 points)?) de lui ce soir(?: \(sa moyenne : (\d+,\d))?/,function(m){var a=+m[1].replace(',','.'),b=m[3]?+m[3].replace(',','.'):a;return [[a>=b*1.03?1:(a<b*.97?-1:0),'on attend '+m[1]+' '+m[2]+' de lui'+(m[3]?', sa moyenne est '+m[3]:'')]];}],
+[/^Ses (\d+) derniers matchs : (.+?)\. Au moins (\d+) : (\d+) fois sur (\d+)/,function(m){return [[0,'il a fait '+m[3]+' ou plus '+(m[4]===m[5]?'à chacun de ses '+m[5]+' derniers matchs':'dans '+m[4]+' de ses '+m[5]+' derniers matchs')]];}],
+[/^Ce soir : (.+)/,function(m){return m[1].split(', ').map(function(t){t=t.trim();return [/moins|solide|lent|extérieur|2e match|retour|déséquilibré/.test(t)?-1:1,t];});}],
+[/^Variante plus sûre : (.+?) est proposé plus haut pour (\d+) (.+?), ici (\d+) suffi/,function(m){return [[1,'il suffit de '+m[4]+' '+m[3]+', au lieu de '+m[2]]];}],
+[/^Il suffit que l.un des deux marque (\d+) points ou plus : (.+)/,function(m){return [[1,'il suffit que l’un des deux marque '+m[1]+' points : '+m[2]]];}],
+[/^Score attendu : (\S+) (\d+), (\S+) (\d+)/,function(m){return [[+m[2]>+m[4]?1:-1,'score attendu : '+smEq(m[1])+' '+m[2]+', '+smEq(m[3])+' '+m[4]]];}],[/^Absents en face : (.+)/,function(m){return [[1,'absents en face : '+m[1]]];}],
+[/Pépite du site : (.+)/,function(m){return smListe(m[1]).map(function(t){var z=smMot(t);return [z[1],z[0]];});}],
 [/^Ce qui fait monter ses chances : (.+)/,function(m){return smListe(m[1]).map(function(t){return [1,smMot(t)[0]];});}],[/^Ce qui le freine : (.+)/,function(m){return smListe(m[1]).map(function(t){return [-1,smMot(t)[0]];});}],
 [/^Cette saison[^:]* : (.+?) dans (\d+) de ses (\d+) matchs[^·]*(?:· (\d+) sur ses (\d+) derniers)?/,function(m){return [+m[2]===0?[0,'pas encore réussi cette saison, en '+m[3]+' matchs']:[0,'Cette saison : '+m[1]+' dans '+m[2]+' matchs sur '+m[3]+(m[4]!=null?', dont '+m[4]+' des '+m[5]+' derniers':'')]];}],
 [/(\d+) matchs de suite avec au moins 1 point contre ([^(]+)/,function(m){return [[1,'au moins 1 point à chacun de ses '+m[1]+' derniers matchs contre '+smEq(m[2].trim())]];}],
@@ -58,7 +65,7 @@ var SMP=[[/Pépite du site : (.+)/,function(m){return smListe(m[1]).map(function
 [/^Titulaire dans la composition/,[[1,'commence le match, c’est officiel']]],[/^Il tire les penaltys/,[[1,'tire les penaltys de son équipe']]],[/^Son équipe devrait marquer beaucoup \((\d+)[,.]?(\d?)/,function(m){return [[1,'son équipe devrait marquer environ '+Math.round(+(m[1]+'.'+(m[2]||0)))+' buts']];}],
 [/^Il suffit qu.UN des deux marque : (.+?) →/,function(m){return [[1,'il suffit que l’un des deux marque : '+m[1]]];}],[/n.existe pas sur tous les sites/,[[-1,'ce pari n’existe pas sur tous les sites']]],
 [/^(Variante plus sûre|Un but ou une passe)/,[[1,'un but ou une passe suffit']]],
-[/^Le site voit (.+) gagner contre (.+?) dans (\d+) % des cas \((.+?)\)/,function(m){var L=[+m[3]>=50?[1,smEq(m[1])+' est plus fort sur le papier']:[-1,smEq(m[1])+' n’est pas favori : c’est une surprise à tenter'],[0,/90 minutes/.test(m[4])?'seules les 90 minutes comptent, pas la prolongation':'la prolongation et les tirs au but comptent aussi']];return L;}],
+[/^Le site voit (.+) gagner contre (.+?) dans (\d+) % des cas \((.+?)\)/,function(m){var L=[+m[3]>=50?[1,smEq(m[1])+' est plus fort sur le papier']:[-1,smEq(m[1])+' n’est pas favori : c’est une surprise à tenter'],[0,/90 minutes/.test(m[4])?'seules les 90 minutes comptent, pas la prolongation':(!XF&&LG==='nba'?'la prolongation compte aussi':'la prolongation et les tirs au but comptent aussi')]];return L;}],
 [/^Match nul : (\d+) %/,function(m){return [[-1,'un match nul fait perdre le pari, et ça arrive '+smFois(+m[1]).t]];}],[/^(.+) ne perd pas : victoire/,function(m){return [[1,m[1]+' n’a pas besoin de gagner : un match nul suffit'],[0,'seules les 90 minutes comptent, pas la prolongation']];}],
 [/^Buts attendus : (.+?) (\d+,\d) – (\d+,\d) (.+)/,function(m){var a=+m[2].replace(',','.'),b=+m[3].replace(',','.');return Math.abs(a-b)<.25?[]:[[a>b?1:-1,smEq(m[1])+' devrait marquer '+(a>b?'plus':'moins')+' de buts que '+smEq(m[4])]];}],
 [/^Risque (faible|moyen|élevé)/,function(m){return [[m[1]==='faible'?1:(m[1]==='moyen'?0:-1),'risque de surprise '+m[1]]];}],
@@ -92,6 +99,7 @@ ligne:['Bien placé dans son équipe','Joue avec les remplaçants'],sit:['Match 
 function smFx(k,v){return (SMF[k]||[])[v>0?0:1]||'';}
 
 /* les titres des groupes de « Tous les paris » */
+function smSec(k){return SMS[k];}
 var SMS={surs:'Les plus grosses chances de passer. Petite cote, donc petit gain.',buteurs:'Il suffit que le joueur marque un but.',dec2:'Il faut 2 buts ou passes dans le même match.',serie:'Ils ont réussi leurs derniers matchs contre cette équipe. C’est déjà compté dans leur %.',
 var:'Des paris plus souples : l’un des deux marque, une équipe gagne, un but ou une passe suffit.',c2:'Passe environ 1 fois sur 2. 5 € donnent à peu près 10 €.',c3:'Passe environ 1 fois sur 3. 5 € donnent à peu près 15 €.',c4:'Passe 1 fois sur 4 ou moins. Gros gain, mais ça rate souvent.'};
 

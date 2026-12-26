@@ -14,10 +14,12 @@ def bilan(lignes, ligues, rejeu=None, debut="", auj="", nom_eq=None, sport="h"):
     """lignes : (ligue, jour, pid, nom, equipe, adversaire, domicile, %but, %passe, %point, buts, passes, a joue, pepite, vrai), la plus recente d'abord.
     -> par ligue ("*" = toutes) : v = pepites annoncees avant le match, r = matchs rejoues, [suivies, passees, somme des % annonces] par type."""
     T = {}; D = {}; A = []; nb = 0; ne = nom_eq or (lambda lg, e: e)
-    for lg, jour, pid, nom, eq, opp, dom, pb, pa, pp, g, a, jou, pep, vrai in lignes:
+    for lg, jour, pid, nom, eq, opp, dom, pb, pa, pp, g, a, jou, pep, vrai, *ex in lignes:
+        ex = ex[0] if ex else {}; ok_ = ex.get("ok") or {}      # NBA : la ligne apporte ses propres mots
         g, a, pep = int(g or 0), int(a or 0), int(pep or 0); P = []
         for (k, bit), v, ok in zip(BITS, (pb, pa, pp), (g > 0, a > 0, g + a > 0)):
             if not pep & bit: continue
+            if ex: ok = bool(ok_.get(k))
             P.append([k, int(round(float(v or 0))), 1 if ok else 0])
             if jou == 1:
                 for c in (lg, "*"):
@@ -25,6 +27,7 @@ def bilan(lignes, ligues, rejeu=None, debut="", auj="", nom_eq=None, sport="h"):
                     z[0] += 1; z[1] += 1 if ok else 0; z[2] += float(v or 0)
         if not P: continue
         x = {"lg": lg, "id": str(pid), "n": nom or "?", "eq": ne(lg, eq), "op": ne(lg, opp), "do": 1 if dom else 0, "p": P, "c": eq}
+        if ex: x["w"] = ex.get("w") or {}; x["f"] = ex.get("f") or ""
         if jou is None:
             if jour >= auj and len(A) < 200: A.append(dict(x, d=jour, p=[[k, v] for k, v, _o in P]))
         elif jou == 1 and jour >= debut and nb < MAX_J:
@@ -51,7 +54,7 @@ def court(B):
         else: L = []
         P = [p for x in L for p in x["p"]]
         out[lg] = {"v": _som(T["v"]), "r": _som(T["r"]), "d": J["d"] if L else "", "n": len(P), "ok": sum(p[2] for p in P), "j": [x["n"] for x in L if any(p[2] for p in x["p"])][:6],
-                   "w": [[x["id"], x["n"], x["c"], next(p[0] for p in x["p"] if p[2])] for x in L if any(p[2] for p in x["p"])][:6]}
+                   "w": [[x["id"], x["n"], x["c"], next(p[0] for p in x["p"] if p[2])] + ([x["w"].get(next(p[0] for p in x["p"] if p[2])) or ""] if x.get("w") else []) for x in L if any(p[2] for p in x["p"])][:6]}
     return {"ok": True, "s": B["s"], "l": out}
 def _som(m): return [sum(z[0] for z in m.values()), sum(z[1] for z in m.values()), round(sum(z[2] for z in m.values()), 1)]
 
@@ -103,18 +106,18 @@ function som(m){var s=[0,0,0];['b','a','p'].forEach(function(k){for(var i=0;i<3;
 function plus(a,b){var o={};['b','a','p'].forEach(function(k){o[k]=a[k].map(function(v,i){return v+b[k][i];});});return o;}
 function jour(d){var x=new Date(d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});return F?x.charAt(0).toUpperCase()+x.slice(1):'Soirée du '+x;}
 function s(n){return n>1?'s':'';}
-function fait(x){var L=[];if(x.g)L.push(x.g+' but'+s(x.g));if(x.a)L.push(x.a+' passe'+s(x.a));return L.join(', ');}
+function fait(x){var L=[];if(x.f)return x.f;if(x.g)L.push(x.g+' but'+s(x.g));if(x.a)L.push(x.a+' passe'+s(x.a));return L.join(', ');}
 function ligne(x,av){var li=el('li'),num=/^\d{1,14}$/.test(x.id),a=el(num?'a':'div');if(num)a.href=(F?'/foot/':'/')+'#j='+x.lg+'-'+x.id;var g=el('div'),n=(B.lgs.filter(function(l){return l[0]===x.lg;})[0]||[])[1];
 add(g,el('b','',x.n),el('small','',(x.do?x.eq+' contre '+x.op:x.eq+' chez '+x.op)+(LG==='*'&&n?' · '+n:'')+(!av&&fait(x)?' · '+fait(x):'')));var e=el('div','et');
-x.p.forEach(function(p){e.appendChild(el('span','b'+(!av&&p[2]?' ok':''),(av?'':p[2]?'✓ ':'✗ ')+TY[p[0]]+' '+p[1]+NB+'%'));});return add(li,add(a,g,e));}
+x.p.forEach(function(p){e.appendChild(el('span','b'+(!av&&p[2]?' ok':''),(av?'':p[2]?'✓ ':'✗ ')+(x.w&&x.w[p[0]]||TY[p[0]])+' '+p[1]+NB+'%'));});return add(li,add(a,g,e));}
 function chif(t,titre,txt){var d=el('div');return add(d,el('small','',titre),el('strong','',pc(t)),el('p','',mil(t[1])+' passée'+s(t[1])+' sur '+mil(t[0])),el('small','',txt));}
 function haut(T){var v=som(T.v),r=som(T.r),M=plus(T.v,T.r),t=som(M),c=el('div','gr'),w=el('div','deux');
 if(!t[0])return add(c,el('p','','Aucune pépite terminée pour le moment.'));
 if(v[0])w.appendChild(chif(v,'En vrai, avant le match',v[0]<100?'Encore peu de pépites : ce chiffre va bouger':'Le site annonçait '+Math.round(v[2]/v[0])+NB+'%'));
-if(r[0])w.appendChild(chif(r,'Matchs rejoués'+(F?'':' (NHL)'),'Le site annonçait '+Math.round(r[2]/r[0])+NB+'%'));c.appendChild(w);
+if(r[0])w.appendChild(chif(r,'Matchs rejoués','Le site annonçait '+Math.round(r[2]/r[0])+NB+'%'));c.appendChild(w);
 var q=t[1]?Math.round(t[0]/t[1]):0;if(q>1)c.appendChild(el('p','cl','En clair : environ 1 pépite sur '+q+' passe. Les autres ratent, donc garde de petites mises.'));
 if(r[0])c.appendChild(el('p','m','« Rejoué » : le site refait son calcul sur un ancien match, avec seulement ce qui était connu avant.'));
-var d=el('dl');['b','a','p'].forEach(function(k){var x=M[k];if(x[0])add(d,el('dt','',TY[k]),el('dd','n',mil(x[1])+' sur '+mil(x[0])),el('dd','p',pc(x)));});return add(c,d);}
+var d=el('dl'),N=LG==='*'&&B.t.nba?plus(B.t.nba.v,B.t.nba.r):0;['b','a','p'].forEach(function(k){var x=N?M[k].map(function(v,i){return v-N[k][i];}):M[k];if(x[0])add(d,el('dt','',(LG==='nba'?{b:'Rebonds',a:'Passes',p:'Points'}:TY)[k]),el('dd','n',mil(x[1])+' sur '+mil(x[0])),el('dd','p',pc(x)));});if(N&&som(N)[0]){N=som(N);add(d,el('dt','','NBA'),el('dd','n',mil(N[1])+' sur '+mil(N[0])),el('dd','p',pc(N)));}return add(c,d);}
 function plie(t,L,av){var d=el('details');add(d,el('summary','',t));var u=el('ul');L.forEach(function(x){u.appendChild(ligne(x,av));});return add(d,u);}
 function dessine(){z.textContent='';var ok=function(x){return LG==='*'||x.lg===LG;};
 if(B.lgs.length>1){var ch=el('div','ch');ch.setAttribute('role','group');ch.setAttribute('aria-label','Choisir la ligue');[['*','Tout']].concat(B.lgs).forEach(function(l){var b=el('button','',l[1]);b.type='button';b.setAttribute('aria-pressed',LG===l[0]?'true':'false');b.onclick=function(){LG=l[0];NJ=5;dessine();};ch.appendChild(b);});z.appendChild(ch);}
@@ -123,7 +126,7 @@ var A=B.a.filter(ok);if(A.length)z.appendChild(plie(A.length+' joueur'+s(A.lengt
 var J=B.j.map(function(j){return {d:j.d,l:j.l.filter(ok)};}).filter(function(j){return j.l.length;});
 J.slice(0,NJ).forEach(function(j){var n=0,g=0;j.l.forEach(function(x){x.p.forEach(function(p){n++;g+=p[2];});});var B1=j.l.filter(function(x){return x.p.some(function(p){return p[2];});}),R=j.l.filter(function(x){return B1.indexOf(x)<0;});
 add(z,el('h2','',jour(j.d)),el('p','m',g+' pépite'+s(g)+' passée'+s(g)+' sur '+n+' ('+Math.round(100*g/n)+NB+'%)'+(j.l.every(function(x){return !x.v;})?' · matchs rejoués':'')));
-var u=el('ul');B1.forEach(function(x){u.appendChild(ligne(x));});if(B1.length)z.appendChild(u);if(R.length)z.appendChild(plie('Voir les '+R.length+' joueur'+s(R.length)+' raté'+s(R.length),R));});
+var u=el('ul');B1.forEach(function(x){u.appendChild(ligne(x));});if(B1.length)z.appendChild(u);if(R.length)z.appendChild(plie(R.length>1?'Voir les '+R.length+' joueurs ratés':'Voir le joueur raté',R));});
 if(J.length>NJ){var b=el('button','','Voir les jours d’avant');b.type='button';b.onclick=function(){NJ+=7;dessine();};var w=el('div','ch');w.style.marginTop='18px';z.appendChild(add(w,b));}}
 function lit(){fetch((F?'/foot':'')+'/pepites.json').then(function(r){return r.json();}).then(function(d){if(!d||!d.ok)throw 0;B=d;var m=/^#([a-z0-9]{2,8})$/.exec(location.hash);if(m&&d.lgs.some(function(l){return l[0]===m[1];}))LG=m[1];dessine();}).catch(function(){z.textContent='';z.appendChild(el('p','m','Les pépites ne sont pas disponibles pour le moment. Nouvel essai dans un instant…'));setTimeout(lit,8000);});}
 lit();})();

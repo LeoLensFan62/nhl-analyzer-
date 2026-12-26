@@ -132,7 +132,7 @@ if(t.closest('[data-cax]'))return caFerme();if((x=t.closest('[data-cad]'))){if(!
 document.addEventListener('keydown',function(e){if(e.key==='Escape')caFerme();});
 function caId(){CAN++;return Date.now().toString(36)+Math.random().toString(36).slice(2,6)+CAN;}
 function prTx(h){var d=document.createElement('div');d.innerHTML=h;return d.textContent.replace(/\s+/g,' ').trim();}
-function caLg(b){var g=caGain(b),p=String(b.d).split('-');return '<button class="ca-i" data-cai="'+esc(b.i)+'"><span class="ca-in"><b>'+esc(b.n)+'</b><small>'+p[2]+'/'+p[1]+' &middot; '+(b.s==='f'?'foot':'hockey')+' &middot; '+caE(b.m)+' à '+(+b.c).toFixed(2).replace('.',',')+'</small></span><span class="ca-ir '+(b.r==='g'?'up':'')+'">'+(b.r?(b.r==='r'?'remboursé':caS(g)):'en attente')+'</span></button>';}
+function caLg(b){var g=caGain(b),p=String(b.d).split('-');return '<button class="ca-i" data-cai="'+esc(b.i)+'"><span class="ca-in"><b>'+esc(b.n)+'</b><small>'+p[2]+'/'+p[1]+' &middot; '+(b.s==='f'?'foot':(b.lg==='nba'?'basket':'hockey'))+' &middot; '+caE(b.m)+' à '+(+b.c).toFixed(2).replace('.',',')+'</small></span><span class="ca-ir '+(b.r==='g'?'up':'')+'">'+(b.r?(b.r==='r'?'remboursé':caS(g)):'en attente')+'</span></button>';}
 /* la rubrique dans la page Pronos */
 function caHtml(){setTimeout(caMoi,0);if(!CA.rt||Date.now()-CA.rt>300000){CA.rt=Date.now();setTimeout(caRegle,300);}var L=caVis(),T=caTot(L),mo=caJour().slice(0,7),M=caTot(L.filter(function(b){return b.d.slice(0,7)===mo;}));
 var h='<h2 id="ca-h">Mes vrais paris</h2><div class="card ca-c">';
