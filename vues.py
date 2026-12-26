@@ -47,7 +47,7 @@ function vPli(k,t,s,fn){k='v-'+k;return '<details class="mpli" data-pli="'+k+'"'
 document.addEventListener('toggle',function(e){var d=e.target,k=d&&d.getAttribute&&d.getAttribute('data-pli');if(k&&k.indexOf('v-')===0&&d.open){PRO_D[k]=1;if(k.indexOf('v-cmp|')===0){var c=k.slice(6);cmpOpen[c]=1;if(!cmpData[c]||Date.now()-(cmpT[c]||0)>60000)cmpLoad(c);}prRe();}},true);
 
 /* ---------- navigation : chaque page est une etape de l'historique du telephone ---------- */
-var VT={matchs:'Matchs',match:'Match',tips:'Pronos',tous:'Tous les paris',bilan:'Bilan',plus:'Plus',mes:'Mes joueurs',equipes:'Équipes',joueurs:'Joueurs','class':'Classement',fiab:'Fiabilité',paris:'Pronos amis',diag:'Diagnostic'};
+var VT={matchs:'Matchs',match:'Match',tips:'Pronos',tous:'Tous les paris',ticket:'Mon ticket',bilan:'Bilan',plus:'Plus',mes:'Mes joueurs',equipes:'Équipes',joueurs:'Joueurs','class':'Classement',fiab:'Fiabilité',paris:'Pronos amis',diag:'Diagnostic'};
 var VRAC={matchs:1,tips:1,bilan:1,plus:1},NV={lg:'nhl',v:'matchs',x:null,i:0,t:'matchs',d:0,p:''},YS={},NVN=0,OV=null,OVF=null;
 function vCopie(o,p){var r={};[o,p||{}].forEach(function(z){Object.keys(z).forEach(function(k){r[k]=z[k];});});return r;}
 function navKey(s){return s.lg+'|'+s.v+'|'+JSON.stringify(s.x||0);}
@@ -67,7 +67,7 @@ try{window.scrollTo(0,y||0);}catch(e){}}
 function navRet(){if(NV.d>0){history.back();return;}var s=vCopie(NV,{v:NV.t,x:null,i:Date.now()*10,d:0,p:''});try{history.replaceState(s,'');}catch(e){}NV=s;navDraw(0);}
 /* appele aussi par les alertes et les favoris */
 function navGo(lg,v,k,x){v=v==='fiches'?'joueurs':(v==='classement'?'class':v);if(!VT[v])v='matchs';navTo(v,k==='p'?{p:String(x)}:(k==='t'?{t:String(x)}:null),lg);}
-function setLeague(l){navTo(VRAC[NV.v]?NV.v:'matchs',null,l);}
+function setLeague(l){navTo(VRAC[NV.v]||NV.v==='ticket'?NV.v:'matchs',null,l);}
 window.addEventListener('popstate',function(e){if(OV){var f=OV;OV=null;f();}
 var s=e.state;if(!s||!s.v||!VT[s.v]){try{history.replaceState(vCopie(NV),'');}catch(er){}return;}
 if(navKey(s)===navKey(NV)){NV=s;return;}
@@ -202,14 +202,14 @@ return h+'<div class="mdeux">'+[a.ext,a.dom].map(function(c){return '<button cla
 function rMatch(){loadPro();var k=(NV.x||{}).m,z=vTrouve(k);if(VMK!==k){VMK=k;VTY='point';VTOUT=0;}
 if(!z){hierLoad();if(LG==='nhl'&&!AV){avSoon();return '<p class="mvide">Chargement du match…</p>';}return '<p class="mvide">'+(HIER[LG]?'Ce match n’est plus affiché.':'Chargement du match…')+'</p>';}
 var a=z.a,m=z.m,e=vEtat(m),X={m:m,e:e,j:z.j,c:vCompte(a,m,z.j),pe:{}},G=vPepM(a,z.j,z.n),n=G.length;G.forEach(function(o){X.pe[o.id]=1;});
-var aP=(a.je||[]).concat(a.jd||[]).some(function(p){return p.point!=null;}),h=vPati(a,z.j,z.n,0,1)+(e||!vFav(a)?'':smMatch(100-Math.round(+a.pd),Math.round(+a.pd),null,vCourt(a.ext),vCourt(a.dom)))+(a.gtl?gtNote(a):'')+vButs(a,X);
+var aP=(a.je||[]).concat(a.jd||[]).some(function(p){return p.point!=null;}),h=vPati(a,z.j,z.n,0,1)+(e||!vFav(a)?'':smMatch(100-Math.round(+a.pd),Math.round(+a.pd),null,vCourt(a.ext),vCourt(a.dom)))+(z.j==='h'?'':pnBtn(a,z.n,e))+(a.gtl?gtNote(a):'')+vButs(a,X);
 if(n)h+='<h2 class="x-gt">'+GEM+(n>1?'Les pépites':'La pépite')+' du match</h2><div class="x-pl'+(G.some(function(o){return xTy(vPho(o.id)||'x.png')==='ph';})?' v':'')+'">'+G.slice(0,4).map(function(o,i){return vOr(o,i,2,'data-pid="'+esc(o.id)+'"');}).join('')+'</div>';
 else if(aP)h+='<p class="x-sub x-np">'+GEM+'Pas de pépite dans ce match.</p>';
 return h+vJoueurs(a,X)+vMatch(a,X);}
 
 /* ---------- la fiche rapide d'un joueur ---------- */
 function vJou(id){id=String(id);if(NV.v==='joueurs'){navTo('joueurs',{p:id});return;}
-withLg(LG,function(){var r=null,z=NV.v==='match'?vTrouve((NV.x||{}).m):null;
+withLg(LG,function(){var r=null,z=NV.v==='match'?vTrouve((NV.x||{}).m):(NV.v==='ticket'&&PNM?vTrouve(PNM):null);
 if(z){[['jd',z.a.dom,z.a.ext,1],['je',z.a.ext,z.a.dom,0],['jxd',z.a.dom,z.a.ext,1],['jxe',z.a.ext,z.a.dom,0]].forEach(function(t){(z.a[t[0]]||[]).forEach(function(p){if(!r&&String(p.id)===id)r={p:p,a:z.a,eq:t[1],opp:t[2],dom:t[3],m:z.m,j:z.j,jour:z.j==='c'?'':z.n};});});}
 if(!r){r=chFind(S,id);if(r&&r.vx)r=null;}
 if(!r){navTo('joueurs',{p:id});return;}
@@ -220,7 +220,7 @@ if(p.ab)h+='<p class="mav">Absent'+(p.bl?' : '+esc(p.bl):'')+'.</p>';
 else h+='<div class="mq">'+VTYP.map(function(t){var o=e&&vOk(t[0],c);return '<div><b>'+q(t[0])+'</b><small>'+(o?'<span class="mok">&#10003; '+t[1]+'</span>':t[1])+'</small></div>';}).join('')+'</div>';
 if(e&&(c[0]||c[1]))h+='<p class="mok">&#10003; '+vFait(c)+(e==='L'?' pour l’instant':'')+'</p>';else if(e==='F')h+='<p class="mg">'+(p.jou===0?'Il n’a pas joué.':'Ni but, ni passe.')+'</p>';
 if(!p.ab&&e!=='F'){if(p.pj!=null&&p.pj<90)h+='<p class="mav">Pas sûr de jouer : '+Math.round(p.pj)+'&nbsp;% de chances d’être sur la glace.</p>';
-h+=smJoueur(p.point,'au moins 1 point');
+h+=smJoueur(p.point,'au moins 1 point')+(r.j==='h'?'':pnFiche(a,r.jour,p,r.eq,e));
 if(p.cf!=null)h+='<p class="mg">'+cfDots(p.cf)+' Confiance '+CFL[p.cf]+((p.cfr||[]).length&&CFR[p.cfr[0]]?' : '+CFR[p.cfr[0]]:'')+'</p>';
 var N=a.nc?NCL:FXL,F=(p.fx||[]).map(function(z){var v=Math.round((z[3]-1)*100);return [smFx(z[0],v)||N[z[0]]||'',v];}).filter(function(z){return z[0]&&z[1];}).sort(function(x,y){return Math.abs(y[1])-Math.abs(x[1]);}).slice(0,5);
 if(F.length)h+='<h2>Ce qui change ses chances de point</h2><ul class="mul">'+F.map(function(z){return '<li><div class="mli bas"><span class="mtx">'+z[0]+'</span><b class="'+(z[1]>0?'mok':'mko')+'">'+(z[1]>0?'+':'&minus;')+Math.abs(z[1])+'&nbsp;%</b></div></li>';}).join('')+'</ul>';}
@@ -239,7 +239,7 @@ function vRes(r){return r==='g'?'<span class="mok">&#10003; Passé</span>':(r===
 function vQui(x){return x.k==='db'&&x.nn?x.nn.map(esc).join(' ou '):(x.k==='dc'||x.k==='v'?prTx(prWho(x)):esc(x.n||'?'));}
 function vPl(x,s){var k=x.mid+'|'+x.pid+'|'+x.k;PRX[k]=x;return vLi('data-prx="'+esc(k)+'"',prTete(x),(x.k==='v'?prNom(x):vQui(x))+(x.pep?' '+GEM:''),(s?s+'<br>':'')+vPari(x)+' · '+prP(x.pe)+'&nbsp;%'+(x.r?' · '+vRes(x.r):smBon(x)),'<span class="mco">'+prC(x.c)+'<small>cote</small></span>');}
 function vPariF(k){var x=PRX[k];if(!x)return;withLg(LG,function(){var h=vHd(vQui(x),vPari(x),prTete(x));
-h+='<p class="mg">'+prMatch(x)+'</p><div class="mq d"><div><b>'+prP(x.pe)+'&nbsp;%</b><small>de chances</small></div><div><b>'+prC(x.c)+'</b><small>'+prCt(x)+'</small></div></div>'+(x.r?'<p>'+vRes(x.r)+'</p>':'')+(prFl(x)||prNv(x)?'<p>'+prFl(x)+prNv(x)+'</p>':'')+smProno(x)+smPourquoi(x);
+h+='<p class="mg">'+prMatch(x)+'</p><div class="mq d"><div><b>'+prP(x.pe)+'&nbsp;%</b><small>de chances</small></div><div><b>'+prC(x.c)+'</b><small>'+prCt(x)+'</small></div></div>'+(x.r?'<p>'+vRes(x.r)+'</p>':'')+(prFl(x)||prNv(x)?'<p>'+prFl(x)+prNv(x)+'</p>':'')+pnProno(x)+smProno(x)+smPourquoi(x);
 var J=x.k==='db'&&x.p2?x.p2.map(function(p,i){return [p,(x.nn||[])[i]];}):(x.k==='v'||x.k==='dc'?[]:[[x.pid,x.n]]);
 h+='<div class="mac">'+J.map(function(z){return '<button class="mbt" data-pid="'+esc(String(z[0]))+'"'+(x.cp?' data-plg="'+esc(x.cp)+'"':'')+'>Voir '+(J.length>1?esc(z[1]||'le joueur'):'toutes ses chances')+'</button>';}).join('')+'</div>';feu(h,x.n);});}
 function vNote(P){var u=P.ub,t=P.fige?'Figés depuis le début du 1er match'+(P.h0?' ('+esc(P.h0)+')':'')+'.':'Mis à jour jusqu’au 1er match'+(P.h0?' ('+esc(P.h0)+')':'')+'.';
@@ -251,7 +251,7 @@ function vProKo(t){return '<h1>'+t+'</h1><p class="mvide">'+(!PRO?'Calcul des pr
 function rTips(){loadPro();var P=PRO,kl=prKl(),h;if(!P||!P.ok||P.charge)return vProKo('Les pronos');
 if(!prTous(P).length&&!tkN(P))return vProT(P,'Les pronos')+'<p class="mvide">Pas de prono pour l’instant. Ils arrivent dès que les prochains matchs sont au programme.</p>'+vPepB();
 var G=vPeps(1).L,v=VPR||(G.length?'g':'s'),tout='<ul class="mul">'+vLi('data-vv="tous"','','Tous les paris du site','Joueur par joueur, du plus sûr à la grosse cote')+'</ul>';
-h=vProT(P,'Les pronos')+vSeg('pr',v,[['g','Pépites'],['s','Sécurité'],['f','Fun']],' msp');
+h=vProT(P,'Les pronos')+pnEntree()+vSeg('pr',v,[['g','Pépites'],['s','Sécurité'],['f','Fun']],' msp');
 if(v==='g')return h+(G.length?'<p class="x-sub">Un petit %, mais une vraie occasion '+(kl?'ce jour-là':'ce soir-là')+'. Ça paie bien, et ça rate plus souvent.'+smLien()+'</p><div class="x-pl'+(G.some(function(o){return xTy(vPho(o.id)||'x.png')==='ph';})?' v':'')+'">'+G.map(function(o,i){var k=o.x?o.x.mid+'|'+o.x.pid+'|'+o.x.k:'';if(k)PRX[k]=o.x;return vOr(o,i,1,k?'data-prx="'+esc(k)+'"':'');}).join('')+'</div>':'<p class="mvide">Pas de pépite dans ces matchs. Elles reviennent dès qu’un petit % a une vraie occasion.</p>')+vPepB()+tout+vNote(P)+VJEU;
 if(v==='s'){var o=pr3(P);return h+'<p class="x-sub">Peu de paris, les plus sûrs. Petit gain, et ça peut quand même rater.'+smLien()+'</p>'+tkCartes(P,'s')+(o.length?'<h2>En un seul pari</h2><ul class="mul mch3">'+o.map(function(z){return vPl(z[1],'<span class="mfg">'+z[0]+'</span>');}).join('')+'</ul>':'')+prVerdict(P)+tout+vPli('how','Comment le site choisit','',function(){return '<p class="mg">Le site part de ses propres %'+(P.tbr||P.vc?', vérifiés en rejouant d’anciens matchs':' et de ce qui passe vraiment dans les matchs déjà suivis')+'. Il écarte les joueurs pas sûrs de jouer.'+(kl&&!XF?'':' Quand Unibet a ouvert ses paris, il fait la moyenne entre son % et celui que suppose la cote.')+' Puis il garde le meilleur rapport entre la chance et la cote.</p>';})+vNote(P)+VJEU;}
 return h+'<p class="x-sub">Que des surprises. Ça rate presque toujours : toute petite mise.'+smLien()+'</p>'+tkCartes(P,'f')+tout+vNote(P)+VJEU;}
@@ -286,13 +286,13 @@ var VBT={p:'Pronos du site',g:'Pépites',f:'Favoris',ts:'Tickets',tf:'Tickets',t
 function vClT(){return 'Classement';}
 function rMes(){return '<h1>Mes joueurs et alertes</h1>'+(typeof FA!=='undefined'&&FA?faHtml().replace('<h2>Mes joueurs</h2>',''):'')+'<button class="mbt" data-vv="joueurs">Chercher un joueur</button>';}
 function rPlus(){var c=document.body.classList.contains('calme'),n=typeof DMN!=='undefined'?DMN:0,ad=typeof ME!=='undefined'&&ME&&ME.admin,L=function(v,b,s){return vLi('data-vv="'+v+'"','',b,s);};
-return '<h1>Plus</h1><ul class="mul">'+L('mes','Mes joueurs et alertes','Être prévenu quand il marque')+L('paris','Pronos entre amis',ME?'Connecté : '+esc(ME.name):'Avec un compte gratuit')+'</ul>'+
+return '<h1>Plus</h1><ul class="mul">'+L('ticket','Mon ticket','Compose un pari pour de faux')+L('mes','Mes joueurs et alertes','Être prévenu quand il marque')+L('paris','Pronos entre amis',ME?'Connecté : '+esc(ME.name):'Avec un compte gratuit')+'</ul>'+
 '<h2>Chercher</h2><ul class="mul">'+L('joueurs','Joueurs',XF?'':'Meilleurs pointeurs, buteurs et passeurs')+L('equipes','Équipes')+L('class',vClT())+'</ul>'+
 '<h2>Aide</h2><ul class="mul">'+vLi('data-sm="1"','','Comment lire un prono ?','Les mots, en simple')+vLi('data-guide="1"','','Comprendre les %','En 2 minutes')+L('fiab','Les % sont-ils justes ?')+vLn('/demande'+(XF?'?foot':''),ad?'Demandes reçues':'Demande à l’admin',n?'<span class="mok">'+n+' nouveau'+(n>1?'x':'')+' message'+(n>1?'s':'')+'</span>':'')+vLn('/mentions'+(XF?'?foot':''),'Mentions légales')+'</ul>'+
 '<h2>Réglages</h2><ul class="mul">'+vLi('data-calme="1" role="switch" aria-checked="'+c+'"','','Mode fluide','Moins d’animations, pour un téléphone lent','<span class="mint'+(c?' on':'')+'"></span>')+vLi('data-reload="1"','','Actualiser le site','','')+'</ul><p class="mg mb">'+(XF?'Hockey':'Foot')+' : touche le nom de la ligue, tout en haut.</p>';}
 
 /* ---------- une seule fonction qui dessine la page demandee ---------- */
-function rVue(v){return v==='matchs'?rJours():v==='match'?rMatch():v==='tips'?rTips():v==='tous'?rTous():v==='bilan'?rBilan():v==='plus'?rPlus():v==='mes'?rMes():v==='fiab'?rFiab():null;}
+function rVue(v){return v==='matchs'?rJours():v==='match'?rMatch():v==='tips'?rTips():v==='tous'?rTous():v==='ticket'?rTicket():v==='bilan'?rBilan():v==='plus'?rPlus():v==='mes'?rMes():v==='fiab'?rFiab():null;}
 /* redessine sans bouger ce qu'on est en train de lire */
 function vPose(c,h,anim){h=typo(h);if(!anim&&c._h===h&&c._v===NV.v&&c.firstChild)return;var j=c.querySelector('.mjrs'),x=j?j.scrollLeft:0,a=document.activeElement,B=null,i=-1,n=0;
 if(!anim&&a&&a!==document.body&&c.contains(a)){B=c.querySelectorAll('button,a,input,summary');n=B.length;for(i=n-1;i>=0;i--)if(B[i]===a)break;}

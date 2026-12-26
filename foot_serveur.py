@@ -3255,7 +3255,7 @@ def _res_pari(_lg0, day, mid, pid, k):
     """Un pari qui n'est plus dans les pronos gardes (le site a change ses choix dans la journee) : resultat lu dans la feuille de match."""
     lg = next((l_ for l_ in E if str(mid) in E[l_].m), None)
     if lg is None: return None
-    if k in ("v", "dc"): return _fvar_regle_res(lg, mid, {"dom": str(E[lg].m[str(mid)].get("h")) == pid[3:], "k": k})
+    if k in ("v", "dc", "n"): return _fvar_regle_res(lg, mid, {"dom": str(E[lg].m[str(mid)].get("h")) == pid[3:], "k": k})
     R = _fpr_res(lg, mid)
     if R == "rep": return "r"
     if R is None: return None
@@ -4270,6 +4270,7 @@ def _fvar_regle_res(lg, eid, x):
     if m.get("st") != "post": return None
     s = _fvar_90(m)
     if s is None: return None
+    if x.get("k") == "n": return "g" if s[0] == s[1] else "p"          # match nul (panier virtuel)
     moi, lui = (s[0], s[1]) if x.get("dom") else (s[1], s[0])
     return "g" if (moi > lui or (x.get("k") == "dc" and moi == lui)) else "p"
 def _fpr_choisir(cands, flt, nmax, deja, par_match=2, cle=None):

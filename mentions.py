@@ -91,7 +91,7 @@ def page(foot=False):
 
 <section id="cookies"><h2>Cookies</h2>
 <p>Le site n’a aucun cookie de publicité ni de suivi. C’est pour cela qu’il ne te demande pas d’accepter.</p>
-<ul><li><b>sid</b> (hockey) et <b>fsid</b> (foot) : ils te gardent connecté à ton compte, 30 jours au plus. Ils n’existent que si tu te connectes.</li><li>Ton téléphone garde aussi quelques réglages : dernière ligue ouverte, dernières recherches, joueurs suivis, carnet, code de ta conversation avec l’admin. Tu peux tout effacer dans les réglages de ton navigateur.</li></ul></section>
+<ul><li><b>sid</b> (hockey) et <b>fsid</b> (foot) : ils te gardent connecté à ton compte, 30 jours au plus. Ils n’existent que si tu te connectes.</li><li>Ton téléphone garde aussi quelques réglages : dernière ligue ouverte, dernières recherches, joueurs suivis, carnet, tickets pour de faux, code de ta conversation avec l’admin. Tu peux tout effacer dans les réglages de ton navigateur.</li></ul></section>
 
 <section id="droits"><h2>Droits d’auteur</h2>
 <p>© @Y @A. Tous droits réservés. Le nom, les textes, la présentation et les calculs propres au site ne peuvent pas être copiés sans accord.</p>

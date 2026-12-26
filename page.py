@@ -1018,6 +1018,8 @@ try:
 except ImportError: pass
 import simple as _si        # les conseils, dits simplement (simple.py)
 CSS=CSS+_si.CSS; JS=_si.JS+JS
+import panier as _pn       # mon ticket : le panier virtuel (panier.py)
+CSS=CSS+_pn.CSS; JS=JS+_pn.JS
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)
 CSS=CSS+_ec.CSS; JS=_ec.JS+JS
 import rapide as _rp        # les photos legeres (rapide.py)
