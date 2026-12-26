@@ -282,8 +282,8 @@ def calcul(d):
     sec.insert(next((i for i, s in enumerate(sec) if s.get("g") == "cotes"), len(sec)), {"k": VAR[0], "t": VAR[1], "s": VAR[2], "p": V})
     out = {"night": d.get("night") or "", "maj": datetime.now(H["FUSEAU"]).strftime("%d/%m %H:%M"), "sec": sec, "nm": nm, "nc": len(C), "att": 0, "lg": "nba", "pps": npp, "vc": H["vc"]}
     if H.get("ub_on"): out["ub"] = dict(etat_ub(), m=1 if ubm else 0, hors=hors)
-    J = [x for x in C if x["pe"] >= 8 and (2.5 if x.get("pep") else 3.0) <= x["c"] <= 10]
-    out["tks"] = H["tickets"].faire([x for x in C if x["pe"] >= 40] + fav, J, victoires(d, True), H["leg"])
+    J = [x for x in C if x["pe"] >= 8 and (H["tickets"].F_PEP if x.get("pep") else 3.0) <= x["c"] <= 10]
+    out["tks"] = H["tickets"].faire([x for x in C if x["pe"] >= H["tickets"].S_PE] + fav, J, victoires(d, True), H["leg"])
     return out
 # ------------------------------------------------------------------ le suivi : ce qu'on annoncait, ce qui est arrive
 def note(p, a, co):

@@ -36,7 +36,7 @@ except ImportError: recap_pep = None
 try: import cartes            # le style « les cartes » : polices et carte du jour (commun avec le hockey)
 except ImportError: cartes = None
 import rapide               # la vitesse : reponse immediate aux visiteurs, photos legeres (commun avec le hockey)
-import tickets              # 3 tickets securite + 3 tickets fun (commun avec le hockey)
+import tickets              # les tickets securite et fun, 3 par cote (commun avec le hockey)
 LIGUES = OrderedDict([
     ("l1",   {"espn": "fra.1", "nom": "Ligue 1", "court": "L1", "pays": "France", "q": 0.85,
               "zones": [(1, 3, "ldc", "Ligue des champions"), (4, 4, "ldcq", "Ligue des champions (qualif.)"), (5, 5, "lde", "Ligue Europa"),
@@ -4127,7 +4127,7 @@ FVAR_DCMIN = 70      # double chance (victoire ou nul) : au moins 70 %
 FVAR_DMIN = 40       # buteur ou passeur : au moins 40 %
 FVAR_VEV = 0.85      # vraie cote Unibet d'un resultat : chance x cote d'au moins 0,85
 OUT_E = (12, 35)     # equipe outsider (tickets fun) : de 12 a 35 % de chances de gagner en 90 minutes
-OUT_J = (2.5, 12.0, 8)      # joueur outsider : pepite a partir de 2,5, sinon cote de 3 a 12, et au moins 8 % de chances
+OUT_J = (tickets.F_PEP, 12.0, 8)      # joueur outsider : pepite a partir de 1,8, sinon cote de 3 a 12, et au moins 8 % de chances
 FVAR_RHO = 0.1       # double chance buteur : petite prudence (les matchs fermes, les 2 ratent ensemble)
 FVAR_LAB = {"db": "Double chance buteur", "v": "Victoire (90 min)", "dc": "Double chance (victoire ou nul)"}
 def _fvar_nom(lg, tid): e = E[lg].eq.get(tid) or {} if lg in E else {}; return str(e.get("nom") or e.get("court") or tid)
@@ -4281,7 +4281,7 @@ def _fpr_choisir(cands, flt, nmax, deja, par_match=2, cle=None):
         if len(out) >= nmax: break
     return out
 def fpr_tickets(J, cands, cn):
-    """3 tickets securite et 3 tickets fun (voir tickets.py)."""
+    """Les tickets securite et fun, 3 par cote (voir tickets.py)."""
     try: UBV = fub_cotes(J) if FUB_ON else {}; fav = _fvar_res(J, UBV, 99); out = _fvar_res(J, UBV, 99, outs=True)
     except Exception as e:
         fav = out = []; print("tickets equipes foot KO", type(e).__name__, e)
@@ -4423,7 +4423,7 @@ def _fpr_jambes(D):
     L = []
     for s in D.get("sec") or []: L += [x for x in s.get("p") or [] if isinstance(x, dict)]
     for _ck, c in _fpr_tks(D): L += [x for x in c.get("legs") or [] if isinstance(x, dict)]
-    return L
+    return list({id(x): x for x in L}.values())          # un meme pari peut servir a plusieurs tickets : une seule fois
 def _fpr_res(lg, eid):
     """Resultat des joueurs d'un match termine : {joueur: (buts, passes, minutes, titulaire)}, ou None si pas encore lisible."""
     m = E[lg].m.get(str(eid)) if lg in E else None
@@ -4537,6 +4537,7 @@ def fpr_bilan():
             tk[2] += 1
             if c.get("r") in ("g", "p"):
                 joue = True; Bc = B["tpp"] if c.get("pep") else B[ck]; Bc["n"] += 1; tk[1] += 1
+                tickets.compte(B, ck, c)
                 if c["r"] == "g": Bc["g"] += 1; tk[0] += 1; Bc["gain"] += float(c.get("cr") or c.get("c") or 1) - 1
                 else: Bc["gain"] -= 1
         if tk[2]: ln["tk"] = tk

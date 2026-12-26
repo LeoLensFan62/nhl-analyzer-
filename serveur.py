@@ -1888,7 +1888,7 @@ try: import pepites as recap_pep      # les pepites qui passent : recapitulatif 
 except ImportError: recap_pep=None
 try: import cartes          # le style « les cartes » : polices, couleurs des equipes, carte du jour
 except ImportError: cartes=None
-import tickets         # 3 tickets securite + 3 tickets fun (hockey et foot)
+import tickets         # les tickets securite et fun, 3 par cote (hockey, NBA et foot)
 _ca_lk=threading.Lock()
 HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes")
 class Store:
@@ -4378,7 +4378,7 @@ VAR_VMIN=55                      # victoire : au moins 55 % (% realiste du favor
 VAR_PMIN=45                      # point du joueur : au moins 45 %
 VAR_VEV=0.85                     # vraie cote Unibet d'une victoire : chance x cote d'au moins 0,85 (les sites de paris se trompent peu sur le vainqueur)
 OUT_E=(20,44)                    # equipe outsider (tickets fun) : de 20 a 44 % de chances de gagner
-OUT_J=(2.5,10.0,8)               # joueur outsider : pepite a partir de 2,5, sinon cote de 3 a 10, et au moins 8 % de chances
+OUT_J=(tickets.F_PEP,10.0,8)     # joueur outsider : pepite a partir de 1,8, sinon cote de 3 a 10, et au moins 8 % de chances
 VAR_RHO=0.1                      # double chance : petite prudence (les soirs sans buts, les 2 buteurs ratent ensemble)
 VAR_LAB={"db":"Double chance buteur","v":"Victoire (prolongation comprise)"}
 RQ_TXT={"fdom":"favori à domicile","fext":"favori à l'extérieur","ecart":"gros écart au classement en sa faveur","inv":"favori moins bien classé que son adversaire",
@@ -4526,7 +4526,7 @@ def _pr_choisir(cands,flt,nmax,deja,par_match=2,cle=None):
         if len(out)>=nmax: break
     return out
 def pr_tickets(d,cands,cn,lg):
-    """3 tickets securite et 3 tickets fun (voir tickets.py)."""
+    """Les tickets securite et fun, 3 par cote (voir tickets.py)."""
     try: fav=_var_v(d,lg,99); out=_var_v(d,lg,99,outs=True)
     except Exception as e:
         fav=out=[]; print("tickets equipes KO",lg,type(e).__name__,e)
@@ -4690,7 +4690,7 @@ def _pr_jambes(D):
     L=[]
     for s in D.get("sec") or []: L+=[x for x in s.get("p") or [] if isinstance(x,dict)]
     for _ck,c in _pr_tks(D): L+=[x for x in c.get("legs") or [] if isinstance(x,dict)]
-    return L
+    return list({id(x):x for x in L}.values())          # un meme pari peut servir a plusieurs tickets : une seule fois
 _pr_fe={}
 def _pr_nuit_cour(lg):
     """La soiree affichee dans l'onglet Matchs de la ligue (sans relancer de lecture)."""
@@ -4832,6 +4832,7 @@ def pr_bilan(lg="nhl"):
             tk[2]+=1
             if c.get("r") in ("g","p"):
                 joue=True; Bc=B["tpp"] if c.get("pep") else B[ck]; Bc["n"]+=1; tk[1]+=1
+                tickets.compte(B,ck,c)
                 if c["r"]=="g": Bc["g"]+=1; tk[0]+=1; Bc["gain"]+=float(c.get("cr") or c.get("c") or 1)-1
                 else: Bc["gain"]-=1
         if tk[2]: ln["tk"]=tk

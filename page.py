@@ -1026,7 +1026,7 @@ try:
     CSS=CSS+_al.CSS; JS=_al.JS+JS; HTML=HTML.replace("</title>","</title>"+_al.TETE,1)
 except ImportError: pass
 try:
-    import tickets as _tk         # les 3 tickets securite et les 3 tickets fun (tickets.py)
+    import tickets as _tk         # les tickets securite et fun, 3 par cote (tickets.py)
     CSS=CSS+_tk.CSS; JS=_tk.JS+JS
 except ImportError: pass
 try:
