@@ -765,7 +765,12 @@ def nc_ok():
         print("nouveau calcul NHL KO",type(e).__name__,e); return False
 def _vc(lg):
     """Version du calcul en service : on n'apprend (et on ne juge) que sur les pronostics faits avec elle."""
-    return NC_V if lg=="nhl" and nc_ok() else 1
+    return NC_V if (nc_ok() if lg=="nhl" else kl_ok(lg)) else 1
+def kl_ok(lg):
+    """Le nouveau calcul KHL ou Liiga est-il pret ? (la memoire est lue au 1er appel)"""
+    try: return kl_memoire is not None and lg in kl_memoire.LGS and kl_memoire.charge(lg)
+    except Exception as e:
+        print("nouveau calcul KO",lg,type(e).__name__,e); return False
 def nc_effectif(t):
     """Effectif officiel d'une equipe (fiches joueurs, relues toutes les 6 h) : {id: {n, p}}, ou None s'il n'est pas encore lu."""
     R_=_ros.get(t)
@@ -829,20 +834,55 @@ def nhl_neuf(dom,ext,heure,cl,extra=None,cal=None):
     r=nhl_match.match(dom,ext,x["id"],x["night"],x.get("gt") or 2,x.get("utc"),cl,cal,_blesses_nhl())
     if not r: return None
     r["heure"]=heure; r.update(x); return r
-def nc_preuve(quoi=None):
+def nc_preuve(quoi=None,lg="nhl"):
     """Ce que le nouveau calcul a donne sur des matchs rejoues, jamais vus pendant l'apprentissage (tableaux de l'onglet Fiabilite)."""
-    if not nc_ok(): return None
-    P=nhl_memoire.M.get("P")
+    if _vc(lg)!=NC_V: return None
+    m_=nhl_memoire.M if lg=="nhl" else kl_memoire.M[lg]; P=m_.get("P")
     if not isinstance(P,dict): return None
     if quoi: return P.get(quoi)
-    return dict(P,etu=nhl_memoire.M["E"].nb,jusq=nhl_memoire._iso(nhl_memoire.M["E"].date))
-def _nc_tranche(k,v):
+    return dict(P,lg=lg,etu=m_["E"].nb,jusq=nhl_memoire._iso(m_["E"].date) if lg=="nhl" else m_["E"].date)
+def _nc_tranche(k,v,lg="nhl"):
     """Ligne de la preuve (matchs rejoues) pour ce type de pari et ce % : [de, a, cas, annonce, arrive] ou None."""
-    K_=(nc_preuve("k") or {}).get(k) or {}
+    K_=(nc_preuve("k",lg) or {}).get(k) or {}
     for z in K_.get("tf") or K_.get("tr") or []:
         if z[0]<=v<z[1] or (z[1]>=100 and v>=z[0]): return z
     return None
+def kl_neuf(lg,dom,ext,heure,eq,cl,extra=None,ctx=None):
+    """Analyse d'un match KHL ou Liiga avec le nouveau calcul, ou None (l'ancien calcul prend alors le relais)."""
+    x=extra or {}; ctx=ctx or {}; j_=str(x.get("night") or "")[:10]
+    if not x.get("id") or len(j_)<10 or not kl_ok(lg): return None
+    num=lambda c: str((eq.get(c) or {}).get("id") or "").split(":")[0]
+    noms={t:{str(p["id"]):(p.get("nom") or "?",1 if p.get("pos")=="D" else 0) for k in ("sk","sx") for p in (cl.get(t) or {}).get(k) or [] if p.get("id") and p.get("pos")} for t in (dom,ext)}
+    off=None
+    if lg=="liiga" and liiga is not None:
+        o=liiga.composition(x["id"],x.get("utc"))      # publiee un peu avant le match : les joueurs annonces, et leur ligne
+        if o: off={dom:o[0],ext:o[1]}
+    r=kl_match.analyse(kl_memoire.M[lg]["E"],dom,ext,num(dom),num(ext),j_,int(j_[:4])+(1 if int(j_[5:7])>=7 else 0),ctx.get("rd"),ctx.get("re"),noms,off,scores_probables)
+    if not r: return None
+    for k,c in (("gd",dom),("ge",ext)): r[k]=(cl.get(c) or {}).get("g")
+    r["heure"]=heure; r.update(x); return r
+def _kl_khl():
+    """Les matchs KHL lus par le site (35 derniers jours), pour la memoire du nouveau calcul."""
+    d=_kc.get("d")
+    if not d: return None
+    L=[]; T=d.get("tid") or {}
+    for g in d.get("games") or []:
+        h,a=T.get(g["dom"]),T.get(g["ext"]); j_=kday(g["t"])
+        if not h or not a: continue
+        gh,ga=int(g["sd"] or 0),int(g["se"] or 0)
+        if g.get("fin")=="SO": gh,ga=(gh-1,ga) if gh>ga else (gh,ga-1)      # but des tirs au but : ne compte pas
+        L.append({"id":g["id"],"t":g["t"],"jour":j_,"an":int(j_[:4])+(1 if int(j_[5:7])>=7 else 0),"h":h,"a":a,"gh":gh,"ga":ga,"fini":g["st"]=="finished"})
+    return {"auj":kday(time.time()),"L":L}
+def kl_apres(lg):
+    """La memoire vient de lire de nouveaux matchs : les analyses sont refaites au prochain passage."""
+    if lg=="khl": _kc["t"]=min(_kc["t"],time.time()-_kc["ttl"]+20)
+    elif liiga is not None: liiga._lc["t"]=0.0
 def analyse_match(dom,ext,heure,eq,cl,extra=None,ctx=None,lg="nhl"):
+    if lg!="nhl":
+        try: r=kl_neuf(lg,dom,ext,heure,eq,cl,extra,ctx)
+        except Exception as e:
+            r=None; print("nouveau calcul KO",lg,dom,ext,type(e).__name__,e)
+        if r: return r
     if lg=="nhl":
         try: r=nhl_neuf(dom,ext,heure,cl,extra,(ctx or {}).get("cal"))
         except Exception as e:
@@ -1136,6 +1176,11 @@ try:      # NHL : calcul appris sur les saisons passees (nhl_calcul.py, nhl_memo
 except Exception as _e:
     nhl_calcul = nhl_memoire = nhl_match = None
     print("Nouveau calcul NHL indisponible (fichiers nhl_*.py absents ?) :", type(_e).__name__, _e)
+try:      # KHL et Liiga : meme chose (kl_calcul.py, kl_memoire.py, kl_match.py, kl_depart.json)
+    import kl_calcul, kl_memoire, kl_match
+except Exception as _e:
+    kl_calcul = kl_memoire = kl_match = None
+    print("Nouveau calcul KHL et Liiga indisponible (fichiers kl_*.py absents ?) :", type(_e).__name__, _e)
 
 # ===================== KHL : etape 1 = test de connexion a l'API de l'appli mobile KHL =====================
 KHL_API="https://khl.api.webcaster.pro/api/khl_mobile"
@@ -2164,7 +2209,7 @@ def fiabilite(lg=None,n=300):
     """Taux de reussite reel du favori annonce, en tout et par tranche de confiance."""
     try:
         if lg: rows=DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL AND lg=? AND COALESCE(vc,1)=? ORDER BY night DESC,created DESC LIMIT ?",(lg,_vc(lg),n),"all")
-        else: rows=DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL AND (lg<>'nhl' OR COALESCE(vc,1)=?) ORDER BY night DESC,created DESC LIMIT ?",(_vc("nhl"),n),"all")
+        else: rows=DB.q("SELECT pd,res FROM prev WHERE res IS NOT NULL AND ((lg='nhl' AND COALESCE(vc,1)=?) OR (lg='khl' AND COALESCE(vc,1)=?) OR (lg='liiga' AND COALESCE(vc,1)=?)) ORDER BY night DESC,created DESC LIMIT ?",(_vc("nhl"),_vc("khl"),_vc("liiga"),n),"all")
     except Exception as e:
         print("fiabilite KO",e); return None
     L=[]
@@ -2268,7 +2313,7 @@ def pj_enregistre(lg,an,eq,nuit):
     for a in an or []:
         mid=a.get("id")
         if not mid: continue
-        gid=_clef({"night":a.get("night") or nuit,"ext":a.get("ext"),"dom":a.get("dom")}); neuf=lg=="nhl" and bool(a.get("nc"))
+        gid=_clef({"night":a.get("night") or nuit,"ext":a.get("ext"),"dom":a.get("dom")}); neuf=bool(a.get("nc"))
         if a.get("ap") or ((lg,gid) in _pj_vu and not neuf): continue
         try:
             dep=datetime.fromisoformat(str(a.get("utc") or "").replace("Z","+00:00"))
@@ -2276,12 +2321,12 @@ def pj_enregistre(lg,an,eq,nuit):
             if neuf:      # NHL : garde a la 1re vue, puis remplace par les derniers % d'avant match (45 puis 15 minutes avant)
                 av_=(dep-datetime.now(timezone.utc)).total_seconds()/60.0; et_=2 if av_<=15 else (1 if av_<=45 else 0)
                 if av_<=45 and _nc_off(a): et_=3      # compositions officielles connues : ce sont les % definitifs
-                if av_<=0 or _pj_etape.get(gid,-1)>=et_: continue
+                if av_<=0 or _pj_etape.get(gid if lg=="nhl" else lg+gid,-1)>=et_: continue
             if datetime.now(timezone.utc)>dep+timedelta(minutes=5): continue   # deja commence : trop tard pour un vrai pronostic
             if a.get("fz") and datetime.now(timezone.utc)<dep-timedelta(minutes=45): continue   # % final pas encore complet : on attend un peu
         except Exception:
             continue
-        pd_=a.get("pd") or 50; n=0; PEP=a.get("pep") or {}; t_=int(time.time()); CT=_ub_cotes_match(mid) if neuf else {}
+        pd_=a.get("pd") or 50; n=0; PEP=a.get("pep") or {}; t_=int(time.time()); CT=_ub_cotes_match(mid) if neuf and lg=="nhl" else {}
         try: C=ctx_ligue(lg,eq)
         except Exception: C={}
         for cote,L in (("d",a.get("jd")),("e",a.get("je"))):
@@ -2311,7 +2356,7 @@ def pj_enregistre(lg,an,eq,nuit):
                 try: DB.q("UPDATE pj SET cx=? WHERE lg=? AND gid=? AND eq=? AND cx IS NULL",(cxj,lg,gid,moi))
                 except Exception as e: print("suivi joueurs contexte KO",lg,e)
         if neuf and n>=20:      # les joueurs sortis de la liste depuis la 1re vue (forfait, remplacant) ne sont plus des pronostics
-            _pj_etape[gid]=et_
+            _pj_etape[gid if lg=="nhl" else lg+gid]=et_
             try: DB.q("DELETE FROM pj WHERE lg=? AND gid=? AND jou IS NULL AND created<?",(lg,gid,t_))
             except Exception as e: print("suivi joueurs menage KO",type(e).__name__)
             if len(_pj_etape)>500: _pj_etape.clear()
@@ -2415,8 +2460,8 @@ def _fin_bilan(FN,i):
 def pepites_hockey():
     """Toutes les pepites gardees avant les matchs (NHL, KHL, Liiga) et leur resultat ; NHL : + la mesure faite sur les matchs rejoues."""
     L=DB.q("SELECT lg,night,pid,nom,eq,opp,dom,COALESCE(fb,pb),COALESCE(fa,pa),COALESCE(fp,pp),g,a,jou,pep FROM pj WHERE pep>0 ORDER BY night DESC LIMIT 20000",(),"all") or []
-    PV=nc_preuve("pep") or {}; j_=datetime.now(FUSEAU)
-    return recap_pep.bilan([tuple(r)+(True,) for r in L],(("nhl","NHL"),("khl","KHL"),("liiga","Liiga")),{"nhl":{k:(z[0],z[2],z[3]) for k,z in PV.items() if z and z[0]}} if PV else None,
+    PV={lg_:{k:(z[0],z[2],z[3]) for k,z in (nc_preuve("pep",lg_) or {}).items() if z and z[0]} for lg_ in ("nhl","khl","liiga")}; PV={k:v for k,v in PV.items() if v}; j_=datetime.now(FUSEAU)
+    return recap_pep.bilan([tuple(r)+(True,) for r in L],(("nhl","NHL"),("khl","KHL"),("liiga","Liiga")),PV or None,
                          (j_-timedelta(days=recap_pep.JOURS)).strftime("%Y-%m-%d"),(j_-timedelta(days=1)).strftime("%Y-%m-%d"),sport="h")
 def fiab_joueurs(lg):
     c=_pj_cache.get(lg)
@@ -3499,7 +3544,7 @@ def _mille(n): return "{:,}".format(int(n)).replace(",","\u202f")
 def _pep_mesure(lg):
     """Ce que le site a deja mesure sur toutes ses pepites (suivi des joueurs) : une phrase pour la case."""
     if _vc(lg)==NC_V:
-        L_=[z for z in (nc_preuve("pep") or {}).values() if z and z[0]]; n=sum(z[0] for z in L_)
+        L_=[z for z in (nc_preuve("pep",lg) or {}).values() if z and z[0]]; n=sum(z[0] for z in L_)
         if n: return " · mesuré sur %s pépites de matchs rejoués : %d\u00a0%% sont passées, on annonçait %d\u00a0%%"%(_mille(n),int(round(sum(z[0]*z[3] for z in L_)/n)),int(round(sum(z[0]*z[2] for z in L_)/n)))
     try: F=fiab_joueurs(lg) or {}
     except Exception: F={}
@@ -3707,7 +3752,7 @@ def _h2_txt(fl,k,opp):
 def _h2_mesure(lg):
     """Ce que le site a deja mesure sur les joueurs en serie (pari « 1 point ou + ») : une phrase pour la section."""
     if _vc(lg)==NC_V:
-        z=(nc_preuve("cro") or {}).get("flamme")
+        z=(nc_preuve("cro",lg) or {}).get("flamme")
         if z: return " · mesuré sur %s cas de matchs rejoués : ils passent %d\u00a0%% du temps, et notre %% annonçait déjà %d\u00a0%%. La série est donc déjà comptée dans leur niveau : elle n'ajoute presque rien"%(_mille(z[0]),int(round(z[2])),int(round(z[1])))
     try: f=(((pr_reel(lg).get("t") or {}).get("p") or {}).get("fl") or {}).get("flp")
     except Exception: f=None
@@ -3756,7 +3801,7 @@ def pr_calib(lg="nhl"):
     _prc[lg]={"d":C,"t":time.time()}; return C
 def pr_tranches(lg="nhl"):
     """Pour la page : par type de pari, ce que nos % de chaque tranche ont vraiment donne (30 cas suivis au moins). NHL, nouveau calcul : matchs rejoues."""
-    if _vc(lg)==NC_V: return {k:[[z[0],z[1],z[3],z[4],z[2]] for z in v.get("tr") or []] for k,v in (nc_preuve("k") or {}).items()}
+    if _vc(lg)==NC_V: return {k:[[z[0],z[1],z[3],z[4],z[2]] for z in v.get("tr") or []] for k,v in (nc_preuve("k",lg) or {}).items()}
     C=pr_calib(lg); out={}
     for k,_f,_i,lab in PR_M:
         L=[]
@@ -3968,25 +4013,28 @@ def _pr_why(p,k,i,R,cb,a_b):
     return w[:5]
 NC_WHY=(("role","joue plus que d'habitude en ce moment"),("def","{adv} concède plus d'occasions que la moyenne"),("eq","son équipe se crée beaucoup d'occasions"),("fat","{adv} a déjà joué hier soir"),("dom","il joue à domicile"),("tal",""))
 NC_WHYM=(("fat","son équipe a déjà joué hier soir"),("def","{adv} concède peu d'occasions"),("role","joue moins que d'habitude en ce moment"),("dom","il joue à l'extérieur"))
+# KHL et Liiga : on connait les buts, pas les occasions ; Liiga : la ligne du joueur, pas ses minutes
+KL_WHY={"def":"{adv} encaisse plus de buts que la moyenne","eq":"son équipe marque beaucoup"}; KL_WHYM={"def":"{adv} encaisse peu de buts"}
+LI_WHY=dict(KL_WHY,role="il joue dans une meilleure ligne que d'habitude"); LI_WHYM=dict(KL_WHYM,role="il joue dans une moins bonne ligne que d'habitude")
 def _nc_tal(p,i):
     """Pourquoi il vaut mieux que ses stats de la saison : des occasions pas converties, sinon son vrai niveau (occasions, passes, saisons passees)."""
     ts=p.get("ts") or []; oc=p.get("oc")
     if i==0 and len(ts)==3 and isinstance(oc,(int,float)) and oc>=ts[0]+2: return "ses occasions valaient %d buts cette saison et il n'en a marqué que %d"%(int(round(oc)),ts[0])
     return "son vrai niveau est meilleur que ses stats de la saison"
 def _nc_pct(v): return ("%d"%round(v)) if v>=10 else ("%.1f"%v).replace(".",",")
-def _nc_why(p,k,i,R,pn,pb,c,ub,lui):
-    """NHL, nouveau calcul : les raisons du prono, en phrases simples et chiffrees."""
+def _nc_why(p,k,i,R,pn,pb,c,ub,lui,lg="nhl"):
+    """Nouveau calcul : les raisons du prono, en phrases simples et chiffrees."""
     w=[]
     if R and (R.get("n") or 0)>=5:
-        n=R["n"]; h=R["h"][i]; s="Cette saison : %s dans %d de ses %d matchs (%d\u00a0%%)"%(PR_VERBE[k],h,n,int(round(100.0*h/n)))
+        n=R["n"]; h=R["h"][i]; s="Cette saison%s : %s dans %d de ses %d matchs (%d\u00a0%%)"%(" (matchs suivis par le site)" if R.get("suivi") else "",PR_VERBE[k],h,n,int(round(100.0*h/n)))
         if R.get("n10",0)>=5: s+=" · %d sur ses %d derniers"%(R["h10"][i],R["n10"])
         w.append(s)
     if ub: w.append("Notre calcul dit %s\u00a0%%, la cote Unibet (%s) suppose %s\u00a0%% : on retient la moyenne des deux"%(_nc_pct(100*pn),("%.2f"%c).replace(".",","),_nc_pct(100*pb)))
     j_=min(i,2); FX={z[0]:z[1+j_] for z in (p.get("fx") or []) if isinstance(z,list) and len(z)>=4}
-    P_=sorted([(FX[q],t) for q,t in NC_WHY if FX.get(q,1)>=1.03],key=lambda z:-z[0])[:3]; M_=sorted([(FX[q],t) for q,t in NC_WHYM if FX.get(q,1)<=0.95],key=lambda z:z[0])[:1]
+    T1,T2={"khl":(KL_WHY,KL_WHYM),"liiga":(LI_WHY,LI_WHYM)}.get(lg,({},{})); P_=sorted([(FX[q],T1.get(q,t)) for q,t in NC_WHY if FX.get(q,1)>=1.03],key=lambda z:-z[0])[:3]; M_=sorted([(FX[q],T2.get(q,t)) for q,t in NC_WHYM if FX.get(q,1)<=0.95],key=lambda z:z[0])[:1]
     if P_: w.append("Ce qui fait monter ses chances : "+", ".join(("%s (+%d\u00a0%%)"%(t.replace("{adv}",str(lui)),int(round((v-1)*100))) if t else _nc_tal(p,i)) for v,t in P_))
     if M_: w.append("Ce qui le freine : %s (\u2212%d\u00a0%%)"%(M_[0][1].replace("{adv}",str(lui)),int(round((1-M_[0][0])*100))))
-    z=_nc_tranche(k,100*pn)
+    z=_nc_tranche(k,100*pn,lg)
     if z and z[2]>=100: w.append("Sur %s cas de matchs rejoués où le site disait %s, c'est passé %d\u00a0%% du temps"%(_mille(z[2]),"%d\u00a0%% ou plus"%z[0] if z[1]>=100 else "%d à %d\u00a0%%"%(z[0],z[1]),int(round(z[4]))))
     if p.get("cf")==2: w.append("Calcul très fiable (confiance élevée)")
     return w[:6]
@@ -4198,7 +4246,7 @@ def pr_candidats(d,now=None,lg="nhl"):
                 if o: vus.add(_ub_norm(o["n"]))
                 if ubm and not o: continue                                  # joueur absent des paris Unibet
                 if not pid: continue
-                if nhl and (p.get("cf") is None or p.get("cf")==0 or p.get("ab") or p.get("mq") or p.get("bl")): continue
+                if (nhl or neuf_) and (p.get("cf") is None or p.get("cf")==0 or p.get("ab") or p.get("mq") or p.get("bl")): continue
                 if neuf_ and int(p.get("pj") or 0)<80: continue      # pas assez sur qu'il joue ce soir
                 nrm=any(int(p.get(f) or 0)>=PR_MIN[k] for k,f,_i,_l in PR_M)
                 pk={k_:v_ for k_,v_ in PEPc.items() if str(v_.get("id"))==pid}      # la pepite du site pour ce match (but, passe ou point)
@@ -4246,9 +4294,9 @@ def pr_candidats(d,now=None,lg="nhl"):
                     if o is not None and pe*c<PR_EVMIN: continue              # Unibet y croit bien plus que le site : pas un bon pari
                     x={"pid":pid,"n":(p.get("nom") or "")[:40],"eq":moi,"opp":lui,"dom":cote=="d","mid":a.get("id"),"h":a.get("heure") or "","utc":a.get("utc") or "",
                        "k":k,"pf":pf,"pe":round(pe*100,1),"p0":round(p0*100,1),"pb":round(pb*100,1),"c":c,"ev":round(pe*c,3) if o is not None or not neuf_ else round(pe**(1-PR_GAMMA),4),"cf":p.get("cf"),"po":"D" if str(p.get("poste") or "").startswith("Def") else "F",
-                       "why":_nc_why(p,k,i,R,p0,pb,c,o is not None,lui) if neuf_ else _pr_why(p,k,i,R,cb,PR_BANDES[j])}
+                       "why":_nc_why(p,k,i,R,p0,pb,c,o is not None,lui,lg) if neuf_ else _pr_why(p,k,i,R,cb,PR_BANDES[j])}
                     if neuf_:
-                        z_=_nc_tranche(k,100*p0)
+                        z_=_nc_tranche(k,100*p0,lg)
                         if z_: x["tb"]=[z_[0],min(z_[1],100),z_[4],z_[2]]; x["tbr"]=1      # tbr : mesure sur des matchs rejoues
                     tr=_rr_txt(RM,k,frr,det)
                     if tr: x["why"]=x["why"][:1]+[tr]+x["why"][1:4]
@@ -4301,7 +4349,7 @@ RQ_TXT={"fdom":"favori à domicile","fext":"favori à l'extérieur","ecart":"gro
 _varf={}
 def _var_fiab(lg):
     """Ce qu'ont vraiment donne les favoris du site, par tranche de % (gardé 30 min). NHL, nouveau calcul : les matchs rejoues."""
-    if _vc(lg)==NC_V: return {z[0]:[int(round(z[2]*z[4]/100.0)),z[2],z[1]] for z in ((nc_preuve("vic") or {}).get("tr") or [])}
+    if _vc(lg)==NC_V: return {z[0]:[int(round(z[2]*z[4]/100.0)),z[2],z[1]] for z in ((nc_preuve("vic",lg) or {}).get("tr") or [])}
     c=_varf.get(lg)
     if c and time.time()-c[0]<1800: return c[1]
     T={}
@@ -5188,6 +5236,12 @@ def nhl_diag():
                 rep["lignes"].append(("Nouveau calcul NHL",("actif : %s matchs étudiés, à jour jusqu'au %s · %d joueurs connus · matchs du soir calculés avec lui : %d sur %d%s%s%s"%(_mille(z_["matchs"]),z_["jusqu_au"],z_["joueurs"],sum(1 for a in an_ if a.get("nc")),len(an_),
                     " · compositions officielles lues : %d"%sum(1 for v in _nc_t["co"].values() if v[1]) if _nc_t["co"] else ""," · "+z_["attend"] if z_.get("attend") else ""," · dernière erreur : "+z_["erreur"] if z_.get("erreur") else "")) if z_.get("ok") else "en panne ("+str(z_.get("erreur"))+") : l'ancien calcul est utilisé"))
         except Exception as e: rep["lignes"].append(("Nouveau calcul NHL",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
+        for lg_,nom_ in (("khl","KHL"),("liiga","Liiga")):
+            try:
+                if kl_memoire is None: rep["lignes"].append(("Nouveau calcul "+nom_,"absent : ajoute kl_calcul.py, kl_memoire.py, kl_match.py et kl_depart.json à côté de serveur.py (l'ancien calcul est utilisé)")); continue
+                ok_=kl_ok(lg_); z_=kl_memoire.etat(lg_); D_=((_kc.get("d") or {}).get("K") if lg_=="khl" else (liiga._lc.get("d") if liiga is not None else None)) or {}; an_=list(D_.get("an") or [])+[g_ for d_ in D_.get("av") or [] for g_ in d_["games"]]; R["calcul_"+lg_]=z_
+                rep["lignes"].append(("Nouveau calcul "+nom_,("actif : %s matchs étudiés, à jour jusqu'au %s · %d joueurs connus · matchs calculés avec lui : %d sur %d%s%s"%(_mille(z_["matchs"]),z_["jusqu_au"],z_["joueurs"],sum(1 for a in an_ if a.get("nc")),len(an_)," · "+z_["attend"] if z_.get("attend") else ""," · dernière erreur : "+z_["erreur"] if z_.get("erreur") else "")) if ok_ else "en panne ("+str(z_.get("erreur"))+") : l'ancien calcul est utilisé"))
+            except Exception as e: rep["lignes"].append(("Nouveau calcul "+nom_,("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
         AUq=fin_auto() or {}; nA=AUq.get("n",0)
         dev=max([abs(x-1) for L_ in (AUq.get("A") or []) for x in L_] or [0])
         rep["lignes"].append(("% final : correction automatique",("%d cas suivis"%nA)+(" · en apprentissage (pas encore de correction)" if dev<0.03 else " · active (jusqu'à %d %% de correction)"%int(round(dev*100)))))
@@ -5315,6 +5369,8 @@ if compos is not None:
     compos.init(req=requests, UA=ESPN_UA, FUSEAU=FUSEAU, getj=getj, NHL=NHL,
                 eq_nhl=lambda: (get_data_cached() or {}).get("eq"), roster_nhl=lambda: players_index()[0],
                 kd=kd, kget=kget, k_cached=k_cached, khl_unwrap=khl_unwrap, liiga=liiga)
+if kl_memoire is not None:
+    kl_memoire.init(req=requests,kv_get=_kv_get,kv_set=_kv_set,apres=kl_apres,jeux={"khl":_kl_khl,"liiga":(liiga.pour_memoire if liiga is not None else (lambda: None))},feuille={"liiga":(lambda g: liiga.feuille(g["S"],g["id"],86400))})
 if nhl_match is not None:
     nhl_memoire.init(getj=getj,kv_get=_kv_get,kv_set=_kv_set,apres=nc_apres)
     nhl_match.init(effectif=nc_effectif,bless_de=_bless_de,cle=_nom_cle,absent=FIN_ABS,doute=FIN_DOUTE,compo=nc_compo,scores=scores_probables,kv_get=_kv_get,kv_set=_kv_set,kv_vide=nc_vide)
@@ -5612,13 +5668,13 @@ class H(http.server.BaseHTTPRequestHandler):
             if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
             if lg not in ("nhl","khl","liiga"): lg="nhl"
             fb=fiab_joueurs(lg)
-            dd=json.dumps({"ok":fb is not None,"f":fb,"pv":nc_preuve() if lg=="nhl" else None}, ensure_ascii=True).encode("utf-8")
+            dd=json.dumps({"ok":fb is not None,"f":fb,"pv":nc_preuve(None,lg)}, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/fiabilite.json"):
             lg=""
             if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
-            fb=fiabilite(lg or None); pv_=nc_preuve() if lg=="nhl" else None
-            dd=json.dumps({"ok":fb is not None,"f":fb,"pv":dict({k_:pv_.get(k_) for k_ in ("vic","nm","etu","jusq","test","nc")},ptop=((pv_.get("k") or {}).get("p") or {}).get("top")) if pv_ else None}, ensure_ascii=True).encode("utf-8")
+            fb=fiabilite(lg or None); pv_=nc_preuve(None,lg) if lg else None
+            dd=json.dumps({"ok":fb is not None,"f":fb,"pv":dict({k_:pv_.get(k_) for k_ in ("vic","nm","etu","jusq","test","nc","lg")},ptop=((pv_.get("k") or {}).get("p") or {}).get("top")) if pv_ else None}, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/standings.json"):
             dd=json.dumps(get_standings_cached(), ensure_ascii=True).encode("utf-8")
@@ -5816,6 +5872,7 @@ try:
         ("Blessés NHL",(compos.nhl_blesses if compos else (lambda: None)),1200,160),
         ("Fiches joueurs NHL",players_index,1800,12 if nhl_match is not None else 100),
         ("Mémoire NHL (matchs terminés)",(nhl_memoire.maj if nhl_match is not None else (lambda: None)),600,75),
+        ("Mémoire KHL et Liiga (matchs terminés)",(kl_memoire.tour if kl_memoire is not None else (lambda: None)),900,200),
         ("Fiches joueurs KHL",k_players_index,1800,140),
         ("Photos légères",photos_legeres,600,35),
         ("Pages foot prêtes",lambda: FOOT.pages_pretes(),lambda: FOOT.pages_pretes_pas(),40),

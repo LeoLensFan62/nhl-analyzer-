@@ -256,6 +256,54 @@ def feuille(S, gid, ttl=20):
     return d
 
 
+# ---------------------------------------------------------------- pour le nouveau calcul (kl_memoire.py)
+def pour_memoire():
+    """Les matchs de la saison (termines ou non), dans la forme que lit la memoire du nouveau calcul. Rien n'est demande a la Liiga si le programme n'est pas deja lu."""
+    d = _lc.get("d")
+    if not d:
+        return None
+    L = []
+    for g in tous(d["S"]):
+        h, a = g.get("homeTeam") or {}, g.get("awayTeam") or {}
+        gh, ga = int(_n(h.get("goals"))), int(_n(a.get("goals")))
+        if "WINNING_SHOT" in str(g.get("finishedType") or ""):      # but des tirs au but : ne compte pas
+            gh, ga = (gh - 1, ga) if gh > ga else (gh, ga - 1)
+        L.append({"id": g.get("id"), "S": g.get("season") or d["S"], "an": int(g.get("season") or d["S"]), "t": g.get("start") or "", "jour": _jour(g.get("start")), "h": str(h.get("teamId") or "").split(":")[0], "a": str(a.get("teamId") or "").split(":")[0],
+                  "gh": gh, "ga": ga, "xh": _n(h.get("expectedGoals")), "xa": _n(a.get("expectedGoals")), "fini": bool(g.get("ended")), "brut": g})
+    return {"auj": datetime.now(H["FUSEAU"]).strftime("%Y-%m-%d"), "L": L}
+
+
+_co = {}
+
+
+def composition(gid, utc):
+    """Composition officielle d'un match qui commence bientot : ({numero: (defenseur, ligne)} domicile, exterieur), ou None.
+    Demandee seulement dans les 80 minutes avant le match (toutes les 5 min), puis plus jamais une fois le match commence."""
+    try:
+        deb = datetime.fromisoformat(str(utc).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
+    now = time.time()
+    k = str(gid)
+    c = _co.get(k)
+    if not (deb - 4800 <= now <= deb + 5 * 3600) or (c and (now >= deb or now - c[0] < 280) and (c[1] or now - c[0] < 280)):
+        return c[1] if c else None
+    r = None
+    try:
+        import kl_memoire
+        L = kl_memoire.compo_liiga(feuille((_lc.get("d") or {}).get("S") or saison(), gid, 240))
+        r = tuple({str(p): (d, li) for c_, p, d, li, _nm in L if c_ == i} for i in (0, 1))
+        if min(len(r[0]), len(r[1])) < 17:      # pas encore publiee en entier
+            r = None
+    except Exception as e:
+        print("composition Liiga KO", gid, type(e).__name__, str(e)[:80])
+    _co[k] = (now, r or (c[1] if c else None))
+    if len(_co) > 60:
+        for v in [v for v, z in _co.items() if now - z[0] > 86400]:
+            _co.pop(v, None)
+    return _co[k][1]
+
+
 # ---------------------------------------------------------------- assemblage
 def _effectifs(ps, codes):
     """Pour chaque equipe : ses meilleurs joueurs, avec leur rythme de buts et de passes."""
