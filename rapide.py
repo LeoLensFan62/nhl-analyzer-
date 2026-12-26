@@ -124,10 +124,12 @@ SRC = {
 MAX_FICHIERS, MAX_FILE, MAX_OCTETS = 2500, 700, 4000000
 _file = deque()
 _dans = {}            # photo dans la file -> 1 si un visiteur l'attend
+PAUSE = 2.5            # entre deux photos preparees d'avance : le petit serveur garde sa force pour les visiteurs
 _ses = [None]
 _abs = {}             # photo qui n'existe pas -> heure
 _v_lk = threading.Lock()
 _v_ev = threading.Event()
+_v_vif = threading.Event()
 _v_th = [None]
 etat = {"faites": 0, "ko": 0, "servies": 0, "attente": 0}
 
@@ -147,6 +149,7 @@ def demande(t, i, vite=True):
                 _dans[k] = 1
                 _file.remove(k)
                 _file.appendleft(k)
+                _v_vif.set()
             return
         if len(_file) >= MAX_FILE:
             return
@@ -155,6 +158,8 @@ def demande(t, i, vite=True):
         if _v_th[0] is None or not _v_th[0].is_alive():
             _v_th[0] = threading.Thread(target=_fil, daemon=True, name="vignettes")
             _v_th[0].start()
+    if vite:
+        _v_vif.set()
     _v_ev.set()
 
 
@@ -209,6 +214,8 @@ def _fil():
     while True:
         with _v_lk:
             k = _file.popleft() if _file else None
+            if not (_file and _dans.get(_file[0])):
+                _v_vif.clear()
             if k is None:
                 _v_ev.clear()
         if k is None:
@@ -221,7 +228,10 @@ def _fil():
         try:
             if not os.path.exists(_nom(*k)):
                 _fait(*k)
-                time.sleep(0.15 if _dans.get(k) else 0.8)
+                if _dans.get(k):
+                    time.sleep(0.15)
+                else:
+                    _v_vif.wait(PAUSE)      # interrompue des qu'un visiteur attend une photo
         except Exception as e:
             etat["ko"] += 1
             _ses[0] = None

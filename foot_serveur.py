@@ -1078,11 +1078,14 @@ def _cache_v(nom, key, fn):
     if len(_VU) > 60: _VU.pop(min(_VU, key=lambda k: _VU[k][1]), None)
     return v, 0
 def _marque(v, vx): return dict(v, vieux=1) if vx and isinstance(v, dict) else v
+PRETES = {"tout": False}       # serveur qui vient de demarrer : on repasse toutes les 40 s jusqu'a ce que les 9 competitions soient pretes
+def pages_pretes_pas(): return 600 if PRETES["tout"] else 40
 def pages_pretes():
     """Calcule a l'avance les pages d'accueil des competitions (appele par le robot) : le premier visiteur ne les attend plus."""
-    accueil()
+    n = 0
     for lg in LG_IDS:
-        if E[lg].sync.get("init"): data_ligue(lg); avenir(lg); time.sleep(0.5)
+        if E[lg].sync.get("init"): data_ligue(lg); avenir(lg); n += 1; time.sleep(1)
+    accueil(); PRETES["tout"] = n == len(LG_IDS)
 def logos_utiles():
     """Les clubs des 9 competitions (pour preparer leurs logos legers), ceux des prochains matchs d'abord."""
     a = aujourdhui(); fin = jour_plus(a, 5); P = []; T = []

@@ -5818,7 +5818,7 @@ try:
         ("Mémoire NHL (matchs terminés)",(nhl_memoire.maj if nhl_match is not None else (lambda: None)),600,75),
         ("Fiches joueurs KHL",k_players_index,1800,140),
         ("Photos légères",photos_legeres,600,35),
-        ("Pages foot prêtes",lambda: FOOT.pages_pretes(),600,90),
+        ("Pages foot prêtes",lambda: FOOT.pages_pretes(),lambda: FOOT.pages_pretes_pas(),40),
         ("Carte du jour",(lambda: [cartes.carte(x) for x in ("nhl","khl","liiga")] if cartes is not None else None),240,170),
         ("Alertes des joueurs suivis",(alertes.tour if alertes is not None else (lambda: None)),(alertes.pas if alertes is not None else 3600),110),
     ])
