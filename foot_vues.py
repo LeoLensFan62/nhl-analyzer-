@@ -38,7 +38,7 @@ function vTeinte(){var o=(S.cj||{})[LG],q=VDEF[LG]||VDEF.l1,c1=q[0],c2=q[1];if(o
 function vClT(){return lgCn(LG)?'Tableau de la coupe':'Classement';}
 function vLigues(){var b=function(l){return '<button data-lgv="'+l.id+'" class="'+(l.id===LG?'on':'')+'" aria-pressed="'+(l.id===LG)+'">'+esc(fNom(l.id))+'</button>';},C=LGS.filter(function(l){return !l.eu&&!l.cn;}),E=LGS.filter(function(l){return l.eu||l.cn;});
 feu(vHd('Choisir une ligue')+'<h2>Championnats</h2><div class="mlgs">'+C.map(b).join('')+'</div><h2>Coupes</h2><div class="mlgs">'+E.map(b).join('')+'</div>'+(S.hk?'<h2>Hockey</h2><div class="mlgs">'+[['nhl','NHL'],['khl','KHL'],['liiga','Liiga']].map(function(z){return '<a href="'+esc(S.hk)+'" data-lgh="'+z[0]+'">'+z[1]+'</a>';}).join('')+'</div>':''),'Choisir une ligue');}
-function navDraw(y,k){volStop();VAN=k||'anim';var s=NV,x=s.x||{};if(s.lg!==LG||!navDraw.ok){navDraw.ok=1;setLg(s.lg);}vue=s.v;selTeam=s.v==='equipes'?(x.t||null):null;selPl=s.v==='joueurs'?(x.p||null):null;render(true);try{window.scrollTo(0,y||0);}catch(e){}}
+function navDraw(y,k){VAN=k||'anim';var s=NV,x=s.x||{};if(s.lg!==LG||!navDraw.ok){navDraw.ok=1;setLg(s.lg);}vue=s.v;selTeam=s.v==='equipes'?(x.t||null):null;selPl=s.v==='joueurs'?(x.p||null):null;render(true);try{window.scrollTo(0,y||0);}catch(e){}}
 /* appele par les alertes, les favoris et les liens de la page */
 function navGo(lg,v,k,x,d){v=v==='classement'?'class':(v==='accueil'||v==='avenir'||v==='live'?'matchs':v);var o={};if(!LGN[lg]||LGN[lg].fd)lg=LG;if(lg!==LG)o.l=lg;
 if(v==='joueurs'&&k==='p'){o.p=String(x);navTo(v,o);return;}if(v==='equipes'&&k==='t'){o.t=String(x);navTo(v,o);return;}

@@ -67,7 +67,7 @@ function T_(t){return EQ[t]||{};}
 function tn(t){var e=T_(t);return e.court||e.nom||e.ab||t;}
 function tnom(t){var e=T_(t);return e.nom||e.court||e.ab||t;}
 function tab(t){var e=T_(t);return e.ab||String(e.court||t).slice(0,3).toUpperCase();}
-function logo(t,cls){var e=T_(t);return e.logo?'<img class="'+(cls||'slogo')+'" src="'+esc(e.logo)+'" data-ab="'+esc(tab(t))+'" alt="" loading="lazy">':'<i class="nl '+(cls||'slogo')+'">'+esc(tab(t))+'</i>';}
+function logo(t,cls){var e=T_(t);return e.logo?'<img class="'+(cls||'slogo')+'" src="'+esc(vig(e.logo))+'" data-ab="'+esc(tab(t))+'" alt="" loading="lazy">':'<i class="nl '+(cls||'slogo')+'">'+esc(tab(t))+'</i>';}
 /* la couleur du club (donnee par ESPN) */
 function coul(t){var c=T_(t).coul;return c?'#'+c:'#2b2a55';}
 function shortN(n){n=String(n||'');var p=n.split(' ');return p.length>1&&n.length>15?p[0].charAt(0)+'. '+p.slice(1).join(' '):n;}
@@ -86,13 +86,16 @@ return fetch(u,{credentials:'same-origin',cache:'no-store',signal:ctl?ctl.signal
 function api(p,b){return fetch(p,{method:b?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().catch(function(){return {ok:false,err:'Réponse illisible.'};});});}
 /* ---------- chargements ---------- */
 var ldg={};
+/* le serveur a repondu tout de suite avec ce qu'il avait : les nouvelles donnees sont pretes dans quelques secondes */
+var BTT={};
+function bientot(k,f){var b=BTT[k]=BTT[k]||{n:0,t:0};if(Date.now()-b.t>60000)b.n=0;if(b.n>=3)return;b.n++;b.t=Date.now();setTimeout(f,3500*b.n);}
 var LDQ={};
 function loadData(lg,d,force){var k=lg+'|'+(d||'');if(ldg[k])return;if(!force&&D[lg]&&Date.now()-(DT[lg]||0)<90000)return;ldg[k]=1;
-jget('data.json?lg='+lg+'&t='+Date.now(),30000).then(function(x){ldg[k]=0;if(!x||!x.ok)return;eqAdd(x.eq);phAdd(x.ph);D[lg]=x;DT[lg]=Date.now();prRe();}).catch(function(){ldg[k]=0;DT[lg]=Date.now()-90000;prRe();});}
+jget('data.json?lg='+lg+'&t='+Date.now(),30000).then(function(x){ldg[k]=0;if(!x||!x.ok)return;eqAdd(x.eq);phAdd(x.ph);D[lg]=x;DT[lg]=Date.now();prRe();if(x.vieux&&!d)bientot('d'+lg,function(){loadData(lg,'',true);});}).catch(function(){ldg[k]=0;DT[lg]=Date.now()-90000;prRe();});}
 /* les matchs et la carte du jour de toutes les competitions (le serveur se reveille : on redemande) */
-function loadAcc(){if(ldg.acc)return;ldg.acc=1;ACCT=Date.now();jget('accueil.json?t='+Date.now(),30000).then(function(x){ldg.acc=0;if(!x||!x.ok)return;eqAdd(x.eq);phAdd(x.ph);cjAdd(x.cj);ACC=x;prRe();}).catch(function(){ldg.acc=0;});}
+function loadAcc(){if(ldg.acc)return;ldg.acc=1;ACCT=Date.now();jget('accueil.json?t='+Date.now(),30000).then(function(x){ldg.acc=0;if(!x||!x.ok)return;eqAdd(x.eq);phAdd(x.ph);cjAdd(x.cj);ACC=x;prRe();if(x.vieux)bientot('acc',loadAcc);}).catch(function(){ldg.acc=0;});}
 function accSoon(){var v=!(S.cj||{})[LG];if(Date.now()-ACCT>(v&&accSoon.n<8?12000:900000)){accSoon.n++;loadAcc();}}accSoon.n=0;
-function loadAv(lg){if(ldg['av'+lg])return;ldg['av'+lg]=1;jget('avenir.json?lg='+lg+'&t='+Date.now(),30000).then(function(x){ldg['av'+lg]=0;if(!x||!x.ok)return;eqAdd(x.eq);phAdd(x.ph);AV[lg]=x.days||[];AVT[lg]=Date.now();prRe();}).catch(function(){ldg['av'+lg]=0;AVT[lg]=Date.now()-240000;if(!AV[lg])AV[lg]=null;});}
+function loadAv(lg){if(ldg['av'+lg])return;ldg['av'+lg]=1;jget('avenir.json?lg='+lg+'&t='+Date.now(),30000).then(function(x){ldg['av'+lg]=0;if(!x||!x.ok)return;eqAdd(x.eq);phAdd(x.ph);AV[lg]=x.days||[];AVT[lg]=Date.now();prRe();if(x.vieux)bientot('av'+lg,function(){loadAv(lg);});}).catch(function(){ldg['av'+lg]=0;AVT[lg]=Date.now()-240000;if(!AV[lg])AV[lg]=null;});}
 function loadMatch(lg,id,cb,force){var k=lg+'|'+id,c=MC[k];if(!force&&c&&Date.now()-c.t<60000){cb(c.m);return;}
 jget('match.json?lg='+lg+'&id='+id+'&t='+Date.now(),30000).then(function(x){if(x&&x.ok&&x.m){eqAdd(x.m.eq);phAdd(x.ph);MC[k]={t:Date.now(),m:x.m};cb(x.m);}else cb(null);}).catch(function(){cb(null);});}
 function loadPidx(cb){if(PIDX){if(cb)cb();return;}if(ldg.pidx){return;}ldg.pidx=1;jget('players.json?t='+Date.now(),40000).then(function(x){ldg.pidx=0;if(!x||!x.ok)return;PIDX=x.p||[];PEQ=x.eq||{};for(var l in PEQ)eqAdd(PEQ[l]);if(cb)cb();sxRefresh();if(vue==='joueurs')render();}).catch(function(){ldg.pidx=0;});}
@@ -507,6 +510,8 @@ try:
 except ImportError: pass
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)
 CSS=CSS+_ec.CSS; JS=_ec.JS+JS
+import rapide as _rp        # les photos legeres (rapide.py)
+JS=_rp.JS+JS
 VCSS=version(CSS); VJS=version(JS)
 def page(obj,inline=False):
     """Page complete. Normalement le style et le script sont des fichiers a part (mis en cache par le telephone)."""

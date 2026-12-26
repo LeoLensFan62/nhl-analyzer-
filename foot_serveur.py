@@ -35,6 +35,7 @@ try: import pepites as recap_pep      # les pepites qui passent (commun avec le 
 except ImportError: recap_pep = None
 try: import cartes            # le style « les cartes » : polices et carte du jour (commun avec le hockey)
 except ImportError: cartes = None
+import rapide               # la vitesse : reponse immediate aux visiteurs, photos legeres (commun avec le hockey)
 import tickets              # 3 tickets securite + 3 tickets fun (commun avec le hockey)
 LIGUES = OrderedDict([
     ("l1",   {"espn": "fra.1", "nom": "Ligue 1", "court": "L1", "pays": "France", "q": 0.85,
@@ -1062,6 +1063,32 @@ def _cache(key, fn, maxn=2500):
         _CA[key] = v
         while len(_CA) > maxn: _CA.popitem(last=False)
     return v
+
+_VU = {}
+def _cache_v(nom, key, fn):
+    """Comme _cache, mais un visiteur recoit tout de suite la version d'avant pendant que la nouvelle se calcule a cote.
+    Renvoie (donnees, 1 si c'est la version d'avant)."""
+    with _CA_lk: pret = key in _CA
+    if not pret and rapide.en_visite():
+        a = _VU.get(nom)
+        if a and time.time() - a[1] < 7200:
+            rapide.a_cote(("foot",) + nom, lambda: _cache_v(nom, key, fn))
+            return a[0], 1
+    v = _cache(key, fn); _VU[nom] = (v, time.time())
+    if len(_VU) > 60: _VU.pop(min(_VU, key=lambda k: _VU[k][1]), None)
+    return v, 0
+def _marque(v, vx): return dict(v, vieux=1) if vx and isinstance(v, dict) else v
+def pages_pretes():
+    """Calcule a l'avance les pages d'accueil des competitions (appele par le robot) : le premier visiteur ne les attend plus."""
+    accueil()
+    for lg in LG_IDS:
+        if E[lg].sync.get("init"): data_ligue(lg); avenir(lg); time.sleep(0.5)
+def logos_utiles():
+    """Les clubs des 9 competitions (pour preparer leurs logos legers), ceux des prochains matchs d'abord."""
+    a = aujourdhui(); fin = jour_plus(a, 5); P = []; T = []
+    for lg in LG_IDS:
+        for m in list(E[lg].m.values()): (P if a <= str(m.get("date") or "") <= fin else T).extend((m["h"], m["a"]))
+    return [str(t) for t in dict.fromkeys(P + T)][:320]
 
 def index(lg):
     L = E[lg]; I = L.idx
@@ -2437,11 +2464,13 @@ def data_ligue(lg, d=None):
         return {"ok": True, "lg": lg, "eu": est_eu(lg), "d": d, "dl": jour_long(d), "auj": d == today,
                 "prev": J[i - 1] if i > 0 else None, "next": J[i + 1] if 0 <= i < len(J) - 1 else None,
                 "m": [carte(lg, m) for m in M], "eq": eq_pub(lg), "cl": safe(classement, lg), "sync": sync_pub(lg), "t": int(time.time())}
-    return _cache(key, go, maxn=2500)
-def avenir(lg):
+    return _marque(*_cache_v(("data", lg, d), key, go))
+def avenir(lg): return avenir_v(lg)[0]
+def avenir_v(lg):
+    """(les matchs a venir, 1 si c'est la version d'avant)"""
     L = E[lg]; today = aujourdhui(); J = jours_ligue(lg)
     d0 = next((x for x in J if x >= today), None)
-    if not d0: return []
+    if not d0: return [], 0
     fin = jour_plus(today, 12)
     M = sorted([m for m in L.m.values() if d0 < m["date"] <= fin and m.get("st") == "pre"], key=lambda m: (m["date"], m.get("utc") or ""))
     key = ("avenir", lg, today, vk(lg), _rq_ver.get(lg, 0))
@@ -2451,7 +2480,7 @@ def avenir(lg):
             if not out or out[-1]["d"] != m["date"]: out.append({"d": m["date"], "dl": jour_long(m["date"]), "m": []})
             out[-1]["m"].append(carte(lg, m, 4))
         return out
-    return _cache(key, go, maxn=2500)
+    return _cache_v(("avenir", lg), key, go)
 def _vers(): return tuple(E[lg].ver for lg in LG_IDS) + tuple(_rq_ver.get(lg, 0) for lg in LG_IDS)
 def _acc_fen():
     """Les matchs des prochains jours, toutes competitions (aujourd'hui et demain, ou 4 jours s'il y en a peu)."""
@@ -2497,7 +2526,7 @@ def accueil_lg(lg):
             x = cnt.setdefault(l2, [0, 0]); x[0] += 1; x[1] += 1 if m.get("st") == "in" else 0
         return dict(_acc_commun(), lg=lg, m=cartes, res=rs, cnt=cnt, fin=fin, dl=jour_long(today), t=int(time.time()),
                     eq={t: {k: v.get(k) for k in ("ab", "nom", "court", "logo", "coul")} for t, v in eqs.items()})
-    return _cache(key, go, maxn=2500)
+    return _marque(*_cache_v(("accl", lg), key, go))
 def accueil(lg=None):
     """Tableau de bord : les matchs des prochains jours dans toutes les competitions (ou dans une seule : lg)."""
     if lg in E: return accueil_lg(lg)
@@ -2510,7 +2539,7 @@ def accueil(lg=None):
             for t in (c["h"], c["a"]): eqs[t] = (E[c["lg"]].eq.get(t) or {})
         return dict(_acc_commun(), m=cartes, fin=fin, dl=jour_long(today), t=int(time.time()),
                     eq={t: {k: v.get(k) for k in ("ab", "nom", "court", "logo", "coul")} for t, v in eqs.items()})
-    return _cache(key, go, maxn=2500)
+    return _marque(*_cache_v(("acc",), key, go))
 LIVE_GARDE = 2.0       # /live.json recalcule au plus toutes les 2 s (partage entre tous les visiteurs)
 _LVC = {"t": 0.0, "d": None}
 _lk_lvc = threading.Lock()
@@ -4820,8 +4849,8 @@ def r_acc(qs):
     return dict(a, ok=True, cj=cartes_jour([lg]) if lg in E else cartes_jour(), ph=photos_pour(_ph_cartes(a.get("m"))))
 @route("/avenir.json")
 def r_avenir(qs):
-    J = avenir(_lg(qs))
-    return {"ok": True, "lg": _lg(qs), "days": J, "eq": eq_pub(_lg(qs)), "ph": photos_pour(_ph_cartes([c for j in J or [] for c in j.get("m") or []]))}
+    J, vx = avenir_v(_lg(qs))
+    return {"ok": True, "vieux": vx, "lg": _lg(qs), "days": J, "eq": eq_pub(_lg(qs)), "ph": photos_pour(_ph_cartes([c for j in J or [] for c in j.get("m") or []]))}
 @route("/live.json")
 def r_live(qs):
     d = live(); v = str(qs.get("v") or "")[:20]
@@ -4876,14 +4905,16 @@ class H(http.server.BaseHTTPRequestHandler):
     def _out(self, b, ct, code=200, cache="no-store", extra=()):
         if isinstance(b, str): b = b.encode("utf-8")
         gz = len(b) > 1200 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
-        if gz: b = gzip.compress(b, 5)
+        if gz: b = rapide.gz(b)
         self.send_response(code); self.send_header("Content-Type", ct)
         if cache: self.send_header("Cache-Control", cache)
         self.send_header("Vary", "Accept-Encoding")
         if gz: self.send_header("Content-Encoding", "gzip")
         for k, v in extra: self.send_header(k, v)
         self.send_header("Content-Length", str(len(b))); self.end_headers()
-        if self.command != "HEAD": self.wfile.write(b)
+        if self.command != "HEAD":
+            try: self.wfile.write(b)
+            except (BrokenPipeError, ConnectionResetError): self.close_connection = True          # le visiteur est parti
     def _asset(self, nom):
         a = asset(nom)
         if a is None:
@@ -4956,7 +4987,9 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.send_response(200); self.send_header("Content-Type", "text/plain"); self.send_header("Content-Length", "0"); self.end_headers()
     def do_GET(self):
+        rapide.visite()
         path = self.path.split("?", 1)[0]
+        if path.startswith("/vig/"): return rapide.repond(self, path)
         if path == "/ping":
             self.send_response(200); self.send_header("Content-Type", "text/plain"); self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok"); return
         if path == "/app.css": return self._asset("css")

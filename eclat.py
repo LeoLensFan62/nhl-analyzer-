@@ -47,9 +47,9 @@ document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&
 CSS = r'''
 .x-oi{--etl:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 0c1.5 13 5 17.5 20 20-15 2.5-18.5 7-20 20-1.5-13-5-17.5-20-20C15 17.5 18.5 13 20 0z' fill='%23fff'/%3E%3C/svg%3E")}
 /* 1. les tribunes : deux projecteurs qui se croisent */
-:root .x-tri::before,:root .x-tri::after{content:"";position:absolute;inset:0;pointer-events:none;background:conic-gradient(from 145deg at 16% -14%,#fff0 0 14deg,#ffffff80 19deg,#fff0 27deg 40deg,#ffffff33 45deg,#fff0 52deg);animation:epro 7s ease-in-out infinite alternate}
-:root .x-tri::after{background:conic-gradient(from 162deg at 86% -16%,#fff0 0 8deg,#ffffff47 13deg,#fff0 21deg 32deg,#ffffff73 37deg,#fff0 45deg);animation-delay:-7s}
-@keyframes epro{0%{opacity:.2}100%{opacity:1}}
+:root .x-tri::before,:root .x-tri::after{content:"";position:absolute;inset:0;pointer-events:none;background:conic-gradient(from 145deg at 16% -14%,#fff0 0 14deg,#ffffff80 19deg,#fff0 27deg 40deg,#ffffff33 45deg,#fff0 52deg);opacity:.8}.anim .x-tri::before,.anim .x-tri::after{animation:epro .6s ease-out}
+:root .x-tri::after{background:conic-gradient(from 162deg at 86% -16%,#fff0 0 8deg,#ffffff47 13deg,#fff0 21deg 32deg,#ffffff73 37deg,#fff0 45deg);opacity:.55}
+@keyframes epro{0%{opacity:.1}60%{opacity:1}}
 :root .x-hr{z-index:3}
 /* la carte du jour : une carte de collection, le cadre et le vernis changent de couleur avec le doigt */
 :root .x-pc{transform:perspective(900px) rotate(-3.5deg) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s ease-out;touch-action:pan-y}
@@ -58,9 +58,9 @@ CSS = r'''
 :root .cj-f .x-fe{height:276px;box-shadow:0 0 0 1.5px #fff}
 :root .cj-f::before{content:"";position:absolute;z-index:1;left:7px;right:7px;bottom:7px;height:86px;border-radius:0 0 10px 10px;background:#fff}
 :root .cj-f .x-ru,:root .cj-f .x-cn{z-index:3}
-:root .cj-f::after{content:"";position:absolute;z-index:2;inset:7px;border-radius:10px;pointer-events:none;background:linear-gradient(112deg,#fff0 40%,#ff8be066 45%,#fff0a066 48%,#ffffff94 50%,#8dffc566 52%,#8fd0ff66 55%,#fff0 60%);background-size:320% 100%;background-position:var(--gx,115%) 0;mix-blend-mode:screen;animation:evern 6.5s ease-in-out infinite}
+:root .cj-f::after{content:"";position:absolute;z-index:2;inset:7px;border-radius:10px;pointer-events:none;background:linear-gradient(112deg,#fff0 40%,#ff8be066 45%,#fff0a066 48%,#ffffff94 50%,#8dffc566 52%,#8fd0ff66 55%,#fff0 60%);background-size:320% 100%;background-position:var(--gx,115%) 0;mix-blend-mode:screen}.anim .cj-f::after{animation:evern .75s ease-in-out .2s}
 :root .x-pc.dgt .cj-f::after{animation:none}
-@keyframes evern{0%,45%{background-position:118% 0}85%,100%{background-position:-18% 0}}
+@keyframes evern{0%{background-position:118% 0}100%{background-position:-18% 0}}
 :root .x-dd b{text-shadow:0 3px 0 #00000026}
 /* 2. l'affiche du soir */
 :root .x-af{position:relative;display:block;width:100%;margin:14px 0 30px;padding:0;border:0;border-radius:22px;background:#fff;color:var(--fg);text-align:left;box-shadow:0 0 0 2px var(--enc),0 9px 0 1px #0f1b2d26,0 18px 30px #0f1b2d33}
@@ -76,17 +76,16 @@ CSS = r'''
 .af-s:has(img.ph)::after{content:"";position:absolute;z-index:2;inset:55% 0 0;background:linear-gradient(90deg,var(--a) 0 44%,var(--z) 56%);-webkit-mask:linear-gradient(#0000,#000);mask:linear-gradient(#0000,#000);opacity:.72}
 .af-s img.ec{width:112px;height:112px;bottom:46px;padding:16px;border-radius:50%;background:#fff}.af-s .ga img.ec{left:22px}.af-s .dr img.ec{right:22px}
 .af-t{position:absolute;z-index:5;left:-6px;top:14px;padding:7px 20px 7px 14px;background:var(--jau);color:#17120a;font:900 21px/.95 var(--ft);text-transform:uppercase;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 50%,100% 100%,0 100%)}
-.af-v{position:absolute;z-index:4;left:45.2%;top:79%;display:grid;place-items:center;width:74px;height:74px;margin:-37px 0 0 -37px;border-radius:50%;background:radial-gradient(circle at 38% 26%,#56616b,var(--pal) 62%);color:#fff;font:900 34px/1 var(--ft);letter-spacing:-.02em;box-shadow:0 0 0 5px #fff,0 6px 0 5px #0000002e,0 0 34px 10px #ffffff80;animation:evs 2.6s ease-in-out infinite}
-@keyframes evs{50%{scale:1.08}}
+.af-v{position:absolute;z-index:4;left:45.2%;top:79%;display:grid;place-items:center;width:74px;height:74px;margin:-37px 0 0 -37px;border-radius:50%;background:radial-gradient(circle at 38% 26%,#56616b,var(--pal) 62%);color:#fff;font:900 34px/1 var(--ft);letter-spacing:-.02em;box-shadow:0 0 0 5px #fff,0 6px 0 5px #0000002e,0 0 34px 10px #ffffff80}
 .fb .af-v{background:radial-gradient(circle at 38% 26%,#fff,#e8eef2 70%);color:#0f1b2d;box-shadow:0 0 0 5px #0f1b2d,0 6px 0 5px #0000002e,0 0 34px 10px #ffffff80}
 .af-b{display:block;padding:12px 14px 14px}
 .af-n{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}.af-n>span{display:grid;grid-template-columns:42px minmax(0,1fr);column-gap:9px;align-items:center}.af-n>span:last-child{grid-template-columns:minmax(0,1fr) 42px}.af-n>span b{grid-column:1/-1;grid-row:1;margin-bottom:5px}.af-n img.lo{grid-row:2;width:42px;height:42px;object-fit:contain}.af-n>span:last-child img.lo{grid-column:2}.af-n em{grid-row:2}.af-n>span:last-child em{grid-column:1;text-align:right}.af-n b{display:block;font:900 20px/.95 var(--ft);text-transform:uppercase;overflow-wrap:anywhere}.af-n em{display:block;margin-top:3px;font:900 38px/.9 var(--ft)}.af-n em small{font-size:.6em}.af-n span:last-child{text-align:right}.af-n i{font-style:normal;font-size:18px;font-weight:800;text-align:center;line-height:1.1}
 .af-j{position:relative;display:flex;gap:4px;height:12px;margin-top:12px}.af-j u{display:block;border-radius:6px;background:var(--a);box-shadow:inset 0 0 0 1px #0f1b2d47}.af-j u+u{background:var(--z)}.af-j u.n{background:#b9c6d0}.af-j u+u.n+u{background:var(--z)}
 .af-w{display:block;margin-top:9px;font-size:16px;font-weight:600;line-height:1.3;text-align:center}
 /* l'arrivee : les deux joueurs entrent chacun de son cote, le VS claque */
-.anim .af-p img{animation:eafg .6s cubic-bezier(.2,1.1,.35,1) both .15s}.anim .af-p.dr img{animation-name:eafd}@keyframes eafg{from{transform:translateX(-110%)}}@keyframes eafd{from{transform:translateX(110%)}}
-.anim .af-v{animation:eafv .45s cubic-bezier(.3,1.7,.5,1) both .55s}@keyframes eafv{from{scale:3;opacity:0}}
-.anim .af-j u{animation:eafj .7s cubic-bezier(.2,.9,.3,1) both .5s}@keyframes eafj{from{flex:0}}
+.anim .af-p img{animation:eafg .34s cubic-bezier(.2,1.1,.35,1) both}.anim .af-p.dr img{animation-name:eafd}@keyframes eafg{from{transform:translateX(-110%)}}@keyframes eafd{from{transform:translateX(110%)}}
+.anim .af-v{animation:eafv .28s cubic-bezier(.3,1.7,.5,1) both .16s}@keyframes eafv{from{scale:2.4;opacity:0}}
+.anim .af-j u{animation:eafj .36s cubic-bezier(.2,.9,.3,1) both .06s}@keyframes eafj{from{flex:0}}
 /* 3. les patinoires et les terrains : lignes, vernis, joueurs plus grands */
 :root .x-pt::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(#ffffff4d,#fff0 34%,#0000 62%,#00000030),radial-gradient(circle at 25% 50%,#0000 24px,#ffffff66 25px 27px,#0000 28px),radial-gradient(circle at 75% 50%,#0000 24px,#ffffff66 25px 27px,#0000 28px)}
 :root .fb .x-pt::after{background:linear-gradient(#ffffff40,#fff0 34%,#0000 62%,#0000002b)}
@@ -96,10 +95,10 @@ CSS = r'''
 /* 4. les pepites : or grave, rayons derriere le joueur, etincelles */
 :root .x-or{background:linear-gradient(112deg,#fff0a8,#ffc727 22%,#fff3b3 34%,#e79a08 58%,#ffe27a 74%,#d98a00);box-shadow:0 6px 0 #a56a0066,0 12px 22px #a56a0047,0 0 0 1px #a56a0055}
 :root .x-oi{overflow:visible;border-radius:12px;background:repeating-radial-gradient(circle at 78% 60%,#fff0 0 8px,#ffffff38 8px 9.5px),linear-gradient(112deg,#ffd95a,#f7b81f 42%,#ffe07a 60%,#f0a818)}
-:root .x-om::before{content:"";position:absolute;right:-2px;bottom:0;width:176px;height:176px;background:repeating-conic-gradient(from 0deg at 50% 50%,#ffffffb3 0 7deg,#fff0 7deg 18deg);-webkit-mask:radial-gradient(circle,#000 20%,#0000 68%);mask:radial-gradient(circle,#000 20%,#0000 68%);animation:erot 26s linear infinite}
-@keyframes erot{to{rotate:360deg}}
-:root .x-oi::before{content:"";position:absolute;z-index:3;inset:-8px;pointer-events:none;background:var(--etl) 96% 3%/22px no-repeat,var(--etl) 52% 88%/14px no-repeat,var(--etl) 60% 12%/12px no-repeat;filter:drop-shadow(0 0 3px #fff);animation:eeti 2.8s ease-in-out infinite;animation-delay:calc(var(--n,0)*-.700s)}
-@keyframes eeti{0%,100%{opacity:.15;scale:.985}50%{opacity:1;scale:1}}
+:root .x-om::before{content:"";position:absolute;right:-2px;bottom:0;width:176px;height:176px;background:repeating-conic-gradient(from 0deg at 50% 50%,#ffffffb3 0 7deg,#fff0 7deg 18deg);-webkit-mask:radial-gradient(circle,#000 20%,#0000 68%);mask:radial-gradient(circle,#000 20%,#0000 68%)}
+:root .x-oi::before{content:"";position:absolute;z-index:3;inset:-8px;pointer-events:none;background:var(--etl) 96% 3%/22px no-repeat,var(--etl) 52% 88%/14px no-repeat,var(--etl) 60% 12%/12px no-repeat;filter:drop-shadow(0 0 3px #fff)}
+.anim .x-oi::before{animation:eeti .8s ease-out}
+@keyframes eeti{0%{opacity:0}35%{opacity:1}65%{opacity:.35}}
 :root .x-ot em{color:#7a1f00;text-shadow:0 1px 0 #fff6cf}
 :root .x-om img.ph{border-width:5px;box-shadow:0 0 0 1.5px #a56a00,0 8px 16px #6b440080}
 /* 5. les joueurs : le podium */
@@ -130,7 +129,7 @@ CSS = r'''
 .x-top small{display:block;overflow:hidden;font-size:16px;line-height:1.15;white-space:nowrap;text-overflow:ellipsis}.x-top b{display:block;margin-top:1px;font:900 21px/.95 var(--ft);text-transform:uppercase}.x-top b.lo{font-size:17px;letter-spacing:-.02em}.x-top b.tl{font-size:16px;letter-spacing:-.04em}.x-top>li:first-child b:not(.lo):not(.tl){font-size:24px}
 .x-top em{display:block;margin-top:7px;font:900 38px/.9 var(--ft)}.x-top>li:first-child em{font-size:52px}
 .x-tl .mli>i{flex:none;width:23px;font:900 22px/1 var(--ft);text-align:center;color:var(--fg2)}
-.anim .x-top>li{animation:xpo .5s cubic-bezier(.2,1.4,.4,1) backwards}.anim .x-top>li:first-child{animation-delay:.18s}.anim .x-top>li:nth-child(2){animation-delay:.09s}
+.anim .x-top>li{animation:xpo .3s cubic-bezier(.2,1.4,.4,1) backwards}.anim .x-top>li:first-child{animation-delay:.1s}.anim .x-top>li:nth-child(2){animation-delay:.05s}
 @media (max-width:389px){.af-n em{font-size:33px}.af-n b.lo{font-size:16px;letter-spacing:-.04em}.af-n{gap:4px}.af-n i{font-size:17px}.af-n>span{column-gap:6px}:root .x-ma:not(.xg) .x-vi img.de[src*="nhle.com"]{width:124px;height:124px}.x-top{gap:6px}.x-top button{padding:5px 4px 10px}.x-top b.lo{font-size:16px;letter-spacing:-.04em}.x-top b.tl{letter-spacing:-.065em}}
 @media (min-width:600px){.x-afl{grid-column:1/-1}.af-s{height:272px}.af-s img.de{width:258px;height:258px}.af-s .ga img.de{left:9%}.af-s .dr img.de{right:9%}.af-s img.ph{width:46%;-webkit-mask:linear-gradient(90deg,#0000,#000 16% 84%,#0000);mask:linear-gradient(90deg,#0000,#000 16% 84%,#0000)}.af-s .ga img.ph{left:3%}.af-s .dr img.ph{right:3%}.af-s img.ec{width:128px;height:128px}.af-s .ga img.ec{left:17%}.af-s .dr img.ec{right:17%}.af-n b,.af-n b.lo{font-size:26px}.af-n em{font-size:46px}.x-top{gap:16px}.x-top .x-fo{height:112px}.x-top u{top:98px}.x-top>li:first-child .x-fo{height:142px}.x-top>li:first-child u{top:125px}.x-top b{font-size:26px}.x-top b.lo{font-size:22px}.x-top b.tl{font-size:20px}}
 /* mode fluide et mouvements reduits : tout reste, sans bouger */

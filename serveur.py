@@ -929,6 +929,7 @@ def avenir_data():
 _av={"t":0.0,"d":None,"ttl":1800}; _lk_av=threading.Lock()
 def avenir_cached():
     if _av["d"] is not None and time.time()-_av["t"]<_av["ttl"]: return _av["d"]
+    if _av["d"] is not None and rapide.en_visite(): rapide.a_cote("avenir",avenir_cached); return _av["d"]      # un visiteur n'attend pas
     with _lk_av:
         if _av["d"] is not None and time.time()-_av["t"]<_av["ttl"]: return _av["d"]
         try: d=avenir_data()
@@ -1027,6 +1028,7 @@ def _sc_ttl():
     return SC_TTL_DIRECT if any(isinstance(g,dict) and g.get("etat") in ("LIVE","CRIT") for g in (_sc["d"] or [])) else 10
 def get_scores_cached():
     if _sc["d"] is not None and time.time()-_sc["t"]<_sc_ttl(): return _sc["d"]
+    if _sc["d"] is not None and rapide.en_visite(): rapide.a_cote("scores",get_scores_cached,0.7 if time.time()-_sc["t"]>25 else 0); return _sc["d"]
     if not _lk_sc.acquire(blocking=(_sc["d"] is None)): return _sc["d"]
     try:
         if _sc["d"] is not None and time.time()-_sc["t"]<_sc_ttl(): return _sc["d"]
@@ -1059,9 +1061,10 @@ _lvv={}
 def lv_payload(lg,lv,v=""):
     """/khl/live.json et /liiga/live.json : rien a renvoyer si la page a deja la meme version."""
     if lv is None: return {"ok":False,"live":[]}
+    x={"vieux":1} if (rapide.vieux(_klv["t"],60) if lg=="khl" else rapide.vieux(liiga._lv["t"],60)) else {}
     c=_lvv.get(lg)
     if not c or c[0] is not lv: c=(lv,_version(lv)); _lvv[lg]=c
-    return {"ok":True,"v":c[1],"same":1} if (v and v==c[1]) else {"ok":True,"v":c[1],"live":lv}
+    return dict({"ok":True,"v":c[1],"same":1} if (v and v==c[1]) else {"ok":True,"v":c[1],"live":lv},**x)
 def get_standings_light():
     try:
         st=requests.get("https://api-web.nhle.com/v1/standings/now",timeout=20).json().get("standings",[])
@@ -1071,11 +1074,13 @@ def get_standings_light():
 _stc={"t":0.0,"d":None}
 def get_standings_cached():
     if _stc["d"] is not None and time.time()-_stc["t"]<30: return _stc["d"]
-    _stc["d"]=get_standings_light(); _stc["t"]=time.time(); return _stc["d"]
+    if _stc["d"] and rapide.en_visite(): rapide.a_cote("classement",get_standings_cached); return _stc["d"]
+    _stc["d"]=get_standings_light() or _stc["d"] or []; _stc["t"]=time.time(); return _stc["d"]
 _cache={"t":0.0,"d":None}
 _lk_data=threading.Lock()
 def get_data_cached():
     if _cache["d"] is not None and time.time()-_cache["t"]<120: return _cache["d"]
+    if _cache["d"] is not None and rapide.en_visite(): rapide.a_cote("donnees nhl",get_data_cached); return _cache["d"]      # avant : 6 secondes d'attente
     if not _lk_data.acquire(blocking=(_cache["d"] is None)): return _cache["d"]
     try:
         if _cache["d"] is not None and time.time()-_cache["t"]<120: return _cache["d"]
@@ -1649,8 +1654,23 @@ def k_build(core):
        "eq":eq,"an":an,"av":av,"live":live,"but":lead("g"),"pas":lead("a"),"poi":poi,"maj":datetime.now(FUSEAU).strftime("%H:%M")}
     return {"K":K,"players":players,"games":games,"codes":codes,"tid":tid,"stage":core["stage"]}
 _kc={"t":0.0,"d":None,"ttl":900,"fail":0.0,"err":""}; _lk_kc=threading.Lock()
+# la derniere lecture complete du jour, gardee en base : apres un redemarrage la KHL est la tout de suite, meme si sa source est en panne
+_kc_sv={"t":0.0}
+def _kc_garder(d):
+    if time.time()-_kc_sv["t"]<10800: return
+    try:
+        _kv_set("khl:der",{"n":d["K"]["night"],"z":base64.b64encode(gzip.compress(json.dumps(d,separators=(",",":"),ensure_ascii=False).encode(),6)).decode()}); _kc_sv["t"]=time.time()
+    except Exception as e: print("KHL a garder KO",type(e).__name__,e)
+def _kc_reprendre():
+    try:
+        v=_kv_get("khl:der")
+        if not v or not isinstance(v[0],dict) or v[0].get("n")!=kday(time.time()): return      # un autre jour : les matchs ne seraient plus les bons
+        d=json.loads(gzip.decompress(base64.b64decode(v[0]["z"])).decode())
+        if _kc["d"] is None and d["K"]["eq"]: _kc["t"]=float(v[1]); _kc["d"]=d; _kc_sv["t"]=float(v[1]); print("KHL : reprise de la lecture de",d["K"].get("maj"))
+    except Exception as e: print("KHL gardee KO",type(e).__name__,e)
 def k_cached():
     c=_kc
+    if c["d"] is None: _kc_reprendre()
     if c["d"] is not None and time.time()-c["t"]<c["ttl"]: return c["d"]
     if c["d"] is None and time.time()-c["fail"]<20: return None
     if c["d"] is not None:                        # deja des donnees : on les montre, et la suite se lit a cote (cela peut prendre une minute)
@@ -1658,6 +1678,7 @@ def k_cached():
             try: threading.Thread(target=_k_lire,daemon=True).start()
             except Exception: _lk_kc.release()
         return c["d"]
+    if rapide.en_visite(): rapide.a_cote("donnees khl",k_cached,5); return c["d"]      # au demarrage : 5 s au plus, puis la page redemande toute seule
     _lk_kc.acquire()
     if c["d"] is not None or time.time()-c["fail"]<20: _lk_kc.release(); return c["d"]
     _k_lire(); return c["d"]
@@ -1672,6 +1693,7 @@ def _k_lire():
         print("KHL KO:",type(e).__name__,e); c["fail"]=time.time(); c["err"]=(type(e).__name__+": "+str(e))[:200]
         if c["d"] is not None: c["t"]=time.time()-c["ttl"]+60
     finally: _lk_kc.release()
+    if fini: _kc_garder(c["d"])
     c["n"]=0 if fini else c.get("n",0)+1
     if not fini and c["n"]<=15:                   # il manque des joueurs : on continue tout seul, sans attendre une visite
         w=threading.Timer(21,_k_suite); w.daemon=True; w.start()
@@ -1730,6 +1752,9 @@ def _klv_ttl():
     return K_TTL_DIRECT if any(g.get("etat")=="LIVE" for g in (_klv["d"] or [])) else 25
 def k_live():
     if _klv["d"] is not None and time.time()-_klv["t"]<_klv_ttl(): return _klv["d"]
+    if rapide.en_visite() and (_klv["d"] is not None or _kc["d"] is not None):
+        rapide.a_cote("direct khl",k_live,0.7 if time.time()-_klv["t"]>60 else 0)
+        return _klv["d"] if _klv["d"] is not None else _kc["d"]["K"].get("live")
     with _lk_klv:
         if _klv["d"] is not None and time.time()-_klv["t"]<_klv_ttl(): return _klv["d"]
         kc=k_cached()
@@ -1796,6 +1821,7 @@ UNAME_RE=re.compile(r"^[A-Za-z0-9_.-]{3,20}$")
 NIGHT_RE=re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SESS_DAYS=30; MAX_BUT=3; PW_ITER=200000
 def utcnow(): return datetime.now(timezone.utc)
+import rapide          # la vitesse : reponse immediate aux visiteurs, photos legeres
 try: import carnet          # le carnet des vrais paris
 except ImportError: carnet=None
 try: import alertes         # mes joueurs et les alertes sur le telephone
@@ -5307,6 +5333,31 @@ def compos_json(lg,gid):
         print("compos KO",lg,gid,type(e).__name__,e); return {"ok":False,"err":"Compositions indisponibles pour le moment."}
     r=dict(r); r["ok"]=True; r["maj"]=datetime.now(FUSEAU).strftime("%H:%M"); return r
 
+# ---- les textes les plus demandes, ecrits (et compresses) une seule fois tant que leurs donnees n'ont pas change ----
+def _refs(D,vx):
+    """Ce qui fait changer un texte : la lecture elle-meme, la carte du jour, les photos."""
+    return tuple(v for k,v in D.items() if k!="cj")+(json.dumps(D.get("cj"),ensure_ascii=True,default=str),vx)
+def donnees_texte(lg,D,vx=0):
+    """data.json d'une ligue."""
+    def go():
+        o=dict(D) if lg=="nhl" else {"ok":True,"K":D,"err":None}
+        if vx: o["vieux"]=1
+        return json.dumps(o,ensure_ascii=True).encode("utf-8")
+    return rapide.pret("data "+lg,_refs(D,vx),go)
+def page_texte(D,vx=0):
+    return rapide.pret("page nhl",_refs(D,vx),lambda: page_html(dict(D,vieux=1) if vx else D).encode("utf-8"))
+def lire_et_ecrire(lg,lire):
+    """Pour le robot : lit les donnees d'une ligue, puis prepare les textes. Le visiteur suivant n'attend ni l'un ni l'autre."""
+    def go():
+        r=lire()
+        try:
+            D={"nhl":lambda: _cache["d"],"khl":lambda: (_kc["d"] or {}).get("K"),"liiga":lambda: liiga._lc["d"] if liiga is not None else None}[lg]()
+            if D:
+                D=avec_carte(lg,D); rapide.gz(donnees_texte(lg,D))
+                if lg=="nhl" and page_html is not None: rapide.gz(page_texte(D))
+        except Exception as e: print("textes prets",lg,type(e).__name__,e)
+        return r
+    return go
 class H(http.server.BaseHTTPRequestHandler):
     timeout=30                      # une connexion qui traine est coupee (anti-blocage)
     server_version="Analyzer"; sys_version=""   # on ne montre pas les versions du serveur
@@ -5321,7 +5372,7 @@ class H(http.server.BaseHTTPRequestHandler):
         """Envoie une reponse, compressee (gzip) si le navigateur sait la lire : 3 a 6 fois plus legere."""
         if isinstance(b,str): b=b.encode("utf-8")
         gz=gz_ok and len(b)>1200 and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
-        if gz: b=gzip.compress(b,5)
+        if gz: b=rapide.gz(b)
         self.send_response(code); self.send_header("Content-Type",ct)
         if cache: self.send_header("Cache-Control",cache)
         self.send_header("Vary","Accept-Encoding")
@@ -5396,11 +5447,13 @@ class H(http.server.BaseHTTPRequestHandler):
             b=(json.dumps(ROBOT.etat_json(),ensure_ascii=True) if js else ROBOT.page_etat()).encode("utf-8")
         self._out(b,("application/json" if js else "text/html")+"; charset=utf-8")
     def do_GET(self):
+        rapide.visite()
         if self.path.startswith("/ping"):
             self.send_response(200); self.send_header("Content-Type","text/plain"); self.send_header("Cache-Control","no-store"); self.send_header("Content-Length","2"); self.end_headers(); self.wfile.write(b"ok"); return
         if self.path.split("?",1)[0] in ("/robot","/robot.json"): return self._robot()
         if self.path.split("?",1)[0]=="/app.css": return self._asset("css")
         if self.path.split("?",1)[0]=="/app.js": return self._asset("js")
+        if self.path.startswith("/vig/"): return rapide.repond(self,self.path.split("?",1)[0])
         if self.path.startswith("/api/"): return self._api("GET")
         f_=alertes.fichier(self.path.split("?",1)[0]) if alertes is not None else None      # application sur le telephone : icones, /sw.js, /app.webmanifest
         if not f_ and cartes is not None: f_=cartes.fichier(self.path.split("?",1)[0])      # les polices du site
@@ -5421,7 +5474,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 if liiga is None:
                     obj={"ok":False,"err":"Le fichier liiga.py est absent du serveur."}
                 elif pth=="/liiga/data.json":
-                    lc=liiga.cached(); obj={"ok":lc is not None,"K":avec_carte("liiga",lc),"err":None if lc else "Données Liiga indisponibles pour le moment"+((" ("+liiga._lc["err"]+")") if liiga._lc.get("err") else "")+"."}
+                    lc=liiga.cached()
+                    if lc: return self._out(donnees_texte("liiga",avec_carte("liiga",lc),rapide.vieux(liiga._lc["t"],600)),"application/json; charset=utf-8")
+                    obj={"ok":False,"K":None,"attends":1 if rapide.en_cours("donnees liiga") else 0,"err":None if lc else "Données Liiga indisponibles pour le moment"+((" ("+liiga._lc["err"]+")") if liiga._lc.get("err") else "")+"."}
                 elif pth=="/liiga/live.json":
                     obj=lv_payload("liiga",liiga.live(),qs.get("v",[""])[0][:20])
                 elif pth=="/liiga/team":
@@ -5442,7 +5497,9 @@ class H(http.server.BaseHTTPRequestHandler):
             pth=self.path.split("?",1)[0]; qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             try:
                 if pth=="/khl/data.json":
-                    kc=k_cached(); obj={"ok":kc is not None,"K":avec_carte("khl",kc["K"]) if kc else None,"err":None if kc else "Données KHL indisponibles pour le moment"+(" ("+_kc["err"]+")" if _kc.get("err") else "")+"."}
+                    kc=k_cached()
+                    if kc: return self._out(donnees_texte("khl",avec_carte("khl",kc["K"]),rapide.vieux(_kc["t"],1200)),"application/json; charset=utf-8")
+                    obj={"ok":False,"K":None,"attends":1 if rapide.en_cours("donnees khl") else 0,"err":None if kc else "Données KHL indisponibles pour le moment"+(" ("+_kc["err"]+")" if _kc.get("err") else "")+"."}
                 elif pth=="/khl/live.json":
                     obj=lv_payload("khl",k_live(),qs.get("v",[""])[0][:20])
                 elif pth=="/khl/team":
@@ -5483,8 +5540,8 @@ class H(http.server.BaseHTTPRequestHandler):
             dd=json.dumps(khl_diag_cached("force=1" in self.path and force_ok("khl")), ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/avenir.json"):
-            avd=avenir_cached()
-            dd=json.dumps({"ok":avd is not None,"days":avd or []}, ensure_ascii=True).encode("utf-8")
+            avd=avenir_cached(); vx=rapide.vieux(_av["t"],_av["ttl"])
+            dd=rapide.pret("avenir",(avd,vx),lambda: json.dumps(dict({"ok":avd is not None,"days":avd or []},**({"vieux":1} if vx else {})), ensure_ascii=True).encode("utf-8"))
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.split("?",1)[0]=="/hier.json":
             lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha()) if "lg=" in self.path else "nhl"
@@ -5564,14 +5621,13 @@ class H(http.server.BaseHTTPRequestHandler):
             dd=json.dumps(sc_payload(gl,qv), ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/data.json"):
-            dd=json.dumps(avec_carte("nhl",get_data_cached()), ensure_ascii=True).encode("utf-8")
-            self._out(dd,"application/json; charset=utf-8"); return
+            return self._out(donnees_texte("nhl",avec_carte("nhl",get_data_cached()),rapide.vieux(_cache["t"],180)),"application/json; charset=utf-8")
         if self.path.startswith("/favicon"):
             self.send_response(404); self.end_headers(); return
         threading.Thread(target=count_visit,daemon=True).start()
         try:
             if page_html is not None:
-                html=page_html(avec_carte("nhl",get_data_cached())); self._csp=CSP_PAGE
+                html=page_texte(avec_carte("nhl",get_data_cached()),rapide.vieux(_cache["t"],180)); self._csp=CSP_PAGE
             else:
                 html=PAGE.replace("__DATA__", json.dumps(get_data_cached(), ensure_ascii=True).replace("<","\\u003c"))
         except Exception as ex:
@@ -5654,9 +5710,24 @@ def photos_ligue(lg,D):
         U=fiches_ligue(lg); ids={str(p.get("id")) for a in list(D.get("an") or [])+[g for d_ in D.get("av") or [] for g in d_.get("games") or []] for z in ("jd","je","jxd","jxe") for p in a.get(z) or []}
         M={i:str((U.get(i) or {}).get("ph") or "") for i in ids}; M={i:u for i,u in M.items() if u.startswith("https://")}
         b=os.path.commonprefix(list(M.values())) if len(M)>1 else ""
+        if lg=="liiga": rapide.liiga_photos((p or {}).get("ph") for p in U.values())
         r={"b":b,"m":{i:u[len(b):] for i,u in M.items()}} if M else None
         _phl[lg]=(k,r); return r
     except Exception as e: print("photos",lg,type(e).__name__,e); return None
+def photos_legeres():
+    """Prepare a l'avance les petites photos des pages d'accueil (les autres se font quand quelqu'un les regarde)."""
+    L=[]; N=_cache.get("d") or {}; LI=(liiga._lc.get("d") if liiga is not None else None) or {}
+    if LI: rapide.liiga_photos((p or {}).get("ph") for p in fiches_ligue("liiga").values())
+    def matchs(D,av): return list(D.get("an") or [])+[g for d_ in (av or [])[:2] for g in d_.get("games") or []]
+    for src,D,av in (("nhle.com",N,_av.get("d")),("liiga",LI,LI.get("av"))):
+        num=(lambda p: re.sub(r"^.*/(\d+)\.png$",r"\1",str(p.get("photo") or p.get("ph") or ""))) if src=="liiga" else (lambda p: str(p.get("id") or ""))
+        F=fiches_ligue("liiga") if src=="liiga" else {}
+        for k in ("poi","but","pas"): L+=[(src,num(p)) for p in (D.get(k) or [])[:10]]
+        J=[a.get(z) or [] for a in matchs(D,av) for z in ("jd","je")]
+        for i in range(8): L+=[(src,num(F.get(str(j[i].get("id"))) or {} if F else j[i])) for j in J if len(j)>i]
+    try: L+=[("espn",x) for x in FOOT.logos_utiles()]
+    except Exception as e: print("logos foot",type(e).__name__)
+    return rapide.prepare(list(dict.fromkeys(L))[:600])
 def fiches_ligue(lg):
     """KHL et Liiga : {joueur: {ph, no}}."""
     if lg=="khl": return {str(k):p for k,p in ((_kc.get("d") or {}).get("players") or {}).items()}
@@ -5725,12 +5796,12 @@ try:
     import robot as ROBOT
     ROBOT.demarrer([
         ("Scores NHL en direct",get_scores_cached,lambda: 12 if _nhl_live() else 60,0),
-        ("Matchs NHL du jour et analyses",get_data_cached,150,3),
+        ("Matchs NHL du jour et analyses",lire_et_ecrire("nhl",get_data_cached),150,3),
         ("Classement NHL",get_standings_cached,120,8),
         ("Matchs NHL à venir",avenir_cached,600,25),
-        ("Données KHL",k_cached,240,45),
+        ("Données KHL",lire_et_ecrire("khl",k_cached),240,45),
         ("Scores KHL en direct",k_live,lambda: 27 if _khl_live() else 120,70),
-        ("Données Liiga",(liiga.cached if liiga else (lambda: None)),300,55),
+        ("Données Liiga",lire_et_ecrire("liiga",liiga.cached if liiga else (lambda: None)),300,55),
         ("Scores Liiga en direct",(liiga.live if liiga else (lambda: None)),lambda: 25 if _liiga_live() else 150,80),
         ("Suivi des pronostics",suivi,420,130),
         ("Compositions officielles NHL",nc_veille,nc_veille_pas,100),
@@ -5738,6 +5809,8 @@ try:
         ("Fiches joueurs NHL",players_index,1800,12 if nhl_match is not None else 100),
         ("Mémoire NHL (matchs terminés)",(nhl_memoire.maj if nhl_match is not None else (lambda: None)),600,75),
         ("Fiches joueurs KHL",k_players_index,1800,140),
+        ("Photos légères",photos_legeres,600,35),
+        ("Pages foot prêtes",lambda: FOOT.pages_pretes(),600,90),
         ("Carte du jour",(lambda: [cartes.carte(x) for x in ("nhl","khl","liiga")] if cartes is not None else None),240,170),
         ("Alertes des joueurs suivis",(alertes.tour if alertes is not None else (lambda: None)),(alertes.pas if alertes is not None else 3600),110),
     ])

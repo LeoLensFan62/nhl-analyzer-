@@ -3,6 +3,7 @@
 # Meme structure de donnees que la NHL et la KHL : le site reutilise tout.
 # API publique du site officiel liiga.fi, sans cle.
 import math, threading, time, unicodedata
+import rapide
 from datetime import datetime, timezone, timedelta
 
 API = "https://liiga.fi/api/v2"
@@ -466,6 +467,9 @@ def cached():
         return c["d"]
     if c["d"] is None and time.time() - c["fail"] < 20:
         return None
+    if rapide.en_visite():      # un visiteur n'attend pas : la suite se lit a cote (au demarrage : 5 s au plus, puis la page redemande)
+        rapide.a_cote("donnees liiga", cached, 0 if c["d"] is not None else 5)
+        return c["d"]
     if not _lk_c.acquire(blocking=(c["d"] is None)):
         return c["d"]
     try:
@@ -501,6 +505,9 @@ def live():
     """Scores du jour : la feuille de match pour les rencontres commencees."""
     if _lv["d"] is not None and time.time() - _lv["t"] < _lv_ttl():
         return _lv["d"]
+    if rapide.en_visite() and (_lv["d"] is not None or _lc["d"] is not None):
+        rapide.a_cote("direct liiga", live, 0.7 if time.time() - _lv["t"] > 60 else 0)
+        return _lv["d"] if _lv["d"] is not None else _lc["d"].get("live")
     with _lk_lv:
         if _lv["d"] is not None and time.time() - _lv["t"] < _lv_ttl():
             return _lv["d"]

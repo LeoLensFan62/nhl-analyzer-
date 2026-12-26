@@ -7,7 +7,7 @@ JS = r'''
 var VI={m:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 12h18"/>',v:'<path d="m5 9 7 7 7-7"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',g:'<path d="m15 5-7 7 7 7"/>',d:'<path d="m9 5 7 7-7 7"/>'};
 function vIc(k){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+VI[k]+'</svg>';}
 function vNom(c){var t=S.eq&&S.eq[c];return t&&t.nom?t.nom:c;}
-function vLogo(c,g){var t=S.eq&&S.eq[c];return t&&t.logo?'<img class="mlo'+(g?' g1':'')+'" src="'+esc(t.logo)+'" alt="">':'<span class="mlo tx'+(g?' g1':'')+'">'+esc(String(c||'?').slice(0,3))+'</span>';}
+function vLogo(c,g){var t=S.eq&&S.eq[c];return t&&t.logo?'<img class="mlo'+(g?' g1':'')+'" src="'+esc(vig(t.logo))+'" alt="">':'<span class="mlo tx'+(g?' g1':'')+'">'+esc(String(c||'?').slice(0,3))+'</span>';}
 /* la couleur de l'equipe, son nom court, et son carre de couleur avec le logo */
 function vCo(c){return ((typeof COUL!=='undefined'&&COUL[LG])||{})[c]||'#2b2a55';}
 function vCourt(c){var n=vNom(c);if(LG!=='nhl')return n;var m=n.split(' ');return m.slice(/^(Maple|Blue|Red|Golden)$/.test(m[m.length-2])?-2:-1).join(' ');}
@@ -54,13 +54,13 @@ function navKey(s){return s.lg+'|'+s.v+'|'+JSON.stringify(s.x||0);}
 function navY(){return window.pageYOffset||document.documentElement.scrollTop||0;}
 function navTo(v,x,lg){lg=v==='paris'&&!XF?'nhl':(lg||LG);var s={lg:lg,v:v,x:x||null,i:Date.now()*10+(NVN=(NVN+1)%10),t:VRAC[v]?v:NV.t,d:NV.d+1,p:VT[NV.v]||'Retour'};
 if(navKey(s)===navKey(NV)){if(OV)ovClose();else{try{window.scrollTo({top:0,behavior:'smooth'});}catch(e){window.scrollTo(0,0);}}return;}
-try{if(OV){var f=OV;OV=null;f(1);history.replaceState(s,'');}else{if(!VOLT)YS[NV.i]=navY();history.pushState(s,'');}}catch(e){}
-var a=NV,tour=VRAC[s.v]||s.lg!==a.lg;NV=s;if(tour){vBas();volCartes(function(){navDraw(0,'anim');},s.lg!==a.lg?vLgn(s.lg):VT[s.v]);}else navDraw(0,'glg');}
+try{if(OV){var f=OV;OV=null;f(1);history.replaceState(s,'');}else{YS[NV.i]=navY();history.pushState(s,'');}}catch(e){}
+var a=NV,tour=VRAC[s.v]||s.lg!==a.lg;NV=s;if(tour){vBas();volCartes(function(){navDraw(0,'anim');},s.lg!==a.lg?vLgn(s.lg):'');}else navDraw(0,'glg');}
 /* le nom de la ligue ecrit en grand au changement de ligue */
 function vLgn(l){return (LIGUES[l]||{}).nom||'NHL';}
 /* k : comment la page arrive (anim = cartes distribuees, glg = de la droite, gld = de la gauche) */
 var VAN='anim';
-function navDraw(y,k){volStop();VAN=k||'anim';var s=NV,x=s.x||{};if(s.lg!==LG||!navDraw.ok){navDraw.ok=1;setLg(s.lg);}
+function navDraw(y,k){VAN=k||'anim';var s=NV,x=s.x||{};if(s.lg!==LG||!navDraw.ok){navDraw.ok=1;setLg(s.lg);}
 if(LG==='nhl'){vue=s.v==='joueurs'?'fiches':(s.v==='class'?'classement':s.v);selTeam=s.v==='equipes'?(x.t||null):null;selPlayer=s.v==='joueurs'?(x.p||null):null;plTeam=s.v==='joueurs'?(x.t||null):null;render(true);}
 else{kvue=s.v;kSelTeam=s.v==='equipes'?(x.t||null):null;kSelPl=s.v==='joueurs'?(x.p||null):null;kPlTeam=s.v==='joueurs'?(x.t||null):null;kKey=null;drawKhl(true);}
 try{window.scrollTo(0,y||0);}catch(e){}}
@@ -85,7 +85,7 @@ function feu(h,nom){ovOpen(feuFin);var d=document.getElementById('feu');d.innerH
 function feuFin(){document.getElementById('feu').innerHTML='';ovBloque(0);}
 function vHd(t,s,l){return '<div class="mhd">'+(l||'')+'<div><b>'+t+'</b>'+(s?'<small>'+s+'</small>':'')+'</div><button class="mic" data-ov="1" aria-label="Fermer">'+vIc('x')+'</button></div>';}
 function vLigues(){var F=[['l1','Ligue 1'],['liga','Liga'],['pl','Premier League'],['bl','Bundesliga'],['sa','Serie A'],['ucl','Ligue des champions'],['uel','Ligue Europa'],['uecl','Conférence'],['cdf','Coupe de France']];
-feu(vHd('Choisir une ligue')+'<h2>Hockey</h2><div class="mlgs">'+[['nhl','NHL'],['khl','KHL'],['liiga','Liiga']].map(function(z){return '<button data-lgv="'+z[0]+'" class="'+(z[0]===LG?'on':'')+'" aria-pressed="'+(z[0]===LG)+'">'+z[1]+'</button>';}).join('')+'</div><h2>Foot</h2><div class="mlgs">'+F.map(function(z){return '<a href="/foot/" data-lgf="'+z[0]+'">'+z[1]+'</a>';}).join('')+'</div>','Choisir une ligue');}
+kAvance();feu(vHd('Choisir une ligue')+'<h2>Hockey</h2><div class="mlgs">'+[['nhl','NHL'],['khl','KHL'],['liiga','Liiga']].map(function(z){return '<button data-lgv="'+z[0]+'" class="'+(z[0]===LG?'on':'')+'" aria-pressed="'+(z[0]===LG)+'">'+z[1]+'</button>';}).join('')+'</div><h2>Foot</h2><div class="mlgs">'+F.map(function(z){return '<a href="/foot/" data-lgf="'+z[0]+'">'+z[1]+'</a>';}).join('')+'</div>','Choisir une ligue');}
 function vTete(){var e=document.getElementById('tl');vTeinte();if(!e)return;var n=LG==='nhl'?'NHL':ligNom(),h=VRAC[NV.v]?'<button class="mlig'+(n.length>12?' lo':'')+'" data-lgs="1" aria-label="Changer de ligue, ligue actuelle : '+n+'">'+n+vIc('v')+'</button>':'<button class="mlig ret" data-ret="1">'+vIc('g')+esc(NV.d>0&&NV.p?NV.p:VT[NV.t])+'</button>';if(e._h!==h){e._h=h;e.innerHTML=h;}}
 /* les couleurs du site : celles du club de la carte du jour ; sans carte, celles de la ligue */
 var VDEF={nhl:['#12325a','#c4122e'],khl:['#0c3c84','#c8102e'],liiga:['#0b4a9e','#e07a14']},VCJ={};
@@ -334,6 +334,8 @@ if(t.closest('[data-calme]')){var on=!document.body.classList.contains('calme');
 if(t.closest('[data-reload]')){location.reload();return;}});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&OV&&!document.getElementById('caf'))ovClose();});
 try{if(localStorage.getItem('calme')==='1')document.body.classList.add('calme');}catch(e){}
+/* le doigt se pose sur une ligue : ses donnees partent tout de suite, sans attendre qu'il se releve */
+document.addEventListener('pointerdown',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-lgv]'),l=b&&b.getAttribute('data-lgv');if(!l||l===LG)return;if(XF)loadData(l);else if(l!=='nhl'&&!KCACHE[l])kPre(l);},{passive:true});
 '''
 CSS = r"""
 /* ---------- les pages ---------- */
@@ -352,11 +354,11 @@ body.lig #content{display:none}
 .mic,.accb{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:none;color:var(--fg)}
 .mic svg,.accb svg,.mlig svg,.mch svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.mic svg,.accb svg{width:24px}.accb.on{color:var(--acc2)}.x-acc .accb.on{color:var(--t2)}
 #net{position:fixed;z-index:61;left:12px;right:12px;top:8px;max-width:520px;margin:0 auto;padding:12px 14px;border-radius:12px;background:var(--enc);color:#fff;font-size:16px;box-shadow:0 6px 18px #0f1b2d59}
-.anim .mch3>li,.anim .tk-d,.anim .x-pl>.x-or,.anim .x-dl>.x-or{animation:dist .42s cubic-bezier(.2,1.35,.4,1) backwards}.mch3>li:nth-child(2),.tk-d:nth-child(2),.x-pl>.x-or:nth-child(2),.x-dl>.x-or:nth-child(2){animation-delay:.07s!important}.mch3>li:nth-child(n+3),.tk-d:nth-child(n+3),.x-pl>.x-or:nth-child(n+3),.x-dl>.x-or:nth-child(n+3){animation-delay:.14s!important}
+.anim .mch3>li,.anim .tk-d,.anim .x-pl>.x-or,.anim .x-dl>.x-or{animation:dist .28s cubic-bezier(.2,1.35,.4,1) backwards}.mch3>li:nth-child(2),.tk-d:nth-child(2),.x-pl>.x-or:nth-child(2),.x-dl>.x-or:nth-child(2){animation-delay:.04s!important}.mch3>li:nth-child(n+3),.tk-d:nth-child(n+3),.x-pl>.x-or:nth-child(n+3),.x-dl>.x-or:nth-child(n+3){animation-delay:.08s!important}
 /* barre du bas : la bande, et le palet (au foot, un carton jaune) qui glisse sous l'onglet choisi */
 .bnav{--k:0;position:fixed;z-index:60;bottom:0;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(4,1fr);width:100%;max-width:560px;padding-bottom:calc(12px + env(safe-area-inset-bottom));background:linear-gradient(var(--c1) 0 4px,#fff 4px var(--bn),var(--jau) var(--bn));box-shadow:0 -6px 16px #0f1b2d26}
-.bnav::before{content:"";position:absolute;z-index:0;left:0;top:-6px;width:25%;height:var(--bn);background:none;transform:translateX(calc(var(--k)*100%));transition:transform .55s cubic-bezier(.3,1.2,.5,1)}
-.bnav::after{content:"";position:absolute;z-index:0;left:7px;top:-6px;width:calc(25% - 14px);height:var(--bn);border-radius:50%/47%;background:radial-gradient(ellipse at 40% 24%,#3c464f,var(--pal) 60%);box-shadow:0 5px 0 #000,0 10px 10px #0f1b2d4d;transform:translateX(calc(var(--k)*(100% + 14px)));transition:transform .55s cubic-bezier(.3,1.2,.5,1)}
+.bnav::before{content:"";position:absolute;z-index:0;left:0;top:-6px;width:25%;height:var(--bn);background:none;transform:translateX(calc(var(--k)*100%));transition:transform .26s cubic-bezier(.3,1.2,.5,1)}
+.bnav::after{content:"";position:absolute;z-index:0;left:7px;top:-6px;width:calc(25% - 14px);height:var(--bn);border-radius:50%/47%;background:radial-gradient(ellipse at 40% 24%,#3c464f,var(--pal) 60%);box-shadow:0 5px 0 #000,0 10px 10px #0f1b2d4d;transform:translateX(calc(var(--k)*(100% + 14px)));transition:transform .26s cubic-bezier(.3,1.2,.5,1)}
 .bnav button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:var(--bn);padding:0;border:0;background:none;color:var(--fg);font-size:16px;font-weight:700}
 .bnav svg{width:23px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.bnav .on{color:#fff}
 .bnav .lv::after,.bnav .dm-on::before{content:"";position:absolute;top:8px;left:calc(50% + 12px);width:10px;height:10px;border:2px solid #fff;border-radius:50%;background:#e01f2a;box-sizing:content-box;margin:-2px}.bnav .dm-on::before{background:#0d7a45}.bnav .on.lv::after,.bnav .on.dm-on::before{border-color:var(--pal)}.bnav .on.lv::after{background:#ff5a50}
