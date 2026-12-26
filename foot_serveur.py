@@ -2710,19 +2710,19 @@ PHO = {}                                       # pid -> (url photo, page wikiped
 PHO_ST = {"n": 0, "ok": 0, "t": [], "err": "", "pause": {}, "lots": 0, "pf": 0, "pf_t": 0.0, "pf_run": False, "pf_reste": 0}
 # ---- photos preparees a l'avance (dossier photos_foot) : libres (Wikimedia Commons), recadrees sur le visage, choisies une par une ----
 _PFD = os.path.join(_ICI or ".", "photos_foot")
-PF, PF_V, PF_NON = {}, "0", set()              # pid -> [fichier Commons, auteur, licence, adresse de la licence] ; PF_NON : aucune photo libre convenable
+PF, PF_V, PF_NON, PF_G = {}, "0", set(), set()              # pid -> [fichier Commons, auteur, licence, adresse de la licence] ; PF_NON : aucune photo libre convenable ; PF_G : visage deja pris de tres pres (pas de zoom dans les petits ronds)
 def _pf_lire():
     global PF_V
     try:
         with open(os.path.join(_PFD, "credits.json"), encoding="utf-8") as f: d = json.load(f)
-        PF.update(d.get("p") or {}); PF_NON.update(str(x) for x in d.get("n") or []); PF_V = str(d.get("v") or "0")
+        PF.update(d.get("p") or {}); PF_NON.update(str(x) for x in d.get("n") or []); PF_G.update(str(x) for x in d.get("g") or []); PF_V = str(d.get("v") or "0")
     except FileNotFoundError: pass
     except Exception as e: print("photos preparees KO", type(e).__name__, e)
 _pf_lire()
 def pf_photo(pid):
     """(adresse sur ce site, page de l'original, quand) ; ("", ...) si aucune photo libre ne convient ; None si ce joueur n'est pas dans le dossier."""
     c = PF.get(pid)
-    if c: return ("ph/%s.webp?v=%s" % (pid, PF_V), "https://commons.wikimedia.org/wiki/File:" + urllib.parse.quote(c[0].replace(" ", "_")), time.time())
+    if c: return ("ph/%s.webp?v=%s%s" % (pid, PF_V, "&g=1" if pid in PF_G else ""), "https://commons.wikimedia.org/wiki/File:" + urllib.parse.quote(c[0].replace(" ", "_")), time.time())
     return ("", PHO_V, time.time()) if pid in PF_NON else None
 def pf_credit(pid):
     c = PF.get(str(pid)); return "%s, %s" % (c[1], c[2]) if c else ""
