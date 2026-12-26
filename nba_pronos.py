@@ -137,11 +137,11 @@ def etat_ub():
     return o
 # ------------------------------------------------------------------ les paris possibles ce soir
 SERIE = 5      # en serie : le palier atteint a chacun de ses 5 derniers matchs
-SEC = (("surs", "Les plus sûrs", "de grosses chances, une petite cote : l'idéal pour débuter", lambda x: x["pe"] >= 60 and x["c"] >= 1.22, 4),
+SEC = (("surs", "Les plus sûrs", "de grosses chances, une petite cote : l'idéal pour débuter", lambda x: x["pe"] >= 60 and x["c"] >= 1.2, 4),
        ("pts", "Les marqueurs", "le nombre de points qu'il marque pendant le match", lambda x: x["k"][0] == "p" and 45 <= x["pe"] < 80, 4),
        ("reb", "Rebonds et passes", "le nombre de rebonds pris, ou de passes décisives", lambda x: x["k"][0] in "ba" and 45 <= x["pe"] < 80, 4),
        ("tro", "Paniers à 3 points", "le nombre de paniers réussis de loin", lambda x: x["k"][0] == "2" and 40 <= x["pe"] < 80, 3),
-       ("serie", "\U0001F525 En série", "il a atteint ce nombre à chacun de ses 5 derniers matchs", lambda x: x.get("se", 0) >= SERIE and x["pe"] >= 50, 4),
+       ("serie", "\U0001F525 En série", "il a atteint ce nombre à chacun de ses 5 derniers matchs", lambda x: x.get("se", 0) >= SERIE and x["pe"] >= 50 and x["c"] >= 1.2, 4),
        ("pep", "\U0001F48E Pépites", "plus de chances que d'habitude ce soir (le joueur 💎 des cartes) : grosse cote, ça passe moins souvent, mais ça paie bien", lambda x: bool(x.get("pep")) and x["c"] >= 1.8, 4),
        ("c2", "Cote autour de 2", "un seul pari, cote de 1,75 à 2,40 : ça passe à peu près 1 fois sur 2", lambda x: 1.75 <= x["c"] < 2.45 and x["pe"] >= 33, 3, "≈ 2", 2.0),
        ("c3", "Cote autour de 3", "un seul pari, cote de 2,55 à 3,70 : ça passe à peu près 1 fois sur 3", lambda x: 2.55 <= x["c"] < 3.75 and x["pe"] >= 22, 3, "≈ 3", 3.0),
@@ -270,8 +270,8 @@ def calcul(d):
         if k in GR: L = choisir(C, f, nmax, deja, cle=lambda x, T=S[6]: (-avant(x, T), -x["pe"])); o = {"g": GR[k], "b": S[5], "T": S[6]}; L = [dict(x, va=round(avant(x, S[6]), 3)) for x in L]
         elif k == "pep": vu = {(y["pid"], y["k"]) for s in sec for y in s["p"]}; L = choisir([x for x in C if (x["pid"], x["k"]) not in vu], f, nmax, set()); deja |= {x["pid"] for x in L}; sous += H["mesure"]("nba"); o = {}
         elif k == "serie": L = choisir(C, f, nmax, deja, cle=lambda x: (-x["pe"] * lit_k(x["k"])[1] / ECH[Q[x["k"][0]]][2], x["pid"])); o = {}
-        elif k == "surs":      # un seul pari a 3 points dans les plus surs (sinon il n'y aurait que ça)
-            L = choisir([x for x in C if x["k"][0] != "2"], f, nmax, deja, cle=None); o = {}
+        elif k == "surs":      # les plus grosses chances d'abord, meme avec les vraies cotes ; un seul pari a 3 points au plus
+            L = choisir([x for x in C if x["k"][0] != "2"], f, nmax, deja, cle=lambda x: (-x["pe"], -x["ev"])); o = {}
             if len(L) < nmax: L += choisir([x for x in C if x["k"][0] == "2" and x["pid"] not in {y["pid"] for y in L}], f, 1, deja, cle=None)
         else: L = choisir(C, f, nmax, deja, cle=None if ubm else etoile); o = {}
         sec.append(dict({"k": k, "t": titre, "s": sous, "p": [_fin(x) for x in L]}, **o))
