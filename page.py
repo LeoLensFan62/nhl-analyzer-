@@ -866,9 +866,9 @@ var PRVL={db:'double chance buteur',v:'victoire d&#39;une équipe',p:'point du j
 function proVue(){return LG==='nhl'?vue:kvue;}
 function prRe(){if(LG==='nhl')render();else kView(false);}
 function proSync(){if(PROLG===LG)return;var c=PROC[LG]||{};PRO=c.d||null;PROT=c.t||0;PROLG=LG;}
-function loadPro(force){proSync();var lg=LG,c=PROC[lg]||(PROC[lg]={});if(c.run)return;if(!force&&c.d&&Date.now()-(c.t||0)<120000)return;c.run=1;
-jget((lg==='nhl'?'':lg+'/')+'pronos.json?t='+Date.now(),30000).then(function(d){c.run=0;c.t=Date.now();c.d=d||{ok:false};if(LG!==lg)return;PRO=c.d;PROT=c.t;if(PRO.vieux)bientot('pro'+lg,function(){if(LG===lg)loadPro(true);});var v=proVue();if(v==='tips'||v==='matchs'||v==='bilan'||v==='tous'||v==='match')prRe();
-clearTimeout(PROUT);if(lg==='nhl'&&PRO.ub&&PRO.ub.att&&!PRO.fige)PROUT=setTimeout(function(){if(!document.hidden&&LG==='nhl'&&(vue==='tips'||vue==='matchs'))loadPro(true);},15000);}).catch(function(){c.run=0;c.t=Date.now()-90000;if(!c.d){c.d={ok:false};if(LG===lg){PRO=c.d;prRe();}}});}
+function loadPro(force){proSync();var lg=LG,c=PROC[lg]||(PROC[lg]={});if(c.run)return;if(!force&&c.d&&Date.now()-(c.t||0)<(c.d.ok||c.d.charge?120000:6000))return;c.run=1;
+jget((lg==='nhl'?'':lg+'/')+'pronos.json?t='+Date.now(),30000).then(function(d){c.run=0;c.t=Date.now();c.d=d||{ok:false};if(LG!==lg)return;proRe(c.d.ok||c.d.charge);PRO=c.d;PROT=c.t;if(PRO.vieux)bientot('pro'+lg,function(){if(LG===lg)loadPro(true);});var v=proVue();if(v==='tips'||v==='matchs'||v==='bilan'||v==='tous'||v==='match')prRe();
+clearTimeout(PROUT);if(lg==='nhl'&&PRO.ub&&PRO.ub.att&&!PRO.fige)PROUT=setTimeout(function(){if(!document.hidden&&LG==='nhl'&&(vue==='tips'||vue==='matchs'))loadPro(true);},15000);}).catch(function(){c.run=0;c.t=Date.now()-(c.d&&c.d.ok?90000:0);if(LG===lg)proRe(c.d&&c.d.ok);if(!c.d){c.d={ok:false};if(LG===lg){PRO=c.d;prRe();}}});}
 function prKl(){return LG!=='nhl';}
 function prSoir(P){if(!prKl())return 'ce soir';var t=new Date(),j=t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2);return P&&P.night&&P.night!==j?'ce jour-là':'aujourd&#39;hui';}
 function prJourMot(n){return (prKl()?'journée':'soirée')+(n>1?'s':'');}

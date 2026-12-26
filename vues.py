@@ -247,9 +247,11 @@ return '<p class="mg vnote">'+(P.ubna?'Cotes estimées : Unibet n’en propose p
 var VJEU='<p class="mg mb">Même le plus sûr rate environ 1 fois sur 4. Ne mise que ce que tu peux perdre. Interdit aux moins de 18 ans. Aide : 09&nbsp;74&nbsp;75&nbsp;13&nbsp;13 (appel non surtaxé).</p>';
 /* trois choix : les pepites, les tickets securite (et les paris les plus surs), les tickets fun */
 function vProT(P,t){return '<h1>'+t+'</h1><p class="x-sub">'+(P.night?(LG==='nhl'&&prNuit(P.night)?'Nuit du '+prNuit(P.night):vMaj(dlong(P.night)))+(XF?', tout le foot':''):'')+'</p>';}
-function vProKo(t){return '<h1>'+t+'</h1><p class="mvide">'+(!PRO?'Calcul des pronos…':PRO.charge?'Le site finit de lire les matchs de la saison. Les pronos arrivent dans quelques minutes, tout seuls.':'Pronos indisponibles pour le moment. Réessaie dans un instant.')+'</p>';}
-function rTips(){loadPro();var P=PRO,kl=prKl(),h;if(!P||!P.ok||P.charge)return vProKo('Les pronos');
-if(!prTous(P).length&&!tkN(P))return vProT(P,'Les pronos')+'<p class="mvide">Pas de prono pour l’instant. Ils arrivent dès que les prochains matchs sont au programme.</p>'+vPepB();
+function vProKo(t,e){return '<h1>'+t+'</h1>'+(e?pnEntree():'')+'<p class="mvide">'+(!PRO?'Calcul des pronos…':PRO.charge?'Le site finit de lire les matchs de la saison. Les pronos arrivent dans quelques minutes, tout seuls.':PRRE<15?'Le site se réveille. Les pronos arrivent tout seuls.':'Pronos indisponibles pour le moment. Réessaie dans un instant.')+'</p>';}
+/* pronos pas encore recus : on redemande tout seul, doucement */
+var PRRE=0;function proRe(ok){if(ok){PRRE=0;return;}if(PRRE++>14)return;var g=LG;setTimeout(function(){if(!document.hidden&&(XF||LG===g)&&(NV.v==='tips'||NV.v==='tous'))loadPro(true);},7000);}
+function rTips(){loadPro();var P=PRO,kl=prKl(),h;if(!P||!P.ok||P.charge)return vProKo('Les pronos',1);
+if(!prTous(P).length&&!tkN(P))return vProT(P,'Les pronos')+pnEntree()+'<p class="mvide">Pas de prono pour l’instant. Ils arrivent dès que les prochains matchs sont au programme.</p>'+vPepB();
 var G=vPeps(1).L,v=VPR||(G.length?'g':'s'),tout='<ul class="mul">'+vLi('data-vv="tous"','','Tous les paris du site','Joueur par joueur, du plus sûr à la grosse cote')+'</ul>';
 h=vProT(P,'Les pronos')+pnEntree()+vSeg('pr',v,[['g','Pépites'],['s','Sécurité'],['f','Fun']],' msp');
 if(v==='g')return h+(G.length?'<p class="x-sub">Un petit %, mais une vraie occasion '+(kl?'ce jour-là':'ce soir-là')+'. Ça paie bien, et ça rate plus souvent.'+smLien()+'</p><div class="x-pl'+(G.some(function(o){return xTy(vPho(o.id)||'x.png')==='ph';})?' v':'')+'">'+G.map(function(o,i){var k=o.x?o.x.mid+'|'+o.x.pid+'|'+o.x.k:'';if(k)PRX[k]=o.x;return vOr(o,i,1,k?'data-prx="'+esc(k)+'"':'');}).join('')+'</div>':'<p class="mvide">Pas de pépite dans ces matchs. Elles reviennent dès qu’un petit % a une vraie occasion.</p>')+vPepB()+tout+vNote(P)+VJEU;

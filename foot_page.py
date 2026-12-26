@@ -141,10 +141,10 @@ function cjGr(L){var R=[];(L||[]).forEach(function(u){var g=String(u).replace(/\
 var PRO=null,PROT=0,PROUT=null,PROLD=0;
 var PRML={b:'Buteur',d:'Buteur ou passeur',a:'Passeur décisif','2':'Doublé',e:'Buteur et passeur',p:'2 passes décisives ou +',db:'Double chance buteur',v:'Victoire (90 min)',dc:'Victoire ou nul (90 min)'},PRTIT={d:1,a:1,e:1,p:1};
 var PRVL={db:'double chance buteur',v:'victoire d&#39;une équipe',dc:'victoire ou nul',d:'buteur ou passeur'};
-function loadPro(force){if(PROLD)return;if(!force&&PRO&&Date.now()-PROT<120000)return;PROLD=1;
-jget('pronos.json?t='+Date.now(),30000).then(function(d){PROLD=0;PROT=Date.now();PRO=d||{ok:false};if(PRO.vieux)bientot('pro',function(){loadPro(true);});if(PRO.eq)eqAdd(PRO.eq);phAdd(PRO.ph);prRe();
+function loadPro(force){if(PROLD)return;if(!force&&PRO&&Date.now()-PROT<(PRO.ok||PRO.charge?120000:6000))return;PROLD=1;
+jget('pronos.json?t='+Date.now(),30000).then(function(d){PROLD=0;PROT=Date.now();PRO=d||{ok:false};proRe(PRO.ok||PRO.charge);if(PRO.vieux)bientot('pro',function(){loadPro(true);});if(PRO.eq)eqAdd(PRO.eq);phAdd(PRO.ph);prRe();
 clearTimeout(PROUT);var w=PRO.charge?30000:(PRO.ub&&PRO.ub.att&&!PRO.fige?15000:0);if(w)PROUT=setTimeout(function(){if(!document.hidden)loadPro(true);},w);})
-.catch(function(){PROLD=0;PROT=Date.now()-90000;if(!PRO)PRO={ok:false};prRe();});}
+.catch(function(){PROLD=0;PROT=Date.now()-(PRO&&PRO.ok?90000:0);proRe(PRO&&PRO.ok);if(!PRO)PRO={ok:false};prRe();});}
 function prSoir(P){var j=P&&P.night,t=today();if(!j||j===t)return 'aujourd’hui';if(j===dplus(t,1))return 'demain';return 'ce jour-là';}
 function prC(c){return (+c||0).toFixed(2).replace('.',',');}
 function prCt(x){return x&&x.ub?'cote Unibet':'cote estimée';}
