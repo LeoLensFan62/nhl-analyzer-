@@ -4369,6 +4369,14 @@ def fpr_du_jour():
     if not day: return {"night": "", "sec": [], "nm": 0, "nc": 0, "lg": FPR_LG, "vide": 1}
     k = (day, _fub.get("tok"), _fub.get("ok"), int(time.time() // 240)); X = _fprx; SV = _fpr_sv
     if X["k"] == k and time.time() - X["t"] < 240: return X["d"]
+    if rapide.en_visite() and X["d"] and X["k"] and X["k"][0] == day and time.time() - X["t"] < 1800:      # un visiteur n'attend pas le recalcul : il se fait a cote, la page redemande juste apres
+        rapide.a_cote("pronos foot", fpr_du_jour); return dict(X["d"], vieux=1)
+    if rapide.en_visite() and X["d"] is None:      # serveur qui vient de redemarrer : ceux enregistres avant l'arret, en attendant
+        try: row = DB.q("SELECT data,fige FROM ft_prono WHERE lg=? AND night=?", (FPR_LG, day), "one"); g = _jl(row[0]) if row else None
+        except Exception: g = None
+        if g:
+            if int(row[1] or 0) == 1: g["fige"] = 1
+            rapide.a_cote("pronos foot", fpr_du_jour); return dict(g, vieux=1)
     with _fpr_lk:
         if X["k"] == k and time.time() - X["t"] < 240: return X["d"]
         try: DB.q("UPDATE ft_prono SET fige=1 WHERE lg=? AND night<? AND fige=0", (FPR_LG, day))      # les jours d'avant ont commence : figes

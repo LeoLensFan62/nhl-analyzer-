@@ -4546,6 +4546,14 @@ def pr_du_soir(lg="nhl"):
     if not NIGHT_RE.match(night): return None
     k=_pr_cle(lg,night); X=_prx[lg]; SV=_pr_sv[lg]
     if X["k"]==k and time.time()-X["t"]<120: return X["d"]
+    if rapide.en_visite() and X["d"] and X["k"] and X["k"][0]==night and time.time()-X["t"]<1800:      # un visiteur n'attend pas le recalcul : il se fait a cote, la page redemande juste apres
+        rapide.a_cote("pronos "+lg,lambda: pr_du_soir(lg)); return dict(X["d"],vieux=1)
+    if rapide.en_visite() and X["d"] is None:      # serveur qui vient de redemarrer : ceux enregistres avant l'arret, en attendant
+        try: row=DB.q("SELECT data,fige FROM prono WHERE lg=? AND night=?",(lg,night),"one"); g=_jl(row[0]) if row else None
+        except Exception: g=None
+        if g:
+            if int(row[1] or 0)==1: g["fige"]=1
+            rapide.a_cote("pronos "+lg,lambda: pr_du_soir(lg)); return dict(g,vieux=1)
     with _pr_lk:
         if X["k"]==k and time.time()-X["t"]<120: return X["d"]
         if d.get("suiv") and NIGHT_RE.match(d.get("avant") or ""):
