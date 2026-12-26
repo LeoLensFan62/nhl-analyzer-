@@ -127,7 +127,7 @@ function rMatch(){loadPro();var k=(NV.x||{}).m||'',q=k.split('|'),lg=q[0],id=q[1
 if(LGN[lg]&&(!Z||Date.now()-Z.t>(c&&c.st==='in'?45000:90000))&&!ldg['m'+kc]){ldg['m'+kc]=1;loadMatch(lg,id,function(m){ldg['m'+kc]=0;if(!m)MC[kc]={t:Date.now()-60000,m:M,ko:1};prRe();},1);}
 if(!c)return '<p class="mvide">'+(Z&&Z.ko?'Ce match n’est plus affiché.':'Chargement du match…')+'</p>';
 var C=fCompte(c),e=fEt(c),G=vPepM(c.pep===undefined&&M?vCopie(M,c):c),n=G.length,pe={};G.forEach(function(o){pe[o.id]=1;});
-return '<div data-lgc="'+esc(lg)+'">'+fPati(c,0,1)+fQual(c)+fButs(c)+(n?'<h2 class="x-gt">'+GEM+(n>1?'Les pépites':'La pépite')+' du match</h2><div class="x-pl'+(G.some(function(o){return vPho(o.id);})?' v':'')+'">'+G.slice(0,4).map(function(o,i){return vOr(o,i,2,'data-pid="'+esc(o.id)+'"');}).join('')+'</div>':(c.p?'<p class="x-sub x-np">'+GEM+'Pas de pépite ici : aucun petit % n’a d’occasion nette.</p>':''))+fJoueurs(c,M,C,e,pe)+fPlus(c,M,e)+'</div>';}
+return '<div data-lgc="'+esc(lg)+'">'+fPati(c,0,1)+(!e&&c.p?smMatch(Math.round(c.p[0]),Math.round(c.p[2]),Math.round(c.p[1]),tn(c.h),tn(c.a)):'')+fQual(c)+fButs(c)+(n?'<h2 class="x-gt">'+GEM+(n>1?'Les pépites':'La pépite')+' du match</h2><div class="x-pl'+(G.some(function(o){return vPho(o.id);})?' v':'')+'">'+G.slice(0,4).map(function(o,i){return vOr(o,i,2,'data-pid="'+esc(o.id)+'"');}).join('')+'</div>':(c.p?'<p class="x-sub x-np">'+GEM+'Pas de pépite dans ce match.</p>':''))+fJoueurs(c,M,C,e,pe)+fPlus(c,M,e)+'</div>';}
 /* match a elimination : les chances de passer le tour */
 function fQual(c){var q=c.qual;if(!q||c.st==='post')return '';var al=q[2];return '<ul class="mul fq"><li><div class="mli bas"><span class="mtx mg">'+(!al&&!q[3]?'Gagner la finale':'Se qualifier')+'</span><b class="mva">'+esc(tn(c.h))+' '+vPc(q[0])+'<br>'+esc(tn(c.a))+' '+vPc(q[1])+'</b></div></li>'+(al?vRow('Match aller',esc(tn(al[0]))+' '+al[2]+'-'+al[3]+' '+esc(tn(al[1]))):'')+'</ul>';}
 function fButs(c){var e=fEt(c),E=c.ev||[];if(e!=='L'&&e!=='F')return '';if(!E.length)return '<p class="x-sub">'+(e==='L'?'Pas encore de but.':(c.bh+c.ba?'Le détail des buts n’est pas disponible.':'Aucun but.'))+'</p>';
@@ -145,7 +145,7 @@ if(s&&!e)R.push(['Score le plus probable',esc(s[0])+' <span class="mg">('+vPc(s[
 if(c.o25!=null&&e!=='F')R.push(['Au moins 3 buts',vPc(c.o25)],['Les deux marquent',vPc(c.btts)]);if(c.rk&&c.rk[0]&&c.rk[1])R.push(['Classement',rkTxt(c.rk[0])+' et '+rkTxt(c.rk[1])]);
 if(ab[0]||ab[1])R.push(['Absents importants',ab[0]+' et '+ab[1]]);
 if(R.length)h+=vPli('eq'+k,'Les deux équipes',sx?'Tirs, possession, classement':R.length>2?'Score probable, buts prévus, classement':R.map(function(r){return r[0];}).join(', '),function(){return '<ul class="mul">'+R.map(function(r){return vRow(r[0],r[1]);}).join('')+'</ul>';});
-if(c.rq&&e!=='F')h+=vPli('rq'+k,'Le risque sur le favori','Risque '+(RQN[c.rq.nv]||''),function(){return rqHtml(c,M);});
+if(c.rq&&e!=='F')h+=vPli('rq'+k,'Le risque sur le favori','Risque '+(RQN[c.rq.nv]||''),function(){return smRisque(c.rq.pr,tn(c.fav==='1'?c.h:c.a),1)+rqHtml(c,M);});
 h+=vPli('cp'+k,'Compositions et absents',c.off?'Officielles':'Probables, puis officielles 1 h avant',function(){return M?cmpIn(M):'<p class="mg">Chargement…</p>';});
 return h+'<div class="mdeux">'+[c.h,c.a].map(function(t){return '<button class="mbt" data-team="'+esc(t)+'" data-tlg="'+esc(c.lg)+'">Voir '+esc(tn(t))+'</button>';}).join('')+'</div>';}
 
@@ -157,7 +157,7 @@ var p=r.p,c=r.c,e=fEt(c),z=fCompte(c)(id),h=vHd(esc(p.nom),esc(tnom(r.eq))+(POS[
 h+='<p class="mg">'+(r.dom?'Contre ':'Chez ')+esc(tnom(r.opp))+(e==='F'?', match terminé':(e==='L'?', match en cours':', '+esc((c.d===today()?'aujourd’hui':(c.d?dlong(c.d):''))+(c.hr?' à '+c.hr:''))))+'</p>';
 h+='<div class="mq">'+VTYP.map(function(t){var o=e&&vOk(t[0],z);return '<div><b>'+vPc(p[t[0]])+'</b><small>'+(o?'<span class="mok">&#10003; '+t[1]+'</span>':t[1])+'</small></div>';}).join('')+'</div>';
 if(e&&(z[0]||z[1]))h+='<p class="mok">&#10003; '+vFait(z)+(e==='L'?' pour l’instant':'')+'</p>';else if(e==='F')h+='<p class="mg">Ni but, ni passe.</p>';
-if(e!=='F'){if(p.off===1)h+='<p class="mok">&#10003; Titulaire</p>';else if(p.off===0)h+='<p class="mav">Remplaçant : il commence sur le banc.</p>';else if(p.tit===0)h+='<p class="mav">Pas sûr d’être titulaire.</p>';if(p.min)h+='<p class="mg">Temps de jeu prévu : environ '+p.min+' min.</p>';
+if(e!=='F'){h+=smJoueur(p.dec,'un but ou une passe');if(p.off===1)h+='<p class="mok">&#10003; Titulaire</p>';else if(p.off===0)h+='<p class="mav">Remplaçant : il commence sur le banc.</p>';else if(p.tit===0)h+='<p class="mav">Pas sûr d’être titulaire.</p>';if(p.min)h+='<p class="mg">Temps de jeu prévu : environ '+p.min+' min.</p>';
 vPepM(c).forEach(function(o){if(o.id===id)pp=o;});if(pp)h+='<p>'+GEM+' <b>Pépite.</b> '+xRai(pp.w)+'</p>';}
 h+='<div class="mac"><button class="mbt p" data-fic="'+esc(id)+'" data-plg="'+esc(c.lg||lg)+'">Voir sa fiche complète</button>'+(typeof FA!=='undefined'&&FA?faBtn(id,p.nom,r.eq,c.lg||lg):'')+'</div>';feu(h,p.nom);}
 

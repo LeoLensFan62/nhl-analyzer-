@@ -165,15 +165,8 @@ function prRd(x){return (+x.pe||0)*(+x.c||0)/100;}
 function prFini(x){return x.r==='g'||x.r==='p'||x.r==='r';}
 function prCmin(p){p=(+p||0)/100;if(p<=0)return 0;for(var c=1.03/p;c<60;c+=c<4?0.05:0.1)if((p+Math.pow(c,-1/0.88))/2*c>=PRPAY)return Math.ceil(c*20-1e-6)/20;return 0;}
 function prPayB(r){return r>=PRPAY?'<b class="pr-pb up">Bien payé</b>':(r>=PRJUST?'<b class="pr-pb eq">Payé juste</b>':'<b class="pr-pb dn">Mal payé</b>');}
-function prPaye(x){if(prFini(x)||!(+x.pe)||!(+x.c>1))return '';if(x.ub){var r=prRd(x);return '<div class="pr-pay">'+prPayB(r)+'<span>10&nbsp;€ joués rendent en moyenne <b>'+prE(10*r)+'&nbsp;€</b></span>'+prJo(x)+'</div>';}
-var c=prCmin(x.pe);return c?'<div class="pr-pay"><b class="pr-pb eq">Cote à trouver</b><span>Bien payé à partir de <b>'+prC(c)+'</b></span>'+prJo(x)+'</div>':'';}
-function prPayT(c){if(prFini(c)||!(+c.pe)||!(+c.c>1))return '';var L=c.legs||[],ub=L.length&&L.every(function(x){return x.ub;}),r=prRd(c);
-return '<div class="pr-pay">'+(ub?prPayB(r):'<b class="pr-pb eq">Cotes estimées</b>')+'<span>10&nbsp;€ joués rendent en moyenne <b>'+(ub?'':'environ ')+prE(10*r)+'&nbsp;€</b></span>'+prJo(c)+'</div>';}
 function prJo(x){return typeof CA!=='undefined'&&CA?caBtn(x):'';}
 function prTous(P){var o=[],vu={};(P.sec||[]).forEach(function(s){(s.p||[]).forEach(function(x){var k=x.pid+'|'+x.k+'|'+x.mid;if(vu[k])return;vu[k]=1;o.push([x,s.k]);});});return o;}
-function prVerdict(P){var T=prTous(P).map(function(z){return z[0];}).filter(function(x){return x.ub&&!prFini(x);});if(!T.length)return '<div class="pr-vd eq"><b>Cotes estimées pour l’instant</b><span>Compare avec ton site de paris : sous chaque prono, le site écrit la cote à partir de laquelle il est bien payé. En dessous, laisse passer.</span></div>';
-var n=T.filter(function(x){return prRd(x)>=PRPAY;}).length;if(!n)return '<div class="pr-vd dn"><b>Aucun pari bien payé '+prSoir(P)+'</b><span>Sur '+T.length+' paris regardés, tous rendent moins que ce qu’ils coûtent en moyenne. Ne rien jouer est un bon choix.</span></div>';
-return '<div class="pr-vd up"><b>'+n+' pari'+(n>1?'s':'')+' bien payé'+(n>1?'s':'')+' '+prSoir(P)+'</b><span>Sur '+T.length+' regardés. Les autres rendent moins que ce qu’ils coûtent en moyenne.</span></div>';}
 document.addEventListener('toggle',function(e){var d=e.target;if(d&&d.getAttribute&&d.getAttribute('data-pli'))PRO_D[d.getAttribute('data-pli')]=d.open?1:0;},true);
 /* ce que disent les vrais résultats : ce qui passe plus, moins, et les joueurs qui surprennent (par type de pari) */
 function prRrNom(z){return z[4]?'<b class="pl" data-pid="'+esc(z[4])+'"'+(z[5]?' data-plg="'+esc(z[5])+'"':'')+'>'+esc(z[0]||'?')+'</b>':esc(z[0]||'?');}
@@ -508,6 +501,8 @@ try:
     import mentions as _ml        # bas de page legal (mentions.py) : un seul pour le hockey et le foot
     CSS=CSS+_ml.CSS; HTML=_ml.avec_pied(HTML,foot=True)
 except ImportError: pass
+import simple as _si        # les conseils, dits simplement (simple.py)
+CSS=CSS+_si.CSS; JS=_si.JS+JS
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)
 CSS=CSS+_ec.CSS; JS=_ec.JS+JS
 import rapide as _rp        # les photos legeres (rapide.py)

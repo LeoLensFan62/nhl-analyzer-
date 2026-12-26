@@ -170,9 +170,6 @@ document.addEventListener('click',function(e){var t=e.target,b=t&&t.closest&&t.c
 o : {at attributs, n, v %, u, ph, logo, g bas gauche, d bas droite, why, r} */
 function carteOr(o,i){return '<button class="x-or" '+(o.at||'')+' style="--n:'+(i||0)+'"><span class="x-oi"><span class="x-ot"><b'+(xLong(o.n)?' class="lo"':'')+'>'+xNom2(o.n)+'</b><em>'+xPc(o.v)+'</em><span>'+o.u+'</span></span><span class="x-om">'+xImg(o.ph,o.logo)+'</span></span>'+
 (o.g||o.d||o.why||o.r?'<span class="x-ob">'+(o.g||o.d?'<span class="x-ol"><span>'+(o.g||vMaj(o.d))+'</span>'+(o.g&&o.d?'<span>'+o.d+'</span>':'')+'</span>':'')+(o.r?'<span class="'+(o.r==='g'?'mok':'mko')+'">'+(o.r==='g'?'&#10003; Passée':(o.r==='p'?'&#10007; Ratée':'Remboursée'))+'</span>':'')+(o.why?'<span class="x-oy">'+o.why+'</span>':'')+'</span>':'')+'</button>';}
-/* les raisons, dites plus simplement */
-var XRAI={'mieux que ses stats de la saison':'son vrai niveau est meilleur que ses stats',"joue plus que d'habitude":'plus de temps de jeu que d’habitude','défense adverse perméable':'défense adverse fragile','beaucoup de buts attendus pour son équipe':'beaucoup de buts attendus',"bas de l'alignement":'joue peu, mais peut surprendre'};
-function xRai(w){var L=(Array.isArray(w)?w:String(w||'').replace(/^.*?Pépite du site\s*:\s*/,'').split(/,\s*|\s+et\s+/)).filter(Boolean).slice(0,3).map(function(x){var m=String(x).match(/^(\d+).% de chances de plus/);return m?m[1]+'&nbsp;% de chances de plus que d’habitude':esc(XRAI[x]||x);});if(!L.length)return '';var o=L.join(', ');return o.charAt(0).toUpperCase()+o.slice(1)+'.';}
 
 /* ---------- un match : la patinoire (ou le terrain) coupee en deux camps, un joueur de chaque equipe qui depasse ----------
 o : {at, cl, aria, tag, x limite des couleurs, y (foot : fin du match nul), p palet, m au milieu, b dessous, e et z : {c couleur, ph, logo photo, lo petit logo, n nom, v chiffre, f favori, at}} */

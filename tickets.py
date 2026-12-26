@@ -122,7 +122,7 @@ def ligne(D):
 JS = r'''
 /* ===== les tickets : 3 securite, 3 fun (un ticket = une ligne, on touche pour l'ouvrir) ===== */
 function tkMil(n){return String(Math.round(+n||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'\u202f');}
-function tkCh(c){return (+c.pe||0)>=10?Math.round(c.pe)+'&nbsp;% de chances':'1 chance sur '+tkMil(c.n||1);}
+function tkCh(c){return (+c.pe||0)>=10?Math.round(c.pe)+'&nbsp;%, '+smFois(c.pe).t:'1 chance sur '+tkMil(c.n||1);}
 /* ce que le joueur (ou l'equipe) doit faire pour que le pari passe */
 var TKV={b:'marque',a:'fait une passe',p:XF?'fait 2 passes ou plus':'fait un point','2':XF?'marque 2 buts ou plus':'fait 2 points ou plus',d:'marque ou fait une passe',e:'marque et fait une passe',v:'gagne',dc:'gagne ou fait match nul',db:'l’un des deux marque'};
 var TKA=['c5','c10','c15','c20','c25','c30','c50','c100','c250','c500'];

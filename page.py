@@ -25,7 +25,7 @@ __CSS__</head><body><div class="gd" id="gd" aria-hidden="true" role="dialog" ari
 <section><h3>4. La confiance <span class="cfd cf2"><i></i><i></i><i></i></span></h3><p>Elle ne dit <b>pas</b> si le joueur va marquer. Elle dit si on a <b>assez d’informations</b> pour croire au %.</p>
 <ul class="gd-l"><li><span class="cfd cf2"><i></i><i></i><i></i></span><span><b>Élevée</b> : beaucoup de matchs joués, situation claire.</span></li><li><span class="cfd cf1"><i></i><i></i><i></i></span><span><b>Moyenne</b> : une petite incertitude (temps de jeu qui change, blessure légère…).</span></li><li><span class="cfd cf0"><i></i><i></i><i></i></span><span><b>Faible</b> : peu de matchs joués, retour de blessure, gardien adverse inconnu…</span></li></ul>
 <p class="gd-s">Exemple : un 30 % avec une confiance élevée est souvent un meilleur choix qu’un 33 % avec une confiance faible.</p></section>
-<section><h3>5. Les pépites</h3><p>Un joueur avec un <b>petit %</b>, mais une <b>vraie occasion</b> ce soir (défense adverse perméable, plus de temps de jeu, adversaire fatigué…). Plus risqué, mais c’est là que se cachent les belles surprises.</p></section>
+<section><h3>5. Les pépites</h3><p>Un joueur avec un <b>petit %</b>, mais une <b>vraie occasion</b> ce soir (une équipe en face qui défend mal, plus de temps de jeu, un adversaire fatigué…). Plus risqué, mais c’est là que se cachent les belles surprises.</p></section>
 <section><h3>6. Attention aux combinés</h3><p>Chaque joueur ajouté <b>multiplie le risque</b> :</p><ul class="gd-l"><li><span>2&times;</span><span>2 joueurs à 50 % &rarr; <b>25 %</b> ensemble (1 chance sur 4)</span></li><li><span>3&times;</span><span>3 joueurs à 50 % &rarr; <b>12 %</b> (1 chance sur 8)</span></li><li><span>3&times;</span><span>3 buteurs à 30 % &rarr; <b>moins de 3 %</b></span></li></ul></section>
 <section><h3>7. La cote juste</h3><p><b>Cote juste = 100 &divide; le %</b>. Un joueur à 25 % &rarr; cote juste <b>4,00</b>. Si un site de paris propose plus (4,50), le pari est bien payé pour le risque ; moins (3,20), il ne l’est pas.</p></section>
 <section><h3>8. Le site se vérifie tout seul</h3><p>Chaque nuit, il relit les matchs terminés et met à jour le niveau de chaque joueur, puis il compare ses % aux vrais résultats (onglet <b>Bilan</b>).</p><p>En NHL, il a aussi <b>rejoué d’anciens matchs</b> sans connaître le résultat, pour vérifier ses % : la preuve est dans Bilan, « Les % sont-ils justes ? ».</p></section>
@@ -893,15 +893,8 @@ function prRd(x){return (+x.pe||0)*(+x.c||0)/100;}
 function prFini(x){return x.r==='g'||x.r==='p'||x.r==='r';}
 function prCmin(p){p=(+p||0)/100;if(p<=0)return 0;for(var c=1.03/p;c<60;c+=c<4?0.05:0.1)if((p+Math.pow(c,-1/0.88))/2*c>=PRPAY)return Math.ceil(c*20-1e-6)/20;return 0;}
 function prPayB(r){return r>=PRPAY?'<b class="pr-pb up">Bien payé</b>':(r>=PRJUST?'<b class="pr-pb eq">Payé juste</b>':'<b class="pr-pb dn">Mal payé</b>');}
-function prPaye(x){if(prFini(x)||!(+x.pe)||!(+x.c>1))return '';if(x.ub){var r=prRd(x);return '<div class="pr-pay">'+prPayB(r)+'<span>10&nbsp;€ joués rendent en moyenne <b>'+prE(10*r)+'&nbsp;€</b></span>'+prJo(x)+'</div>';}
-var c=prCmin(x.pe);return c?'<div class="pr-pay"><b class="pr-pb eq">Cote à trouver</b><span>Bien payé à partir de <b>'+prC(c)+'</b></span>'+prJo(x)+'</div>':'';}
-function prPayT(c){if(prFini(c)||!(+c.pe)||!(+c.c>1))return '';var L=c.legs||[],ub=L.length&&L.every(function(x){return x.ub;}),r=prRd(c);
-return '<div class="pr-pay">'+(ub?prPayB(r):'<b class="pr-pb eq">Cotes estimées</b>')+'<span>10&nbsp;€ joués rendent en moyenne <b>'+(ub?'':'environ ')+prE(10*r)+'&nbsp;€</b></span>'+prJo(c)+'</div>';}
 function prJo(x){return typeof CA!=='undefined'&&CA?caBtn(x):'';}
 function prTous(P){var o=[],vu={};(P.sec||[]).forEach(function(s){(s.p||[]).forEach(function(x){var k=x.pid+'|'+x.k+'|'+x.mid;if(vu[k])return;vu[k]=1;o.push([x,s.k]);});});return o;}
-function prVerdict(P){var T=prTous(P).map(function(z){return z[0];}).filter(function(x){return x.ub&&!prFini(x);});if(!T.length)return '<div class="pr-vd eq"><b>Cotes estimées pour l&#39;instant</b><span>Compare avec ton site de paris : sous chaque prono, le site écrit la cote à partir de laquelle il est bien payé. En dessous, laisse passer.</span></div>';
-var n=T.filter(function(x){return prRd(x)>=PRPAY;}).length;if(!n)return '<div class="pr-vd dn"><b>Aucun pari bien payé '+prSoir(P)+'</b><span>Sur '+T.length+' paris regardés, tous rendent moins que ce qu&#39;ils coûtent en moyenne. Ne rien jouer est un bon choix.</span></div>';
-return '<div class="pr-vd up"><b>'+n+' pari'+(n>1?'s':'')+' bien payé'+(n>1?'s':'')+' '+prSoir(P)+'</b><span>Sur '+T.length+' regardés. Les autres rendent moins que ce qu&#39;ils coûtent en moyenne.</span></div>';}
 /* les 3 choix : le plus sûr, le mieux payé (ou un buteur tant que les cotes sont estimées), le petit ticket */
 function pr3(P){var A=prTous(P),pris={},o=[],J=A.filter(function(z){return !prVar(z[0]);});
 function top(L,f){var b=null;L.forEach(function(z){if(pris[z[0].pid])return;if(!b||f(z[0])>f(b))b=z[0];});if(b)pris[b.pid]=1;return b;}
@@ -1023,6 +1016,8 @@ try:
     import mentions as _ml        # bas de page legal (mentions.py) : un seul pour le hockey et le foot
     CSS=CSS+_ml.CSS; HTML=_ml.avec_pied(HTML,foot=False)
 except ImportError: pass
+import simple as _si        # les conseils, dits simplement (simple.py)
+CSS=CSS+_si.CSS; JS=_si.JS+JS
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)
 CSS=CSS+_ec.CSS; JS=_ec.JS+JS
 import rapide as _rp        # les photos legeres (rapide.py)
