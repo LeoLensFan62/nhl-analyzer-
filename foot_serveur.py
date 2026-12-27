@@ -4311,6 +4311,7 @@ def fpr_calcul(day, J):
                 L = _fpr_choisir([x for x in cands if (x["pid"], x["k"]) not in vu], flt, nmax, set()); deja |= {x["pid"] for x in L}
                 sous = sous + _fpep_mesure()
                 L = [dict(x, why=[w for w in x["why"] if w[:1] == FPEP_ICO] + [w for w in x["why"] if w[:1] != FPEP_ICO]) for x in L]      # la pepite en 1re raison
+            elif key == "surs": L = _fpr_choisir(cn, flt, nmax, deja, cle=lambda x: (-x["pe"], -x["ev"]))      # les plus grosses chances d'abord
             else: L = _fpr_choisir(cn, flt, nmax, deja)
             o = {"k": key, "t": titre, "s": sous, "p": [dict(x) for x in L]}
         sec.append(o)

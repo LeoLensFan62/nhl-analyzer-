@@ -4568,6 +4568,7 @@ def pr_calcul(d,lg="nhl"):
                 L=_pr_choisir([x for x in cands if (x["pid"],x["k"]) not in vu],flt,nmax,set()); deja|={x["pid"] for x in L}
                 sous=sous+_pep_mesure(lg)
                 L=[dict(x,why=[w for w in x["why"] if w[:1]==PEP_ICO]+[w for w in x["why"] if w[:1]!=PEP_ICO]) for x in L]      # la pepite en 1re raison
+            elif key=="surs": L=_pr_choisir(cn,flt,nmax,deja,cle=lambda x:(-x["pe"],-x["ev"]))      # les plus grosses chances d'abord
             else: L=_pr_choisir(cn,flt,nmax,deja)
             o={"k":key,"t":titre,"s":sous,"p":[dict(x) for x in L]}
         sec.append(o)
