@@ -234,8 +234,8 @@ def victoires(d, outs=False, nmax=99, now=None):
         t = _deb(a)
         if a.get("gt") not in (None, 3) or not a.get("nc") or not t or now >= t - timedelta(minutes=5): continue
         for dom in (True, False):
-            p0 = (a["pd"] if dom else 100 - a["pd"]) / 100; moi, lui = (a["dom"], a["ext"]) if dom else (a["ext"], a["dom"]); c = ((UBV.get(a["id"]) or {}).get("fa") or {}).get(moi); ub = bool(c)
-            if c: pb = min(.97, c ** (-1 / H["gamma"])); pe = (p0 + pb) / 2
+            p0, ps = [(v if dom else 100 - v) / 100 for v in (a["pd"], a.get("pd0", a["pd"]))]; moi, lui = (a["dom"], a["ext"]) if dom else (a["ext"], a["dom"]); c = ((UBV.get(a["id"]) or {}).get("fa") or {}).get(moi); ub = bool(c)
+            if c: p0 = ps; pb = min(.97, c ** (-1 / H["gamma"])); pe = (p0 + pb) / 2      # vraie cote Unibet : notre calcul seul et elle, a egalite
             else: pb = pe = p0; c = H["cote"](p0)
             if (outs and not .20 <= pe <= .44) or (not outs and (pe < .55 or c < 1.08)) or (ub and not outs and pe * c < .85): continue
             w = ["Le site voit %s gagner contre %s dans %d %% des cas (prolongation comprise)%s" % (nba.NOM[moi], nba.NOM[lui], round(100 * p0), " ; la cote Unibet (%s) suppose %d %%, on retient la moyenne" % (_v(c, 2), round(100 * pb)) if ub else "")]
@@ -245,6 +245,7 @@ def victoires(d, outs=False, nmax=99, now=None):
             z = next((z for z in ((H["preuve"]("vic", "nba") or {}).get("tr") or []) if z[0] <= 100 * p0 < z[1] or (z[1] >= 100 and 100 * p0 >= z[0])), None)
             if z and not outs: w.append("Les favoris du site à %d-%d %% ont vraiment gagné %d %% du temps (%d matchs rejoués)" % (z[0], min(z[1], 100), round(z[4]), z[2]))
             x = {"pid": "eq:" + moi, "n": nba.NOM[moi], "eq": moi, "opp": lui, "dom": dom, "mid": a["id"], "h": a.get("heure") or "", "utc": a.get("utc") or "", "k": "v", "pe": round(100 * pe, 1), "p0": round(100 * p0, 1), "pb": round(100 * pb, 1), "c": round(c, 2), "ev": round(pe * c, 3), "why": w}
+            if a.get("pd0") is not None: x["ps"] = round(100 * ps, 1)
             if ub: x["ub"] = 1
             if not outs: x["nv"] = (a.get("rq") or {}).get("nv", 1)
             out.append(x)

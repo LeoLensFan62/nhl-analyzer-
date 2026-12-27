@@ -1569,6 +1569,8 @@ def _analyse(lg, m, xi):
         if est_europe(lg): rc = FC.P.get("rc", 0.5); lh = 1.6 * (lh / 1.6) ** rc; la = 1.25 * (la / 1.25) ** rc
         if oc: l0 = (max(0.2, min(5.0, lh)), max(0.2, min(5.0, la)))
         lh, la = FC.melange(lh, la, oc); lh = max(0.2, min(5.0, lh)); la = max(0.2, min(5.0, la))
+    jh, ja = lh, la      # buts attendus pour les joueurs ; pour le resultat du match, les favoris sont un peu plus nets
+    if nc: lh, la = FC.nette(lh, la)
     p1, pn, p2, o25, btts, sc = dixon(lh, la)
     P = pct3(p1, pn, p2)
     fav = "1" if P[0] >= P[2] else "2"
@@ -1580,8 +1582,8 @@ def _analyse(lg, m, xi):
            "absa": [{k: x[k] for k in ("id", "nom", "pos", "r", "g", "a")} for x in absa[:6]], "ven": m.get("ven", "")}
     moy = (R["mu_h"] + R["mu_a"]) / 2.0
     if nc: out["nc"] = 1; out["mk"] = 1 if oc else 0
-    if l0: out["sk"] = [round(l0[0] / lh, 4), round(l0[1] / la, 4)] + list(pct3(*dixon(*l0)[:3])) + [round(l0[0], 2), round(l0[1], 2)]
-    for cote, tid, eff, lam, ids in (("h", h, effh, lh, xh_ids), ("a", a, effa, la, xa_ids)):
+    if l0: r0 = [round(l0[0] / jh, 4), round(l0[1] / ja, 4)]; l0 = FC.nette(*l0); out["sk"] = r0 + list(pct3(*dixon(*l0)[:3])) + [round(l0[0], 2), round(l0[1], 2)]
+    for cote, tid, eff, lam, ids in (("h", h, effh, jh, xh_ids), ("a", a, effa, ja, xa_ids)):
         fac = max(0.6, min(1.6, lam / max(0.3, moy * R["att"].get(tid, 1.0))))
         X = (xi.get(tid) or {}) if xi else {}
         banc = {p[0] for p in X.get("banc") or []}

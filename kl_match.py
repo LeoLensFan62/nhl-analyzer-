@@ -95,7 +95,7 @@ def analyse(E,dom,ext,hid,aid,jour,an=None,rd=None,re=None,noms=None,off=None,sc
     for k,l0,l1 in (("ndom",n0*math.exp(h),n1*math.exp(-h)),("nfat",ch["x"],ca["x"])): q=E.chance(l0,l1); pas.append((k,q-av)); av=q
     pd=100.0*q; r={"dom":dom,"ext":ext,"pd":_r1(pd),"xd":round(ch["x"],2),"xe":round(ca["x"],2),"rd":rd,"re":re,"ha":True,"nf":1,"nc":1}
     if scores: r["sc"]=scores(ch["x"],ca["x"])
-    fav="d" if int(round(pd))>=50 else "e"; pf=max(int(round(pd)),100-int(round(pd))); sg=1.0 if fav=="d" else -1.0
+    pi=int(math.floor(_r1(pd)+.5)); fav="d" if pi>=50 else "e"; pf=max(pi,100-pi); sg=1.0 if fav=="d" else -1.0
     rq={"p":pf,"fav":fav,"pr":pf,"nv":0 if pf>=68 else (1 if pf>=58 else 2),"cal":0,"n":E.nb,"f":[[k,_r1(100*v*sg),E.nb] for k,v in pas if abs(100*v)>=0.25],"j":{"n":E.nb}}; NX={}; pep={}
     for cote,t,o in (("d",dom,ext),("e",ext,dom)):
         c=C[t]; J=[]

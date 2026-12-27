@@ -21,13 +21,14 @@ def palier(P):
     for i, p in enumerate(P):
         if p >= .5: b = i
     return b
-def _joueur(E, x, i, m, mu, f, r, A, G, po, st):
+def _joueur(E, x, i, m, mu, f, r, A, G, e, po, st):
     """-> ce que la page montre d'un joueur"""
     n = x["n"]; s = x["s"]; o = {"nom": x["nm"], "id": i, "poste": POSTE.get(po, "Joueur")}; X = []; SL = []; EC = []; B0 = []; FX = [[k] for k in ("role", "rate", "def", "ryt", "dom", "fat", "abs", "ecart")]; B = E.C["st"]
     for q, k in enumerate(ORD):
         P = [E.chance(k, mu[k], z) for z in ECH[q]]; j = palier(P); X.append(_r1(100 * P[j])); SL.append(ECH[q][j]); EC.append([_pc(p) for p in P if p >= .005]); sm = s[2 + k] / n if n else None
         B0.append(_pc(E.chance(k, max(.05, sm), ECH[q][j])) if sm is not None else _pc(P[j])); b = B[k]; ms = s[1] / n if n else m
         g = [m / max(1.0, ms) if n else 1.0, (r[k] * math.exp(b[0] + b[10] * G[k])) / max(.004, s[2 + k] / max(1.0, s[1])) if n and s[2 + k] else 1.0, math.exp(b[1] * f[0] + b[9] * A[k]), math.exp(b[2] * f[1]), math.exp(b[3] * f[2]), math.exp(b[4] * f[3]), math.exp(b[5] * f[4]), math.exp(b[6] * f[5] + b[7] * f[6] + b[8] * f[7])]
+        if e: g = [v * math.exp(w) for v, w in zip(g, e[k])]      # ce que les petits arbres ajoutent a chaque explication
         for z, v in zip(FX, g): z.append(round(max(.2, min(5.0, v)), 3))
     o.update(but=_pc(X[0] / 100), passe=_pc(X[1] / 100), point=_pc(X[2] / 100), p2=_pc(X[3] / 100), x=X, sl=SL, ec=EC, b0=B0, mu=[round(mu[k], 2) for k in ORD], mn=int(round(m)), fx=[z for z in FX if max(abs(v - 1) for v in z[1:]) >= .01])
     if n: o["ts"] = [_r1(s[2 + k] / n) for k in ORD] + [n, _r1(s[1] / n)]
@@ -92,17 +93,19 @@ def analyse(E, m, ex, eq, bl, num, eff=None):
     E = pour(E, m.get("an")); dom, ext = m["dom"], m["ext"]; r = {"dom": dom, "ext": ext, "heure": ex.get("heure"), "nf": 1, "ha": True}; r.update(ex)
     if E is None or not E.C.get("st"): r.update(pd=50, xd=None, xe=None, jd=[], je=[], att=1); return r
     h, a = num[dom], num[ext]; eff = eff or {}; Z = {t: dispos(E, num[t], (bl or {}).get(t), eff.get(t)) for t in (dom, ext)}
-    z = E.equipes(h, a, m["night"], Z[dom][0], Z[ext][0], m.get("neutre")); mg = E.marge(z); q = mg[3]; pd = 100 * q
+    z = E.equipes(h, a, m["night"], Z[dom][0], Z[ext][0], m.get("neutre")); mg = E.marge(z); q0 = mg[3]; av2 = E.avis(mg, m.get("cote")); q = av2[3] if av2 else q0; pd = 100 * q
     c = E.C["eq"]; lg = lambda e: 1 / (1 + math.exp(-c["k"] * e)); p = z["poss"] / 100; e = 0.0; av = .5; pas = []
-    for k, v in (("nniv", c["n"] * (z["nh"] - z["na"]) * p), ("ndom", c["d"] * z["dom"]), ("nfat", c["b"] * ((z["ra"] == 1) - (z["rh"] == 1))), ("nabs", c["v"] * (z["c"][0]["v"] - z["c"][1]["v"]))): e += v; pas.append((k, lg(e) - av)); av = lg(e)
-    fav = "d" if int(round(pd)) >= 50 else "e"; pf = max(int(round(pd)), 100 - int(round(pd))); sg = 1.0 if fav == "d" else -1.0
-    r.update(pd=_r1(pd), xd=_r1(mg[1]), xe=_r1(mg[2]), rd=z["rh"], re=z["ra"], nc=1, k=c["k"])
+    for k, v in (("nniv", c["n"] * (z["nh"] - z["na"]) * p + c.get("q", 0) * z["q"]), ("ndom", c["d"] * z["dom"]), ("nfat", c["b"] * ((z["ra"] == 1) - (z["rh"] == 1))), ("nabs", c["v"] * (z["c"][0]["v"] - z["c"][1]["v"]) + c.get("j", 0) * E.dj(z))): e += v; pas.append((k, lg(e) - av)); av = lg(e)
+    if av2: pas.append(("ncot", q - q0))
+    pi = int(math.floor(_r1(pd) + .5)); fav = "d" if pi >= 50 else "e"; pf = max(pi, 100 - pi); sg = 1.0 if fav == "d" else -1.0
+    ma = av2 or mg; r.update(pd=_r1(pd), xd=_r1(ma[1]), xe=_r1(ma[2]), rd=z["rh"], re=z["ra"], nc=1, k=c["k"])
+    if av2: r["pd0"] = _r1(100 * q0)      # notre calcul seul, sans la cote : « Mon ticket » ne regarde jamais une cote
     NX = {}; pep = {}
     for cote, t, o, co in (("d", dom, ext, 0), ("e", ext, dom, 1)):
         D, PO, INC, ABS = Z[t]; L = E.joueurs(num[t], num[o], z, co, D, mg); J = []; A = []; brut = {}
         L.sort(key=lambda x: -x[1] * (.35 + .65 * (max(E.J[x[0]]["pr"], .97) if E.J[x[0]]["ml"] >= 14 else E.J[x[0]]["pr"])))
-        for n_, (i, mi, mu, f, ry, dv, gs) in enumerate(L):
-            y = _joueur(E, E.J[i], i, mi, mu, f, ry, dv, gs, PO.get(i) or "F", INC.get(i)); brut[i] = (E.J[i], mu); (J if n_ < MONTRES else A).append(y)
+        for n_, (i, mi, mu, f, ry, dv, gs, ef_, _v) in enumerate(L):
+            y = _joueur(E, E.J[i], i, mi, mu, f, ry, dv, gs, ef_, PO.get(i) or "F", INC.get(i)); brut[i] = (E.J[i], mu); (J if n_ < MONTRES else A).append(y)
         J.sort(key=lambda y: -y["mu"][2]); A.sort(key=lambda y: -y["mu"][2])
         for y in A: y["rs"] = 1; [y.pop(k_, None) for k_ in ("fx", "d5", "b0", "cfr")]
         pp = pepites(E, J, brut)

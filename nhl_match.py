@@ -190,7 +190,7 @@ def analyse(dom,ext,gid,nuit,gt,cl=None,cal=None,BL=None):
     if serie: xd*=MM.SERIES_E; xe*=MM.SERIES_E
     pd=100.0*p; r={"dom":dom,"ext":ext,"pd":_r1(pd),"xd":round(xd,2),"xe":round(xe,2),"rd":rep[dom] if rep[dom]<=9 else None,"re":rep[ext] if rep[ext]<=9 else None,"ha":True,"nf":1,"nc":1}
     if h["scores"]: r["sc"]=h["scores"](xd,xe)
-    fav="d" if int(round(pd))>=50 else "e"; pf=max(int(round(pd)),100-int(round(pd))); sg=1.0 if fav=="d" else -1.0
+    pi=int(math.floor(_r1(pd)+.5)); fav="d" if pi>=50 else "e"; pf=max(pi,100-pi); sg=1.0 if fav=="d" else -1.0
     rq={"p":pf,"fav":fav,"pr":pf,"nv":0 if pf>=68 else (1 if pf>=58 else 2),"cal":0,"n":E.nb,"f":[[k,_r1(100*v*sg),E.nb] for k,v in pas if abs(100*v)>=0.25],"j":{"n":E.nb}}
     NX={}; pep={}
     for cote,t,o in (("d",dom,ext),("e",ext,dom)):

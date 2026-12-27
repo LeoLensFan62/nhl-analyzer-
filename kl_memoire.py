@@ -27,7 +27,7 @@ def charge(lg):
             if not _dep:
                 with open(os.path.join(ICI,"kl_depart.json"),encoding="utf-8") as f: _dep.update(json.load(f))
             d=K.decompresse(_dep[lg]["etat"]); m["P"]=_dep[lg].get("preuve"); m["src"]="depot"; b=_base(lg)
-            if b and _cle(b)>_cle(d): b.update(C=d["C"],P=d["P"],L=d["L"]); d=b; m["src"]="base"      # reglages : ceux du depot ; niveaux : les plus recents
+            if b and _cle(b)>_cle(d): b.update(C=d["C"],P=d["P"],L=d["L"],A=d.get("A")); d=b; m["src"]="base"      # reglages : ceux du depot ; niveaux : les plus recents
             m["E"]=K.Memoire.importe(d); m["ok"]=True; m["err"]=""; _dep.pop(lg,None)
             _log(lg,"prete (%s), %d matchs etudies, a jour jusqu'au %s"%(m["src"],m["E"].nb,m["E"].date))
         except Exception as e: m["err"]=(type(e).__name__+" "+str(e))[:200]; m["t"]=time.time(); _log(lg,"illisible",m["err"])
@@ -44,10 +44,10 @@ def _relit_base(lg):
     m=M[lg]
     if m["src"]!="depot" or m.get("relu"): return
     m["relu"]=1; b=_base(lg); E=m["E"]
-    if b and _cle(b)>(E.date,E.nb): b.update(C=E.C,P=E.P,L=E.L); m["E"]=K.Memoire.importe(b); m["src"]="base"; _log(lg,"copie en base reprise : %d matchs, a jour jusqu'au %s"%(b["nb"],b["date"]))
+    if b and _cle(b)>(E.date,E.nb): b.update(C=E.C,P=E.P,L=E.L,A=E.A); m["E"]=K.Memoire.importe(b); m["src"]="base"; _log(lg,"copie en base reprise : %d matchs, a jour jusqu'au %s"%(b["nb"],b["date"]))
 def sauve(lg):
     E=M[lg]["E"]
-    if E and _o["kv_set"]: _o["kv_set"]("kl:"+lg,{"v":K.VER,"date":E.date,"nb":E.nb,"e":K.compresse(E.export())})
+    if E and _o["kv_set"]: _o["kv_set"]("kl:"+lg,{"v":K.VER,"date":E.date,"nb":E.nb,"e":K.compresse(dict(E.export(),A=None))})      # les arbres viennent toujours du depot
 # ---------------------------------------------------------------- lire une feuille
 class PasPret(Exception): pass
 def lit_khl(j):

@@ -154,6 +154,10 @@ def melange(lh, la, c):
     x, y = implique(c); w = P.get("pm", 0.7)
     return lh ** (1 - w) * x ** w, la ** (1 - w) * y ** w
 
+def nette(lh, la):
+    """Le resultat du match : les favoris gagnent un peu plus souvent que ce que donnent les buts attendus (verifie sur 2 saisons). -> buts attendus, ecart x P["net"]"""
+    r = (lh / la) ** ((P.get("net", 1.0) - 1) / 2); return lh * r, la / r
+
 # ---------------- la memoire ----------------
 # equipe : [buts pour, attendus, buts contre, attendus, jour, saison, depart attaque, depart defense]
 # joueur : [matchs joues (ponderes), qualite des tirs, buts, tirs cadres, qualite des passes, passes decisives, passes amenant un tir, jour, poste, {postes}, min titulaire, n, min remplacant, n]
@@ -259,6 +263,19 @@ def relit(o):
     return m
 
 # ---------------- les % des joueurs d'une equipe ----------------
+_GP = {"G": 0, "CB": 1, "FB": 2, "DM": 3, "CM": 4, "AM": 5, "W": 6, "F": 7, "D": 1, "M": 4}
+def arbres(A, v):
+    """La somme de petits arbres de decision, appris sur les saisons passees. Un arbre : [ingredient, seuil, branche <=, branche >] ou un nombre (feuille)."""
+    s = 0.0
+    for a in A:
+        while a.__class__ is list: a = a[2] if v[a[0]] <= a[1] else a[3]
+        s += a
+    return s
+def _corrige(bg, ba, rg, ra, mi, n, sp, lam, gp, tit):
+    """Tireur ou passeur, minutes, titulaire ou remplacant, nombre de matchs connus... regardes ensemble. bg, ba : buts et passes attendus."""
+    A = P.get("ar")
+    if not A or n < 1.5: return bg, ba
+    v = [math.log(max(1e-4, bg)), math.log(max(1e-4, ba)), rg, ra, mi, n, sp, lam, _GP.get(gp, 8), tit]; x, y = (math.exp(max(-.5, min(.5, arbres(a, v)))) for a in A); return bg * x, ba * y
 def _p(lg_, la_):
     eg, ea = math.exp(-lg_), math.exp(-la_)
     return {"but": 1 - eg, "passe": 1 - ea, "dec": 1 - eg * ea, "dbl": 1 - eg * (1 + lg_), "et": (1 - eg) * (1 - ea), "p2": 1 - ea * (1 + la_), "lg": lg_, "la": la_}
@@ -276,10 +293,11 @@ def joueurs(M, t0, tid, lam, L):
     nrm = (lam * (1 - P["ppen"] * 0.78) * 0.975 / max(0.3, som * e90)) ** P["th"]; nrm = min(1.6, max(0.6, nrm)); O = {}
     for pid, rg, ra, ms, mb, pt, n, gp in R:
         ug = P["cg"] * (rg * nrm) ** P["gg"] * e90; ua = P["ca"] * (ra * nrm ** P["ta"]) ** P["ga"] * e90; pe = M.part_pen(tid, pid) * P["ppen"] * 0.78 * lam
-        T = _p((ug + pe) * ms / 90.0, ua * ms / 90.0); B = _p((ug * P["fb"] + pe) * mb / 90.0, ua * P["fba"] * mb / 90.0)
+        t_, b_ = ((ug + pe) * ms / 90.0, ua * ms / 90.0), ((ug * P["fb"] + pe) * mb / 90.0, ua * P["fba"] * mb / 90.0); T, B = _p(*t_), _p(*b_); s0 = {c: pt * T[c] + (1 - pt) * B[c] for c in T}
+        if P.get("ar"): sp = M.part_pen(tid, pid); T, B = _p(*_corrige(*t_, rg, ra, ms, n, sp, lam, gp, 1)), _p(*_corrige(*b_, rg, ra, mb, n, sp, lam, gp, 0))
         o = {c: pt * T[c] + (1 - pt) * B[c] for c in T}; o["t"] = T
         N = _p(P["cg"] * rg ** P["gg"] * (pt * ms + (1 - pt) * mb * P["fb"]) / 90.0 + (pe * LREF / lam) * (pt * ms + (1 - pt) * mb) / 90.0, P["ca"] * ra ** P["ga"] * (pt * ms + (1 - pt) * mb * P["fba"]) / 90.0)
-        o["up"] = [o[c] / max(0.005, N[c]) for c in ("but", "passe", "dec")]      # aujourd'hui / dans un match ordinaire
+        o["up"] = [s0[c] / max(0.005, N[c]) for c in ("but", "passe", "dec")]      # aujourd'hui / dans un match ordinaire
         o["rg"], o["ra"] = rg, ra; o["n"] = n; o["gp"] = gp; o["pen"] = 1 if pe > 0 and M.part_pen(tid, pid) >= 0.4 else 0; O[pid] = o
     return O
 

@@ -27,19 +27,28 @@ def gagne(lh,la):
     for i,x in enumerate(a): v+=x*cb; n+=x*b[i]; cb+=b[i]
     return min(.98,max(.02,v+n/2))
 def _lo(p): return math.log(p/(1-p))
+def arbres(A,v):
+    """La somme de petits arbres de decision (appris sur les saisons passees). Un arbre : [ingredient, seuil, branche <=, branche >] ou un nombre (feuille)."""
+    s=0.0
+    for a in A:
+        while a.__class__ is list: a=a[2] if v[a[0]]<=a[1] else a[3]
+        s+=a
+    return s
 class Memoire:
     def __init__(s,lg):
         s.lg=lg; s.R=R[lg]; s.an=0; s.date=""; s.nb=0; s.nf=0; s.mu=2.55 if lg=="khl" else 2.6; s.mx=2.6; s.E={}; s.J={}; s.H={}; s.vus=[]; s.C=[0.,1.]
         s.m=[[.0115,.0165,.115],[.0034,.0115,.062]]      # KHL, par minute : buts, passes, tirs (attaquants, defenseurs)
+        s.A=None                                          # A : petits arbres [buts, passes] qui precisent le niveau d'un joueur
         s.L={}; s.P={}                                    # L : Liiga, moyennes de chaque ligne ; P : chance de jouer selon les 3 derniers matchs
     # ---- copie compacte
-    def export(s): return {"v":VER,"lg":s.lg,"an":s.an,"date":s.date,"nb":s.nb,"nf":s.nf,"mu":round(s.mu,5),"mx":round(s.mx,5),"C":s.C,"m":[[round(x,7) for x in l] for l in s.m],"L":s.L,"P":s.P,"vus":s.vus[-150:],
+    def export(s): return {"v":VER,"lg":s.lg,"an":s.an,"date":s.date,"nb":s.nb,"nf":s.nf,"mu":round(s.mu,5),"mx":round(s.mx,5),"C":s.C,"A":s.A,"m":[[round(x,7) for x in l] for l in s.m],"L":s.L,"P":s.P,"vus":s.vus[-150:],
         "E":{t:[round(e[0],5),round(e[1],5),e[2],e[3]] for t,e in s.E.items()},"H":s.H,
         "J":{p:[[round(x,4) if isinstance(x,float) else x for x in j["c"]],j["n"],j["D"],j["t"],j["d"],j["s"],j["nom"],j["h"]] for p,j in s.J.items()}}
     @classmethod
     def importe(c,d):
         s=c(d["lg"])
         for k in ("an","date","nb","nf","mu","mx","C","m","L","P","E","H"): setattr(s,k,d[k])
+        s.A=d.get("A")
         s.vus=list(d["vus"]); s.J={p:dict(zip(("c","n","D","t","d","s","nom","h"),j)) for p,j in d["J"].items()}; return s
     # ---- equipes
     def _saison(s,an):
@@ -72,7 +81,11 @@ class Memoire:
         e=[("tal",lb,la),("role",)+ro]
         for k,z in (("eq",math.exp(c["at"])/q[5]),("def",math.exp(c["df"])),("dom",math.exp(c["ho"])),("fat",math.exp(c["fa"]))): e.append((k,z,z))
         for _k,x,y in e[1:]: lb*=x; la*=y
+        if s.A and j and j["s"][0]>=3:      # tireur ou passeur, saison comparee a son niveau, temps de jeu : regardes ensemble
+            v=s.ingredients(j,D,lb,la,rol); xb,xa=(math.exp(max(-.5,min(.5,arbres(a,v)))) for a in s.A); e[0]=("tal",e[0][1]*xb,e[0][2]*xa); lb*=xb; la*=xa
         return lb,la,e,rol
+    def ingredients(s,j,D,lb,la,rol):
+        z=j["s"]; n=z[0]; return [math.log(lb),math.log(la),rol[0] or 0,rol[1] or 0,math.log((z[1]/n+.1)/(lb+.1)),math.log((z[2]/n+.15)/(la+.15)),D,math.log1p(n)]
     # ---- apres un match
     def ajoute(s,an,jour,gid,h,a,gh,ga,P=None,xh=None,xa=None):
         """Un match fini. gh, ga : buts sans les tirs au but ; P : [(0 si equipe h sinon 1, numero, D, buts, passes, tirs ou None, minutes ou ligne, nom)] ou None."""
