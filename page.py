@@ -444,7 +444,7 @@ function gtNote(a){if(!a||!a.gt||a.gt===3)return '';return '<div class="gtnote">
 var AV=null,avT=0,avLoading=false,avDay=0,avKey=null;
 function dlabel(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+'T12:00:00');return ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'][x.getDay()]+' '+d.slice(8,10)+'/'+d.slice(5,7);}
 function dlong(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+'T12:00:00');return ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][x.getDay()]+' '+x.getDate()+' '+['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'][x.getMonth()];}
-function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();if(d.vieux)bientot('av',loadAvenir);var inc=AV.some(function(x){return (x.games||[]).some(function(a){return !(a.jd&&a.jd.length&&a.je&&a.je.length);});});if(inc){avT=Date.now()-1680000;setTimeout(function(){if(LG==='nhl'&&(NV.v==='matchs'||NV.v==='match'))loadAvenir();},125000);}}if(!AV)throw new Error('ko');if(LG==='nhl'&&(NV.v==='matchs'||NV.v==='match'))render();rqListPaint();pdAvenir();}).catch(function(){avLoading=false;pdAvenir(1);if(AV)return;});}
+function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();if(d.vieux)bientot('av',loadAvenir);var inc=AV.some(function(x){return (x.games||[]).some(function(a){return !(a.jd&&a.jd.length&&a.je&&a.je.length);});});if(inc){avT=Date.now()-1680000;setTimeout(function(){if(LG==='nhl'&&/^(matchs|match|tips)$/.test(NV.v))loadAvenir();},125000);}}if(!AV)throw new Error('ko');if(LG==='nhl'&&/^(matchs|match|tips)$/.test(NV.v))render();rqListPaint();pdAvenir();}).catch(function(){avLoading=false;pdAvenir(1);if(AV)return;});}
 function rClass(){var a=Object.keys(S.eq).map(function(k){return S.eq[k];}).sort(function(x,y){return y.pts-x.pts;});if(!a.length)return '<div class="status">Classement indisponible.</div>';var h='<h2>Classement de la ligue</h2><table class="stand"><tr><th>#</th><th class="t">Équipe</th><th>MJ</th><th>V</th><th>D</th><th>DP</th><th>PTS</th></tr>';a.forEach(function(t,i){h+='<tr><td><span class="rkm">'+(i+1)+'</span></td><td class="t"><img class="mini" src="'+esc(t.logo)+'">'+esc(t.nom)+'</td><td>'+t.gp+'</td><td>'+t.v+'</td><td>'+t.d+'</td><td>'+t.dp+'</td><td><b style="color:var(--ice)">'+t.pts+'</b></td></tr>';});return h+'</table>';}
 function render(anim){if(LG!=='nhl')return;try{render0(anim);}catch(e){if(window.console)console.error(e);var ec=document.getElementById('content');if(ec&&!ec.innerHTML.length)ec.innerHTML='<div class="status ld">Chargement des données…</div>';}}
 /* equipes, joueurs et compte : dessines une seule fois (ils chargent leur propre contenu) */
@@ -453,7 +453,7 @@ function render0(anim){var c=document.getElementById('content'),v=NV.v,k=navKey(
 vPose(c,rVue(v)||(v==='equipes'?rEquipes():v==='joueurs'?rFiches():v==='paris'?rParis():rClass()),anim);
 if(v==='equipes')wireEq();if(v==='joueurs')wireFiches();if(v==='paris')wireParis();}
 /* quand une liste est redessinee toute seule (donnees rafraichies), la carte qu'on est en train de lire reste a la meme place a l'ecran */
-function keepY(c,fn){var a=null;if(c&&(window.pageYOffset||0)>0){var Q='.card,.mli,.x-ma,.x-or,.x-jo,.x-bl,.mvide,h2',L=c.querySelectorAll(Q);for(var i=0;i<L.length;i++){var r=L[i].getBoundingClientRect();if(r.bottom>80){a={i:i,t:r.top,n:L.length};break;}}}fn();if(!a)return;var M=c.querySelectorAll(Q);if(M.length!==a.n||!M[a.i])return;var d=M[a.i].getBoundingClientRect().top-a.t;if(Math.abs(d)>=1)window.scrollBy(0,d);}
+function keepY(c,fn){var a=null;if(c&&(window.pageYOffset||0)>0){var Q='.card,.mli,.x-ma,.x-or,.x-bl,.mvide,.tb tr,h2',L=c.querySelectorAll(Q);for(var i=0;i<L.length;i++){var r=L[i].getBoundingClientRect();if(r.bottom>80){a={i:i,t:r.top,n:L.length};break;}}}fn();if(!a)return;var M=c.querySelectorAll(Q);if(M.length!==a.n||!M[a.i])return;var d=M[a.i].getBoundingClientRect().top-a.t;if(Math.abs(d)>=1)window.scrollBy(0,d);}
 function fdate(d){if(!d||d.length<10)return d||'';return d.slice(8,10)+'/'+d.slice(5,7);}
 function gLogo(c){var t=(S.eq||{})[c];return t&&t.logo?'<img class="glogo" src="'+esc(t.logo)+'" alt="'+esc(c)+'" title="'+esc(t.nom||c)+'">':'&#127954;';}
 function renderTeamDetail(ab,games){if(!games||!games.length)return '<p class="mvide">Aucun match terminé cette saison pour le moment.</p>';var w=0;games.forEach(function(g){if(g.win)w++;});var l=games.length-w,D=LG==='nhl'?S:K,nom=function(c){var t=D&&D.eq&&D.eq[c];return esc(t&&t.nom||c);};
@@ -1051,6 +1051,8 @@ try:
 except ImportError: pass
 import simple as _si        # les conseils, dits simplement (simple.py)
 CSS=CSS+_si.CSS; JS=_si.JS+JS
+import tableau as _tb      # le tableau des joueurs : buteur, passeur, point (tableau.py)
+CSS=CSS+_tb.CSS; JS=_tb.JS+JS
 import panier as _pn       # mon ticket : le panier virtuel (panier.py)
 CSS=CSS+_pn.CSS; JS=JS+_pn.JS
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)

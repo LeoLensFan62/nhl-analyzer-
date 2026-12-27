@@ -74,9 +74,6 @@ function nbVivant(x,z){var k=nbK(x.k),mu=k&&z.p&&z.p.mu?z.p.mu[k[0]]:null,q;if(m
 
 /* ---------- les joueurs d'un match ---------- */
 function nbSl(i,n){return n+' '+(i===3?'panier'+(n>1?'s':''):NBM[i][n>1?1:0])+' ou +';}
-NB.vJl=function(p,eq,X,s,i){var k=NBI[VTY],n=p.sl?p.sl[k]:null,c=X.c(p),e=X.e,ok=!!e&&n!=null&&c[k]>=n,t=n==null?'':nbSl(k,n);
-if(e&&c.jou)t=ok?'<span class="mok">&#10003; '+nbN(k,c[k],1)+'</span>':(e==='F'?'<span class="mko">&#10007; '+nbN(k,c[k],1)+'</span><br>il fallait '+n:nbN(k,c[k],1)+' sur '+n);else if(e==='F')t+='<br>N’a pas joué';else if(s)t+='<br>'+s;else if(p.pj!=null&&p.pj<90)t+='<br>Pas sûr de jouer';
-return xJou({at:'data-pid="'+esc(String(p.id))+'" aria-label="'+esc(p.nom+', '+vNom(eq)+(n==null?'':', '+nbSl(k,n))+', '+(p[VTY]==null?'?':p[VTY])+' %')+'"',n:p.nom,v:p[VTY],q:vCo(eq),ph:vPhs(p.id),logo:vLo(eq),s:t,ok:ok,g:X.pe&&X.pe[p.id]},i);};
 function nbTous(a){var I={};[['je',a.ext],['jd',a.dom],['jxe',a.ext],['jxd',a.dom]].forEach(function(z){(a[z[0]]||[]).forEach(function(p){if(!I[p.id])I[p.id]=[p,z[1]];});});return I;}
 /* le score par quart-temps, puis les meilleurs du match */
 NB.vButs=function(a,X){var m=X.m,Q=m&&m.lq,h='',T=[],I,L;if(!X.e)return '';

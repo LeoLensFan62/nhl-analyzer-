@@ -452,7 +452,7 @@ c2.innerHTML=h;}).catch(function(e){var c3=document.getElementById('pzv');if(c3)
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;var rs=t.closest('[data-rs]'),dl=t.closest('[data-dl]');
 if(rs){if(!confirm('Donner un nouveau mot de passe à '+rs.getAttribute('data-nm')+' ?'))return;api('api/admin/reset',{id:+rs.getAttribute('data-rs')}).then(function(d){if(d&&d.ok)alert('Nouveau mot de passe de '+d.name+' : '+d.tmp+'\nDonne-le-lui : il pourra le changer ensuite.');else alert((d&&d.err)||'Erreur.');});}
 if(dl){if(!confirm('Supprimer le compte de '+dl.getAttribute('data-nm')+' et tous ses pronos ?'))return;api('api/admin/delete',{id:+dl.getAttribute('data-dl')}).then(function(d){if(d&&d.ok)loadAdmin();else alert((d&&d.err)||'Erreur.');});}});
-function keepY(c,fn){var a=null;if(c&&(window.pageYOffset||0)>0){var Q='.card,.mli,.x-ma,.x-or,.x-jo,.x-bl,.mvide,h2',L=c.querySelectorAll(Q);for(var i=0;i<L.length;i++){var r=L[i].getBoundingClientRect();if(r.bottom>80){a={i:i,t:r.top,n:L.length};break;}}}fn();if(!a)return;var M=c.querySelectorAll(Q);if(M.length!==a.n||!M[a.i])return;var d=M[a.i].getBoundingClientRect().top-a.t;if(Math.abs(d)>=1)window.scrollBy(0,d);}
+function keepY(c,fn){var a=null;if(c&&(window.pageYOffset||0)>0){var Q='.card,.mli,.x-ma,.x-or,.x-bl,.mvide,.tb tr,h2',L=c.querySelectorAll(Q);for(var i=0;i<L.length;i++){var r=L[i].getBoundingClientRect();if(r.bottom>80){a={i:i,t:r.top,n:L.length};break;}}}fn();if(!a)return;var M=c.querySelectorAll(Q);if(M.length!==a.n||!M[a.i])return;var d=M[a.i].getBoundingClientRect().top-a.t;if(Math.abs(d)>=1)window.scrollBy(0,d);}
 '''
 # le depart : une fois que toutes les fonctions et les reglages sont la
 FIN = r'''
@@ -503,6 +503,8 @@ try:
 except ImportError: pass
 import simple as _si        # les conseils, dits simplement (simple.py)
 CSS=CSS+_si.CSS; JS=_si.JS+JS
+import tableau as _tb      # le tableau des joueurs : buteur, passeur, decisif (tableau.py)
+CSS=CSS+_tb.CSS; JS=_tb.JS+JS
 import panier as _pn       # mon ticket : le panier virtuel (panier.py)
 CSS=CSS+_pn.CSS; JS=JS+_pn.JS
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)

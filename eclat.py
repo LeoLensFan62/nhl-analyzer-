@@ -104,11 +104,6 @@ CSS = r'''
 @keyframes eeti{0%{opacity:0}35%{opacity:1}65%{opacity:.35}}
 :root .x-ot em{color:#7a1f00;text-shadow:0 1px 0 #fff6cf}
 :root .x-om img.ph{border-width:5px;box-shadow:0 0 0 1.5px #a56a00,0 8px 16px #6b440080}
-/* 5. les joueurs : le podium */
-:root .pod>li:nth-child(-n+3) .mjo::before{content:"1";position:absolute;z-index:3;left:-7px;top:-9px;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 34% 26%,#fff6c4,#f7c62f 45%,#c98a00);color:#3b2600;font:900 23px/1 var(--ft);box-shadow:0 0 0 3px #fff,0 4px 7px #0f1b2d59}
-:root .pod>li:nth-child(2) .mjo::before{content:"2";background:radial-gradient(circle at 34% 26%,#fff,#c3ced6 45%,#8292a0);color:#1b2733}
-:root .pod>li:nth-child(3) .mjo::before{content:"3";background:radial-gradient(circle at 34% 26%,#ffe3c7,#d98d4c 45%,#97531c);color:#331703}
-:root .pod>li:first-child .x-jo:not(.ok){box-shadow:0 0 0 3px #f2b01e,0 7px 0 3px #a56a0033}
 :root .x-fo::before{background:repeating-conic-gradient(from 0deg at 50% 100%,#ffffff1f 0 7deg,#fff0 7deg 16deg),linear-gradient(104deg,var(--q) 0 62%,var(--qs) 62.3%)}
 :root .x-he{background:repeating-conic-gradient(from 0deg at 82% 100%,#ffffff24 0 6deg,#fff0 6deg 14deg),linear-gradient(104deg,var(--q) 0 58%,var(--qs) 58.3%)}
 :root .x-he img.ph{border-width:4px;box-shadow:0 0 0 1.5px #0f1b2d,0 8px 16px #0f1b2d59}

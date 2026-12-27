@@ -5868,7 +5868,7 @@ if demandes is not None:
 # ---- la carte du jour (cartes.py) : un joueur different chaque matin, avec une vraie photo ----
 # joueurs qui viennent de changer d'equipe : la NHL met une photo d'arena vide a la place (une par equipe), on les reconnait
 CJ_ARENE={"5357ba97","2511c6f8","2998288c","0ffeda09","b1e06d78","d044b10b","08c0e98d","9fb394d4","6269e2a9","257ba056","eaec14f1","baf36abb","aa7908da","ee7966a1","7ab09bc9","4f3575e0"}
-CJ_CADRE={"8483515":"19%","8481540":"26%","8478398":"31%","8476460":"29%","8479314":"76%","8477934":"66%","8477956":"56%"}      # photos ou le joueur n'est pas au milieu
+CJ_CADRE={"8478402":"100%","8483515":"19%","8481540":"26%","8478398":"31%","8476460":"29%","8479314":"76%","8477934":"66%","8477956":"56%"}      # photos ou le joueur n'est pas au milieu
 CJ_ACT="https://assets.nhle.com/mugs/actionshots/1296x729/%s.jpg"; CJ_VISAGE="https://assets.nhle.com/mugs/nhl/latest/%s.png"
 def avec_carte(lg,D):
     """Les donnees de la ligue + sa carte du jour (sans toucher aux donnees gardees en memoire)."""
@@ -5876,7 +5876,7 @@ def avec_carte(lg,D):
     c=cartes.carte(lg); p=photos_ligue(lg,D) if lg not in ("nhl","nba") else None
     if not c and not p: return D
     D=dict(D)
-    if c: D["cj"]=c
+    if c: D["cj"]=dict(c,op=CJ_CADRE[str(c.get("id"))]) if lg=="nhl" and not c.get("op") and str(c.get("id")) in CJ_CADRE else c
     if p: D["ph"]=p
     return D
 _phl={}
