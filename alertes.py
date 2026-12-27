@@ -107,6 +107,10 @@ def reveiller(ep):
     return "parti" if c in (404, 410) else "ko"
 
 # ---------------- les telephones ----------------
+# Une alerte est liee au lien du site ou elle a ete activee : apres un changement de lien, celles de l'ancien lien ouvriraient une page morte.
+ICI = (urllib.parse.urlsplit((os.environ.get("RENDER_EXTERNAL_URL") or "").strip()).hostname or "")
+PREMIER_LIEN = "nhl-analyzer-68p7.onrender.com"      # le lien d'avant le 28/12/2026 (les alertes d'alors n'ont pas de « o »)
+def _dici(T): return not ICI or (T.get("o") or PREMIER_LIEN) == ICI
 TEL = None             # {adresse: {"fav":[...],"opt":{...},"abs":{...},"mat":[...]}}
 _MSG = {}              # {adresse: [messages a lire]}
 _DER = {}              # {adresse: dernier message lu}
@@ -117,8 +121,9 @@ def _tel():
         if TEL is None:
             T = {}
             for ep, js in H["db"].q("SELECT ep,js FROM alertes", (), "all") or []:
-                try: T[ep] = json.loads(js)
-                except ValueError: pass
+                try: v = json.loads(js)
+                except ValueError: continue
+                if _dici(v): T[ep] = v
             TEL = T
         return TEL
 
@@ -160,7 +165,7 @@ def api(h, b):
         if neuf and len(T) >= MAX_TEL: return {"ok": False, "err": "Trop de téléphones abonnés pour le moment."}
         v = T.get(ep) or {}; F = _favs(b.get("fav")); ids = {_id(f) for f in F}
         T[ep] = {"fav": F, "opt": {"but": 0 if o.get("but") == 0 else 1, "abs": 0 if o.get("abs") == 0 else 1, "nuit": 1 if o.get("nuit") == 1 else 0},
-                 "abs": {k: x for k, x in (v.get("abs") or {}).items() if k in ids}, "mat": v.get("mat") or []}
+                 "abs": {k: x for k, x in (v.get("abs") or {}).items() if k in ids}, "mat": v.get("mat") or [], "o": ICI}
         _garder(ep)
     if neuf:
         dire(ep, "Les alertes marchent", "Tu seras prévenu pour les joueurs que tu suis.", "/", "essai")
