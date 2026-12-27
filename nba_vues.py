@@ -68,7 +68,6 @@ NB.pnReste=function(m){return nbReste(m)/48;};
 NB.vCompte=function(a,m,j){var J=m&&m.j||{};return function(p){var z=J[p.id],c=z?[+z[2]||0,+z[3]||0,+z[1]||0,+z[4]||0]:[0,0,0,0];c.sl=p.sl||[99,99,99,99];c.jou=!!z;return c;};};
 NB.vOk=function(t,c){var i=NBI[t];return c[i]>=c.sl[i];};
 NB.vFait=function(c){return [nbN(2,c[2]),nbN(0,c[0]),nbN(1,c[1])].join(', ')+(c[3]?', '+nbN(3,c[3]):'');};
-NB.vStar=function(a,m,j,s){var b=null,bs=-1,C=m?vCompte(a,m,j):null;(a['j'+s]||[]).concat(C?a['jx'+s]||[]:[]).forEach(function(p){if(p.ab)return;var c=C?C(p):[0,0,0],v=c[2]*1e3+(p.mu?p.mu[2]:(+p.point||0)/100);if(v>bs){bs=v;b=p;}});return b;};
 /* les chances d'un pari pendant le match : ce qu'il a deja + ce qu'on attend encore de lui */
 function nbVivant(x,z){var k=nbK(x.k),mu=k&&z.p&&z.p.mu?z.p.mu[k[0]]:null,q;if(mu==null)return x.p;q=nbSup(k[0],mu*z.f,k[1]-z.C[k[0]]);return q==null?x.p:100*q;}
 

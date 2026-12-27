@@ -6,12 +6,12 @@
 JS = r'''
 /* ---------- l'affiche : le match le plus serre du jour, en grand ----------
 memes donnees que xMatch (cartes.py), plus : tg le ruban, vs dans le rond (rien = VS), hr l'heure, w la phrase, j [gauche, nul, droite] */
-function xAfC(t,z){return '<span class="'+(t.f?'fv':'')+'"><b'+(xLong(t.n,9)?' class="lo"':'')+'>'+esc(t.n)+'</b>'+(t.lo?'<img class="lo" src="'+esc(t.lo)+'" alt="">':'')+'<em>'+t.v+'</em></span>';}
-function xAff(o){var p=function(t,k){return '<span class="af-p '+k+'">'+xImg(t.ph,t.logo)+'</span>';},vs=o.vs?String(o.vs):'',n=vs.replace(/<[^>]*>|&[a-z]+;/g,'').length,j=o.j;
-return '<button class="x-af'+(o.cl?' '+o.cl:'')+'" '+(o.at||'')+(o.aria?' aria-label="'+esc(o.tg+' : '+o.aria)+'"':'')+' style="--a:'+esc(o.e.c)+';--z:'+esc(o.z.c)+'"><span class="af-t">'+o.tg+'</span><span class="af-s"><i class="a"></i><i class="z"></i>'+p(o.e,'ga')+p(o.z,'dr')+'<i class="r"></i><span class="af-v'+(vs?' t'+(n>4?' l':''):'')+'">'+(vs||'VS')+'</span></span>'+
+function xAfC(t,z){return '<span class="'+(t.f?'fv':'')+'"><b'+(xLong(t.n,9)?' class="lo"':'')+'>'+esc(t.n)+'</b><em>'+t.v+'</em></span>';}
+function xAff(o){var vs=o.vs?String(o.vs):'',n=vs.replace(/<[^>]*>|&[a-z]+;/g,'').length,j=o.j;
+return '<button class="x-af'+(o.cl?' '+o.cl:'')+'" '+(o.at||'')+(o.aria?' aria-label="'+esc(o.tg+' : '+o.aria)+'"':'')+' style="--a:'+esc(o.e.c)+';--z:'+esc(o.z.c)+'"><span class="af-t">'+o.tg+'</span><span class="af-s"><i class="a"></i><i class="z"></i>'+xEc(o.e,'ga')+xEc(o.z,'dr')+'<i class="r"></i><span class="af-v'+(vs?' t'+(n>4?' l':''):'')+'">'+(vs||'VS')+'</span></span>'+
 '<span class="af-b"><span class="af-n">'+xAfC(o.e)+'<i>'+(o.hr||o.m||'')+'</i>'+xAfC(o.z)+'</span>'+(j?'<span class="af-j"><u style="flex:'+j[0]+'"></u>'+(j[1]?'<u class="n" style="flex:'+j[1]+'"></u>':'')+'<u style="flex:'+j[2]+'"></u></span>':'')+(o.w?'<span class="af-w">'+o.w+'</span>':'')+'</span>'+xConf(o)+'</button>';}
-/* L : [[% gauche, % droite, deux photos ?]] ou null ; rend le rang du match le plus serre (de preference avec deux photos) */
-function xSerre(L){var r=-1,m=1e9;L.forEach(function(z,i){if(!z||isNaN(z[0])||isNaN(z[1]))return;var d=Math.abs(z[0]-z[1])+(z[2]?0:40);if(d<m){m=d;r=i;}});return r;}
+/* L : [[% gauche, % droite]] ou null ; rend le rang du match le plus serre */
+function xSerre(L){var r=-1,m=1e9;L.forEach(function(z,i){if(!z||isNaN(z[0])||isNaN(z[1]))return;var d=Math.abs(z[0]-z[1]);if(d<m){m=d;r=i;}});return r;}
 function xSerreT(a,z,n,nom){var d=Math.abs(a-z);return d<=3?(z+a>98?'Presque 50-50 : personne n’a l’avantage.':'Très serré : personne n’a l’avantage.'):(n>1?'Le match le plus serré : '+d+' points d’écart.':'Avantage '+esc(nom)+' : '+d+' points d’écart.');}
 
 /* ---------- un but : la lampe et les confettis du club ----------
@@ -72,29 +72,22 @@ CSS = r'''
 .af-s .a{background:repeating-conic-gradient(from 4deg at 26% 92%,#ffffff24 0 7deg,#fff0 7deg 15deg),radial-gradient(circle at 26% 80%,#ffffff66,#fff0 62%),var(--a);clip-path:polygon(0 0,61% 0,41% 100%,0 100%)}
 .af-s .z{background:repeating-conic-gradient(from 4deg at 74% 92%,#ffffff24 0 7deg,#fff0 7deg 15deg),radial-gradient(circle at 74% 80%,#ffffff66,#fff0 62%),var(--z);clip-path:polygon(61% 0,100% 0,100% 100%,41% 100%)}
 .af-s .r{z-index:3;background:#fff;clip-path:polygon(calc(61% - 5px) 0,calc(61% + 5px) 0,calc(41% + 5px) 100%,calc(41% - 5px) 100%)}
-.af-s img{position:absolute;z-index:2;bottom:0;max-width:none;object-fit:contain;object-position:50% 100%}
-.af-s img.de{width:214px;height:214px}.af-s .ga img.de{left:-12px}.af-s .dr img.de{right:-12px}
-.af-p{position:absolute;inset:0;z-index:2}.af-p.ga{clip-path:polygon(0 0,61% 0,41% 100%,0 100%)}.af-p.dr{clip-path:polygon(61% 0,100% 0,100% 100%,41% 100%)}
-.af-s img.ph{top:0;bottom:auto;width:62%;height:auto}.af-s .ga img.ph{left:-4%}.af-s .dr img.ph{right:-2%}
-.af-s:has(img.ph)::after{content:"";position:absolute;z-index:2;inset:55% 0 0;background:linear-gradient(90deg,var(--a) 0 44%,var(--z) 56%);-webkit-mask:linear-gradient(#0000,#000);mask:linear-gradient(#0000,#000);opacity:.72}
-.af-s img.ec{width:112px;height:112px;bottom:46px;padding:16px;border-radius:50%;background:#fff}.af-s .ga img.ec{left:22px}.af-s .dr img.ec{right:22px}
+.af-s .x-ec{z-index:2;top:53%;width:120px;height:120px;margin-top:-60px}.af-s .x-ec img{width:86px;height:86px}.af-s .x-ec.ga{left:6%}.af-s .x-ec.dr{right:6%}
 .af-t{position:absolute;z-index:5;left:-6px;top:14px;padding:7px 20px 7px 14px;background:var(--jau);color:#17120a;font:900 21px/.95 var(--ft);text-transform:uppercase;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 50%,100% 100%,0 100%)}
 .af-v{position:absolute;z-index:4;left:45.2%;top:79%;display:grid;place-items:center;width:74px;height:74px;margin:-37px 0 0 -37px;border-radius:50%;background:radial-gradient(circle at 38% 26%,#56616b,var(--pal) 62%);color:#fff;font:900 34px/1 var(--ft);letter-spacing:-.02em;box-shadow:0 0 0 5px #fff,0 6px 0 5px #0000002e,0 0 34px 10px #ffffff80}
 .fb .af-v{background:radial-gradient(circle at 38% 26%,#fff,#e8eef2 70%);color:#0f1b2d;box-shadow:0 0 0 5px #0f1b2d,0 6px 0 5px #0000002e,0 0 34px 10px #ffffff80}
 .af-b{display:block;padding:12px 14px 14px}
-.af-n{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}.af-n>span{display:grid;grid-template-columns:42px minmax(0,1fr);column-gap:9px;align-items:center}.af-n>span:last-child{grid-template-columns:minmax(0,1fr) 42px}.af-n>span b{grid-column:1/-1;grid-row:1;margin-bottom:5px}.af-n img.lo{grid-row:2;width:42px;height:42px;object-fit:contain}.af-n>span:last-child img.lo{grid-column:2}.af-n em{grid-row:2}.af-n>span:last-child em{grid-column:1;text-align:right}.af-n b{display:block;font:900 20px/.95 var(--ft);text-transform:uppercase;overflow-wrap:anywhere}.af-n em{display:block;margin-top:3px;font:900 38px/.9 var(--ft)}.af-n em small{font-size:.6em}.af-n span:last-child{text-align:right}.af-n i{font-style:normal;font-size:18px;font-weight:800;text-align:center;line-height:1.1}
+.af-n{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center}.af-n>span b{margin-bottom:5px}.af-n b{display:block;font:900 20px/.95 var(--ft);text-transform:uppercase;overflow-wrap:anywhere}.af-n em{display:block;margin-top:3px;font:900 38px/.9 var(--ft)}.af-n em small{font-size:.6em}.af-n span:last-child{text-align:right}.af-n i{font-style:normal;font-size:18px;font-weight:800;text-align:center;line-height:1.1}
 .af-j{position:relative;display:flex;gap:4px;height:12px;margin-top:12px}.af-j u{display:block;border-radius:6px;background:var(--a);box-shadow:inset 0 0 0 1px #0f1b2d47}.af-j u+u{background:var(--z)}.af-j u.n{background:#b9c6d0}.af-j u+u.n+u{background:var(--z)}
 .af-w{display:block;margin-top:9px;font-size:16px;font-weight:600;line-height:1.3;text-align:center}
 /* l'arrivee : les deux joueurs entrent chacun de son cote, le VS claque */
-.anim .af-p img{animation:eafg .34s cubic-bezier(.2,1.1,.35,1) both}.anim .af-p.dr img{animation-name:eafd}@keyframes eafg{from{transform:translateX(-110%)}}@keyframes eafd{from{transform:translateX(110%)}}
+.anim .af-s .x-ec{animation:eafg .34s cubic-bezier(.2,1.1,.35,1) both}.anim .af-s .x-ec.dr{animation-name:eafd}@keyframes eafg{from{transform:translateX(-110%)}}@keyframes eafd{from{transform:translateX(110%)}}
 .anim .af-v{animation:eafv .28s cubic-bezier(.3,1.7,.5,1) both .16s}@keyframes eafv{from{scale:2.4;opacity:0}}
 .anim .af-j u{animation:eafj .36s cubic-bezier(.2,.9,.3,1) both .06s}@keyframes eafj{from{flex:0}}
 /* 3. les patinoires et les terrains : lignes, vernis, joueurs plus grands */
 :root .x-pt::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(#ffffff4d,#fff0 34%,#0000 62%,#00000030),radial-gradient(circle at 25% 50%,#0000 24px,#ffffff66 25px 27px,#0000 28px),radial-gradient(circle at 75% 50%,#0000 24px,#ffffff66 25px 27px,#0000 28px)}
 :root .fb .x-pt::after{background:linear-gradient(#ffffff40,#fff0 34%,#0000 62%,#0000002b)}
-:root .x-ma:not(.xg) .x-vi img.de[src*="nhle.com"]{width:144px;height:144px}
-:root .x-vi img.de,:root .af-s img.de,:root .x-om img.de{filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(0 3px 5px #0f1b2d66)}
-:root .x-vi img.ph{border-width:3px;box-shadow:0 0 0 1.5px #0f1b2d,0 6px 12px #0f1b2d66}
+:root .x-om img.de{filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(0 3px 5px #0f1b2d66)}
 /* 4. les pepites : or grave, rayons derriere le joueur, etincelles */
 :root .x-or{background:linear-gradient(112deg,#fff0a8,#ffc727 22%,#fff3b3 34%,#e79a08 58%,#ffe27a 74%,#d98a00);box-shadow:0 6px 0 #a56a0066,0 12px 22px #a56a0047,0 0 0 1px #a56a0055}
 :root .x-oi{overflow:visible;border-radius:12px;background:repeating-radial-gradient(circle at 78% 60%,#fff0 0 8px,#ffffff38 8px 9.5px),linear-gradient(112deg,#ffd95a,#f7b81f 42%,#ffe07a 60%,#f0a818)}
@@ -113,7 +106,7 @@ CSS = r'''
 .x-af:active{scale:.99}.af-v.t{font-size:22px;letter-spacing:0}.af-v.t.l{font-size:17px}.af-n i b{font:inherit;text-transform:none}.af-n i .mok,.af-n i .mko{font-size:16px}.af-n b.lo{font-size:18px}.af-n .fv em{color:var(--fg)}
 .x-af.dir{box-shadow:0 0 0 3px var(--live),0 9px 0 2px #0f1b2d26,0 18px 30px #0f1b2d33}.x-af.dir .af-t{background:var(--live);color:#fff}.x-af.dir .af-v{outline:3px solid #ff5a50;outline-offset:5px}
 .x-af.but{animation:xafb 1.7s ease-out}@keyframes xafb{0%,40%{box-shadow:0 0 0 8px var(--jau),0 0 40px 18px #f7c62f}}.x-af .x-cf{inset:0 0 40px;border-radius:20px}
-.af-s img.de:not([src*="nhle.com"]){width:190px;height:190px}.af-s .ga img.de:not([src*="nhle.com"]){left:-8px}.af-s .dr img.de:not([src*="nhle.com"]){right:-8px}
+
 
 /* 7. les meilleurs de la saison : points, buts, passes. Le podium, puis la liste */
 .x-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.16fr) minmax(0,1fr);gap:8px;align-items:end;margin:0 0 16px;padding:28px 0 0;list-style:none}.x-top>li:first-child{order:2}.x-top>li:nth-child(2){order:1}.x-top>li:nth-child(3){order:3}
@@ -128,9 +121,9 @@ CSS = r'''
 .x-top em{display:block;margin-top:7px;font:900 38px/.9 var(--ft)}.x-top>li:first-child em{font-size:52px}
 .x-tl .mli>i{flex:none;width:23px;font:900 22px/1 var(--ft);text-align:center;color:var(--fg2)}
 .anim .x-top>li{animation:xpo .3s cubic-bezier(.2,1.4,.4,1) backwards}.anim .x-top>li:first-child{animation-delay:.1s}.anim .x-top>li:nth-child(2){animation-delay:.05s}
-@media (max-width:389px){.af-n em{font-size:33px}.af-n b.lo{font-size:16px;letter-spacing:-.04em}.af-n{gap:4px}.af-n i{font-size:17px}.af-n>span{column-gap:6px}:root .x-ma:not(.xg) .x-vi img.de[src*="nhle.com"]{width:124px;height:124px}.x-top{gap:6px}.x-top button{padding:5px 4px 10px}.x-top b.lo{font-size:16px;letter-spacing:-.04em}.x-top b.tl{letter-spacing:-.065em}}
-@media (min-width:600px){.x-afl{grid-column:1/-1}.af-s{height:272px}.af-s img.de{width:258px;height:258px}.af-s .ga img.de{left:9%}.af-s .dr img.de{right:9%}.af-s img.ph{width:46%;-webkit-mask:linear-gradient(90deg,#0000,#000 16% 84%,#0000);mask:linear-gradient(90deg,#0000,#000 16% 84%,#0000)}.af-s .ga img.ph{left:3%}.af-s .dr img.ph{right:3%}.af-s img.ec{width:128px;height:128px}.af-s .ga img.ec{left:17%}.af-s .dr img.ec{right:17%}.af-n b,.af-n b.lo{font-size:26px}.af-n em{font-size:46px}.x-top{gap:16px}.x-top .x-fo{height:112px}.x-top u{top:98px}.x-top>li:first-child .x-fo{height:142px}.x-top>li:first-child u{top:125px}.x-top b{font-size:26px}.x-top b.lo{font-size:22px}.x-top b.tl{font-size:20px}}
+@media (max-width:389px){.af-n em{font-size:33px}.af-n b.lo{font-size:16px;letter-spacing:-.04em}.af-n{gap:4px}.af-n i{font-size:17px}.x-top{gap:6px}.x-top button{padding:5px 4px 10px}.x-top b.lo{font-size:16px;letter-spacing:-.04em}.x-top b.tl{letter-spacing:-.065em}}
+@media (min-width:600px){.x-afl{grid-column:1/-1}.af-s{height:272px}.af-s .x-ec{top:50%;width:160px;height:160px;margin-top:-80px}.af-s .x-ec img{width:116px;height:116px}.af-s .x-ec.ga{left:13%}.af-s .x-ec.dr{right:13%}.af-n b,.af-n b.lo{font-size:26px}.af-n em{font-size:46px}.x-top{gap:16px}.x-top .x-fo{height:112px}.x-top u{top:98px}.x-top>li:first-child .x-fo{height:142px}.x-top>li:first-child u{top:125px}.x-top b{font-size:26px}.x-top b.lo{font-size:22px}.x-top b.tl{font-size:20px}}
 /* mode fluide et mouvements reduits : tout reste, sans bouger */
-.calme .x-tri::before,.calme .x-tri::after,.calme .cj-f::after,.calme .x-om::before,.calme .x-oi::before,.calme .af-v{animation:none!important}.calme .x-cf{display:none}.calme .cj-f::after{display:none}.calme .x-vi img,.calme .af-s img,.calme .x-om img,.calme .x-fo img{filter:none!important}
-@media (prefers-reduced-motion:reduce){.x-tri::before,.x-tri::after,.cj-f::after,.x-om::before,.x-oi::before,.af-v,.af-p img,.af-j u,.x-af,.x-cf i,.x-top>li{animation:none!important}}
+.calme .x-tri::before,.calme .x-tri::after,.calme .cj-f::after,.calme .x-om::before,.calme .x-oi::before,.calme .af-v{animation:none!important}.calme .x-cf{display:none}.calme .cj-f::after{display:none}.calme .x-om img,.calme .x-fo img{filter:none!important}
+@media (prefers-reduced-motion:reduce){.x-tri::before,.x-tri::after,.cj-f::after,.x-om::before,.x-oi::before,.af-v,.af-s .x-ec,.af-j u,.x-af,.x-cf i,.x-top>li{animation:none!important}}
 '''

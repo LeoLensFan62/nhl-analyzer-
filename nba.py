@@ -14,7 +14,7 @@ BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/"
 CLAS = "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; HockeyAnalyzer/1.0)", "Accept": "application/json"}
 PHOTO = "https://a.espncdn.com/i/headshots/nba/players/full/%s.png"
-LOGO = "https://a.espncdn.com/combiner/i?img=/i/teamlogos/nba/500/%s.png&w=160&h=160"
+LOGO = "https://a.espncdn.com/combiner/i?img=/i/teamlogos/nba/500/%s.png&w=240&h=240"
 # numero ESPN : (code, ville, surnom, conference, division)
 EQUIPES = {
     "1": ("ATL", "Atlanta", "Hawks", "East", "Sud-Est"), "2": ("BOS", "Boston", "Celtics", "East", "Atlantique"), "17": ("BKN", "Brooklyn", "Nets", "East", "Atlantique"),

@@ -1538,6 +1538,16 @@ def analyse(lg, m, compo=True):
     xi = (m.get("xi") or {}) if compo else {}
     key = ("an", lg, m["eid"], vk(lg), m.get("date"), m.get("utc"), str(m.get("oc") or ""), _jz(sorted((xi or {}).keys())) if xi else "")
     return _cache(key, lambda: _analyse(lg, m, xi), maxn=2500)
+def sans_cote(p, f, k):
+    """La chance p (0 a 1) d'un joueur, refaite sans l'avis des cotes : f = buts attendus de son equipe sans / avec les cotes."""
+    if not 0 < p < 1 or abs(f - 1) < 1e-4: return p
+    if k not in ("2", "p"): return 1 - (1 - p) ** f          # au moins une fois
+    lo, hi = 0.0, 12.0                                           # au moins deux fois
+    for _ in range(40):
+        l = (lo + hi) / 2
+        if 1 - math.exp(-l) * (1 + l) < p: lo = l
+        else: hi = l
+    l *= f; return 1 - math.exp(-l) * (1 + l)
 def _analyse(lg, m, xi):
     D = m["date"]; h, a = m["h"], m["a"]
     R = ratings_asof(lg, D); C = ctx_asof(lg, D)
@@ -1554,8 +1564,10 @@ def _analyse(lg, m, xi):
     sha = min(0.4, sum(x["sh"] * (0.7 if x["r"].startswith("n'a pas") else 1.0) for x in absa))
     lh *= 1 - 0.5 * shh; la *= 1 - 0.5 * sha
     lh = max(0.2, min(4.0, lh)); la = max(0.2, min(4.0, la)); nc = nc_ok(); oc = _cotes_av(m) if nc else None
+    l0 = None      # buts attendus sans l'avis des cotes : pour « Mon ticket », ou le % ne depend jamais d'une cote
     if nc:
         if est_europe(lg): rc = FC.P.get("rc", 0.5); lh = 1.6 * (lh / 1.6) ** rc; la = 1.25 * (la / 1.25) ** rc
+        if oc: l0 = (max(0.2, min(5.0, lh)), max(0.2, min(5.0, la)))
         lh, la = FC.melange(lh, la, oc); lh = max(0.2, min(5.0, lh)); la = max(0.2, min(5.0, la))
     p1, pn, p2, o25, btts, sc = dixon(lh, la)
     P = pct3(p1, pn, p2)
@@ -1568,6 +1580,7 @@ def _analyse(lg, m, xi):
            "absa": [{k: x[k] for k in ("id", "nom", "pos", "r", "g", "a")} for x in absa[:6]], "ven": m.get("ven", "")}
     moy = (R["mu_h"] + R["mu_a"]) / 2.0
     if nc: out["nc"] = 1; out["mk"] = 1 if oc else 0
+    if l0: out["sk"] = [round(l0[0] / lh, 4), round(l0[1] / la, 4)] + list(pct3(*dixon(*l0)[:3])) + [round(l0[0], 2), round(l0[1], 2)]
     for cote, tid, eff, lam, ids in (("h", h, effh, lh, xh_ids), ("a", a, effa, la, xa_ids)):
         fac = max(0.6, min(1.6, lam / max(0.3, moy * R["att"].get(tid, 1.0))))
         X = (xi.get(tid) or {}) if xi else {}
@@ -2363,6 +2376,7 @@ def carte(lg, m, n_j=5):
     r = safe(analyse_complet, lg, m)
     if not r: return c
     c.update({"p": [r["p1"], r["pn"], r["p2"]], "o25": r["o25"], "btts": r["btts"], "x": [r["xh"], r["xa"]], "sc": r["sc"], "fav": r["fav"], "pf": r["pf"], "pep": r.get("pep")})
+    if r.get("sk"): c["sk"] = r["sk"]
     if r.get("qual"): c["qual"] = r["qual"]
     q = r.get("rq")
     if q: c["rq"] = {"p": q["p"], "pr": q["pr"], "nv": q["nv"], "f": q["f"][:5], "n": q["n"]}
@@ -2573,7 +2587,9 @@ def _live_calc():
                 if s.get(m["h"]) and s.get(m["a"]): c["sx"] = [s[m["h"]], s[m["a"]]]
                 if m.get("st") != "post" or dt > -3 * 3600:
                     r = safe(analyse_complet, lg, m)
-                    if r: c.update({"p": [r["p1"], r["pn"], r["p2"]], "x": [r["xh"], r["xa"]], "fav": r["fav"]})
+                    if r:
+                        c.update({"p": [r["p1"], r["pn"], r["p2"]], "x": [r["xh"], r["xa"]], "fav": r["fav"]})
+                        if r.get("sk"): c["sk"] = r["sk"]
                 out.append(c)
                 for t in (m["h"], m["a"]): eqs[t] = E[lg].eq.get(t) or {}
     out.sort(key=lambda c: (0 if c["st"] == "in" else (1 if c["st"] == "pre" else 2), c["u"] or ""))
@@ -4092,6 +4108,7 @@ def fpr_candidats(J, now=None):
                          "utc": m.get("utc") or "", "k": k, "pf": pf, "pe": round(pe * 100, 1), "p0": round(p0 * 100, 1), "pb": round(pb * 100, 1), "c": c,
                          "ev": round(pe * c, 3) if o is not None or not PRX else round(pe ** (1 - FPR_GAMMA), 4), "po": p.get("pos") or "", "why": _fpr_why(p, k, i, R, cb, FPR_BANDES[j], xg, bool(pk) and k not in pk)}
                     if ph: x["ph"] = ph
+                    if r.get("sk"): x["ps"] = round(100 * sans_cote(p0, r["sk"][0 if cote == "h" else 1], k), 1)
                     if p.get("off") == 1: x["xi"] = 1
                     if R and (R.get("n") or 0) >= 5: x["reg"] = [R["h"][i], R["n"], R["h10"][i], R["n10"]]
                     if abs(fr - 1) >= 0.005: x["fr"] = round(fr, 3)
@@ -4219,6 +4236,7 @@ def _fvar_res(J, UBV, nmax, now=None, outs=False):
                  "Cote estimée : sur Unibet, c'est le pari « %s »" % ("1 N 2 - 90 Mins" if k == "v" else "Double Chance - 90 Mins » (" + nm + " / N)"))
         x = {"pid": "eq:" + str(moi), "n": nm, "eq": moi, "opp": lui, "dom": dom_, "mid": m["eid"], "cp": lg, "h": r.get("heure") or "", "utc": m.get("utc") or "", "k": k,
              "pe": round(pe, 1), "pb": round(pbk * 100, 1), "c": c, "ev": round(pe / 100.0 * c, 3), "why": w}
+        if r.get("sk"): x["ps"] = r["sk"][2 if dom_ else 4] + (r["sk"][3] if k == "dc" else 0)
         if est_eu(lg):
             ph = phase_lab(lg, m)
             if ph: x["ph"] = ph

@@ -30,7 +30,6 @@ function vLo(t){var l=T_(t).logo,k=fonce(vCo(t),clair(vCo(t))?.4:.9);if(l&&!SIGL
 function vPho(id){return PHO[id]||'';}
 /* la meme photo de Wikipedia, plus grande (330 ou 500 de large) ; si elle n'existe pas, celle deja connue */
 function fGr(u,n){if(!u)return [];var g=String(u).replace(/\/\d+px-(?=[^\/]+$)/,'/'+n+'px-');return g===u?[u]:[g,u];}
-function vPhg(id){return fGr(vPho(id),330);}
 /* joueur ou equipe d'une autre competition : la page le sait (l), la ligue choisie ne change pas */
 function vCle(k,v,b){var o={},l=b&&(b.getAttribute(k==='t'?'data-tlg':'data-plg')||(b.closest('[data-lgc]')||b).getAttribute('data-lgc'))||(NV.x&&NV.x.l);o[k]=String(v);if(l&&l!==LG&&LGN[l]&&!LGN[l].fd)o.l=l;return o;}
 function vDir(){return !!(LV&&(LV.m||[]).some(function(c){return c.st==='in'&&c.lg===LG;}));}
@@ -66,13 +65,11 @@ function fCompte(c){var C={};(c&&c.ev||[]).forEach(function(e){if(e.k!=='but'&&e
 function vOk(t,c){return t==='but'?c[0]>0:(t==='passe'?c[1]>0:(t==='dbl'?c[0]>1:c[0]+c[1]>0));}
 
 /* ---------- le terrain d'un match : a gauche l'equipe a domicile, au milieu le match nul ---------- */
-/* le joueur montre : le plus gros % de but (avec sa photo si possible), ou celui qui a marque */
-function fStar(c,s){var C=fCompte(c),L=(c['j'+s]||[]).map(function(p){var z=C(p.id);return [p,(z[0]*3+z[1]*2)*1000+(+p.but||0)];}).sort(function(a,b){return b[1]-a[1];});if(!L.length)return null;var r=L[0];if(r[1]<1000&&!vPho(r[0].id))L.slice(0,3).forEach(function(z){if(!vPho(r[0].id)&&vPho(z[0].id))r=z;});return r[0];}
-function fCote(c,s,v,f,g,af){var p=fStar(c,s),t=c[s];return {c:vCo(t),ph:p?(g||af?vPhg(p.id):vPhs(p.id)):[],logo:vLo(t),lo:vLo(t),n:tn(t),v:v,f:f,at:g?'data-team="'+esc(t)+'" data-tlg="'+esc(c.lg)+'"':''};}
+function fCote(c,s,v,f,g){var t=c[s];return {c:vCo(t),logo:vLo(t),n:tn(t),v:v,f:f,at:g?'data-team="'+esc(t)+'" data-tlg="'+esc(c.lg)+'"':''};}
 function fGagne(c){return c.res||(c.bh>c.ba?'1':(c.bh<c.ba?'2':'N'));}
 function fPati(c,i,g,ns){var af=g===2;if(af)g=0;var e=fEt(c),q=liveP(c)||c.p,o={},b=[],F=c.p?(c.fav==='1'?c.h:c.a):null,v=e==='L'||e==='F';
 if(g||c.ph)b.push((g?esc(lgNom(c.lg)):'')+(c.ph?(g?', ':'')+esc(c.ph):''));
-o.e=fCote(c,'h',v?c.bh:(q?xPc(q[0]):'?'),v?c.bh>c.ba:q&&q[0]>=q[2],g,af);o.z=fCote(c,'a',v?c.ba:(q?xPc(q[2]):'?'),v?c.ba>c.bh:q&&q[2]>q[0],g,af);
+o.e=fCote(c,'h',v?c.bh:(q?xPc(q[0]):'?'),v?c.bh>c.ba:q&&q[0]>=q[2],g);o.z=fCote(c,'a',v?c.ba:(q?xPc(q[2]):'?'),v?c.ba>c.bh:q&&q[2]>q[0],g);
 var P=q||[37,26,37],l=Math.max(25,P[0]),r=Math.max(25,P[2]),w=Math.max(17,P[1]),s=l+r+w;o.x=l/s*100;o.y=100-r/s*100;o.p='<span class="x-bal">'+BAL+'</span>';
 if(e==='L'){o.m='<b class="mdi">'+(esc(c.clk)||'Direct')+'</b>'+(FLASH[c.id]?'<span class="mok">But !</span>':(q?'nul '+vPc(q[1]):''));if(q)b.push(esc(tn(q[0]>=q[2]?c.h:c.a))+' : '+vPc(Math.max(q[0],q[2]))+' de chances de gagner');}
 else if(e==='F'){var R=fGagne(c);o.m='<b>'+(c.tab?'T.a.b.':(c.ap?'Prol.':'Fini'))+'</b>'+(F?'<span class="'+(R===c.fav?'mok':'mko')+'">'+(R===c.fav?'&#10003; favori':(R==='N'?'&#10007; nul':'&#10007; favori<br>battu'))+'</span>':'');
@@ -117,7 +114,7 @@ if(!J.g)return h+'<p class="mvide">'+(J.ko?'Ces résultats ne sont pas disponibl
 var g=J.g.map(fLv),F=g.filter(function(c){return c.st==='post'&&c.p;}),ok=F.filter(function(c){return fGagne(c)===c.fav;}).length,p=J.p||((DJ[LG]||{})[J.k]||{}).p;
 h+='<p class="x-sub">'+vMaj(dlong(J.n))+(F.length>1?'. Le favori a gagné '+ok+' fois sur '+F.length:'')+'.</p>';
 var fin=vChoix(J)+(av&&p?'<button class="mbt" data-jo="'+p+'">Voir les matchs du '+esc(dlong(p))+'</button>':'');if(!g.length)return h+'<p class="mvide">Pas de match ce jour-là.</p>'+fin;
-var ph=function(c,s){return (c['j'+s]||[]).some(function(p){return vPho(p.id);});},A=av?-1:xSerre(g.map(function(c){return c.p&&fEt(c)!=='R'?[Math.round(c.p[0]),Math.round(c.p[2]),ph(c,'h')&&ph(c,'a')]:null;})),R={L:0,'':1,R:2,F:3},ns=g.length;g=g.map(function(c,i){return [R[fEt(c)],i===A?-1:i,c];}).sort(function(a,b){return a[0]-b[0]||a[1]-b[1];});
+var A=av?-1:xSerre(g.map(function(c){return c.p&&fEt(c)!=='R'?[Math.round(c.p[0]),Math.round(c.p[2])]:null;})),R={L:0,'':1,R:2,F:3},ns=g.length;g=g.map(function(c,i){return [R[fEt(c)],i===A?-1:i,c];}).sort(function(a,b){return a[0]-b[0]||a[1]-b[1];});
 return h+'<ul class="mga">'+g.map(function(z,i){return z[1]<0?'<li class="x-afl">'+fPati(z[2],i,2,ns)+'</li>':'<li>'+fPati(z[2],i)+'</li>';}).join('')+'</ul>'+fin;}
 
 /* ---------- la page d'un match ---------- */

@@ -4475,7 +4475,7 @@ def _var_v(d,lg,nmax,now=None,outs=False):
                 w.append("Les favoris du site à %d–%d %% ont vraiment gagné %d %% du temps (%d matchs %s)"%(a_,min(b_,100),round(100.0*ok_/n_),n_,"rejoués" if neuf else "suivis")); break
         w.append("Cote Unibet du pari « Face à Face » (prolongation comprise)" if fa.get(str(moi or "").upper()) else "Cote estimée : sur Unibet, c'est le pari « Face à Face » (prolongation et tirs au but compris)")
         x={"pid":"eq:"+str(moi),"n":str(moi),"eq":moi,"opp":lui,"dom":fav=="d","mid":a.get("id"),"h":a.get("heure") or "","utc":a.get("utc") or "","k":"v",
-           "pe":round(pe*100,1),"pb":round(pbk*100,1),"c":c,"ev":round(pe*c,3),"why":w}
+           "pe":round(pe*100,1),"p0":round(pr,1),"pb":round(pbk*100,1),"c":c,"ev":round(pe*c,3),"why":w}
         if nv in (0,1,2) and not outs: x["nv"]=nv
         if fa.get(str(moi or "").upper()): x["ub"]=1
         out.append(x)
@@ -5907,7 +5907,7 @@ def photos_legeres():
     NB=(nba._lc.get("d") if nba is not None else None) or {}
     for k in ("poi","but","pas","tro"): L+=[("espn.nba",str(p["id"])) for p in (NB.get(k) or [])[:10]]
     J=[a.get(z) or [] for a in matchs(NB,NB.get("av")) for z in ("jd","je")]; L+=[("espn.nba",str(j[i]["id"])) for i in range(5) for j in J if len(j)>i]
-    try: L+=[("espn",x) for x in FOOT.logos_utiles()]
+    try: L+=[("espn.fc",x) for x in FOOT.logos_utiles()]
     except Exception as e: print("logos foot",type(e).__name__)
     return rapide.prepare(list(dict.fromkeys(L))[:680])
 def fiches_ligue(lg):
