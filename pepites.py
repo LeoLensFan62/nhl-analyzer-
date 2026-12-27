@@ -91,7 +91,7 @@ details summary{display:flex;align-items:center;min-height:44px;color:#1a4a99;fo
 def page(foot=False):
     r = ("/foot/", "foot", "/pepites", "Hockey") if foot else ("/", "hockey", "/pepites?foot", "Foot")
     return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#e3edf4">'
-            '<title>Les pépites qui passent</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _POL + _CSS + '</style></head><body data-s="' + ("f" if foot else "h") + '"><main>'
+            '<title>Les pépites qui passent</title><link rel="icon" href="/icone-192.png?v=2" type="image/png"><style>' + _POL + _CSS + '</style></head><body data-s="' + ("f" if foot else "h") + '"><main>'
             '<div class="haut"><a class="r" href="' + r[0] + '">← Retour au ' + r[1] + '</a><a class="r" href="' + r[2] + '">' + r[3] + '</a></div>'
             '<h1>Les pépites qui passent</h1><p class="m">Une pépite est un joueur à petit %, mais avec une vraie occasion ce jour-là. Le site les choisit avant le match, puis note le résultat.</p>'
             '<div id="z"><p class="m" role="status">Chargement…</p></div><noscript>Cette page a besoin de JavaScript.</noscript></main><script src="/pepites.js?v=' + VPAGE + '"></script></body></html>')

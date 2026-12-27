@@ -40,7 +40,7 @@ def pied(foot=False):
             '<a href="tel:0974751313">09 74 75 13 13</a> (appel non surtaxé)</p>'
             '<nav aria-label="Informations légales"><a href="%s#mentions">Mentions légales</a><a href="%s#vie">Vie privée</a><a href="%s#cookies">Cookies</a><a href="%s#droits">Droits d’auteur</a></nav>'
             '<p>Site indépendant, sans lien avec les ligues, les clubs ni les sites de paris.</p>'
-            '<p>© %s Hockey Analyzer et Foot Analyzer, by %s. Tous droits réservés.</p></footer>') % (u, u, u, u, annees(), AUTEUR)
+            '<p>© %s ProbaMatch, by %s. Tous droits réservés.</p></footer>') % (u, u, u, u, annees(), AUTEUR)
 
 def avec_pied(page, foot=False):
     """Ajoute le bas de page juste apres la ligne « Estimations », donc sous toutes les vues."""
@@ -66,7 +66,7 @@ section>:last-child{margin-bottom:0}
 
 def page(foot=False):
     h = '''<section id="mentions"><h2>Mentions légales</h2>
-<h3>Qui fait ce site</h3><p>Hockey Analyzer et Foot Analyzer est un site personnel, créé et géré par <b>@A</b>, à titre non professionnel. Comme la loi le permet à un particulier (article 1-1, II, de la loi n° 2004-575 du 21 juin 2004), son identité n’est pas affichée ici.</p>
+<h3>Qui fait ce site</h3><p>ProbaMatch est un site personnel, créé et géré par <b>@A</b>, à titre non professionnel. Comme la loi le permet à un particulier (article 1-1, II, de la loi n° 2004-575 du 21 juin 2004), son identité n’est pas affichée ici.</p>
 <p>Responsable de la publication : @A.</p>
 <p>Contact : @C.</p>
 <h3>Qui héberge le site</h3><address><b>Render Services, Inc.</b><br>525 Brannan Street, Suite 300, San Francisco, CA 94107, États-Unis<br>Téléphone : +1 415 319 8186<br><a href="https://render.com" rel="noopener">render.com</a></address>
@@ -102,7 +102,7 @@ def page(foot=False):
     h = h.replace("@A", AUTEUR).replace("@Y", annees()).replace("@C", contact().replace('"/demande"', '"/demande?foot"') if foot else contact())
     r = '<a class="r" href="%s">← Retour au %s</a>' % (("/foot/", "foot") if foot else ("/", "hockey"))
     return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-            '<meta name="theme-color" content="#e3edf4"><title>Mentions légales et vie privée</title><link rel="icon" href="/icone-192.png" type="image/png"><style>' + _POL + _STYLE + '</style></head><body><main>'
+            '<meta name="theme-color" content="#e3edf4"><title>Mentions légales et vie privée</title><link rel="icon" href="/icone-192.png?v=2" type="image/png"><style>' + _POL + _STYLE + '</style></head><body><main>'
             + r + '<h1>Mentions légales et vie privée</h1><p class="m">Mis à jour le ' + MAJ + '</p>'
             '<nav aria-label="Sommaire"><a href="#mentions">Mentions légales</a><a href="#jeu">Paris</a><a href="#vie">Vie privée</a><a href="#cookies">Cookies</a><a href="#droits">Droits d’auteur</a></nav>'
             + h + r + '</main></body></html>').replace("#e3edf4", "#a9d793" if foot else "#e3edf4")      # glace au hockey, pelouse au foot

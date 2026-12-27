@@ -3,7 +3,7 @@
 # Structure de la page et donnees. Les pages elles-memes sont dans vues.py (commun) et foot_vues.py (ce qui change au foot).
 from design import CSS
 
-HTML = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#a9d793"><meta name="color-scheme" content="light"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Foot Analyzer by xLeo62</title>
+HTML = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#a9d793"><meta name="color-scheme" content="light"><meta name="referrer" content="strict-origin-when-cross-origin"><title>ProbaMatch by xLeo62</title>
 __CSS__</head><body class="notabs fb"><div class="leg" hidden id="leg"><dl>
 <dt>Le match</dt>
 <dd><span class="k">1 &middot; N &middot; 2</span> = chance de <b>victoire de l’équipe à domicile</b> (1), de <b>match nul</b> (N) et de <b>victoire de l’équipe à l’extérieur</b> (2). La barre en 3 couleurs montre la même chose. En direct, ces chances bougent avec le score et les minutes restantes.</dd>
