@@ -291,14 +291,14 @@ def diag():
 # ---------------- petit programme du telephone (recoit le reveil, affiche le message) ----------------
 SW = r'''self.addEventListener('install',function(){self.skipWaiting();});
 self.addEventListener('activate',function(e){e.waitUntil(self.clients.claim());});
-function voir(m){return self.registration.showNotification(m.t,{body:m.b||'',tag:m.g||'site',renotify:!m.re&&!!m.g,icon:'/icone-192.png?v=2',badge:'/icone-badge.png',lang:'fr',data:{u:m.u||'/'}});}
+function voir(m){return self.registration.showNotification(m.t,{body:m.b||'',tag:m.g||'site',renotify:!m.re&&!!m.g,icon:'/icone-192.png?v=3',badge:'/icone-badge.png',lang:'fr',data:{u:m.u||'/'}});}
 self.addEventListener('push',function(e){e.waitUntil(self.registration.pushManager.getSubscription().then(function(s){if(!s)throw 0;return fetch('/api/alertes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:'lire',ep:s.endpoint})});}).then(function(r){return r.json();}).then(function(d){var L=(d&&d.m)||[];if(!L.length)throw 0;return Promise.all(L.map(voir));}).catch(function(){return voir({t:'Du nouveau sur le site',b:'Ouvre le site pour voir.',g:'site',u:'/'});}));});
 self.addEventListener('notificationclick',function(e){e.notification.close();var u=(e.notification.data||{}).u||'/';if(u.charAt(0)!=='/'||u.charAt(1)==='/')u='/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(function(L){for(var i=0;i<L.length;i++){if('navigate' in L[i])return L[i].navigate(u).then(function(c){return (c||L[i]).focus();}).catch(function(){return self.clients.openWindow(u);});}return self.clients.openWindow(u);}));});
 '''
 
-MANIFESTE = {"id": "/", "name": "ProbaMatch", "short_name": "ProbaMatch", "lang": "fr", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#e3edf4", "theme_color": "#e3edf4",
-             "icons": [{"src": "/icone-192.png?v=2", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/icone-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
-TETE = '<link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/icone-192.png?v=2" type="image/png"><link rel="apple-touch-icon" href="/icone-192.png?v=2"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ProbaMatch"><meta name="apple-mobile-web-app-status-bar-style" content="default">'
+MANIFESTE = {"id": "/", "name": "PépiStat", "short_name": "PépiStat", "lang": "fr", "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#e3edf4", "theme_color": "#e3edf4",
+             "icons": [{"src": "/icone-192.png?v=3", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "/icone-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
+TETE = '<link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/icone-192.png?v=3" type="image/png"><link rel="apple-touch-icon" href="/icone-192.png?v=3"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="PépiStat"><meta name="apple-mobile-web-app-status-bar-style" content="default">'
 
 _FIC = {}
 def fichier(chemin):

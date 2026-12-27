@@ -18,7 +18,7 @@ import os, json, threading, time, urllib.request, urllib.parse
 from datetime import datetime, timezone, timedelta
 
 PING_S = int(os.environ.get("ROBOT_PING_S") or 600)   # 10 minutes (Render s'endort apres 15)
-ADRESSE_DU_SITE = "https://probamatch.onrender.com"  # utilisee seulement sur Render, si Render ne donne pas l'adresse
+ADRESSE_DU_SITE = "https://pepistat.onrender.com"  # utilisee seulement sur Render, si Render ne donne pas l'adresse
 ETAT = {"actif": False, "depart": None, "url": "", "ping": {"n": 0, "ok": 0, "t": None, "res": "", "next": None}, "taches": {}}
 _lk = threading.Lock()
 

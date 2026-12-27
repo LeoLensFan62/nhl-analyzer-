@@ -1287,7 +1287,7 @@ def khl_diag():
     rep["ok"]=sum(1 for x in rep["etapes"] if x.get("ok")); rep["total"]=len(rep["etapes"])
     return rep
 def khl_text(rep):
-    L=["RAPPORT KHL - ProbaMatch - "+datetime.now(FUSEAU).strftime("%d/%m/%Y %H:%M")+" - "+str(rep.get("ok"))+"/"+str(rep.get("total"))+" etapes OK"]
+    L=["RAPPORT KHL - PépiStat - "+datetime.now(FUSEAU).strftime("%d/%m/%Y %H:%M")+" - "+str(rep.get("ok"))+"/"+str(rep.get("total"))+" etapes OK"]
     for x in rep["etapes"]:
         L.append("== "+x["nom"]+" | "+x["url"]+" | http "+str(x.get("http"))+" | "+str(x.get("ms"))+" ms | "+("OK" if x.get("ok") else "ECHEC"))
         for k in ("erreur","texte"):

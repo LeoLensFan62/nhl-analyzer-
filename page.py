@@ -3,7 +3,7 @@
 # Structure de la page et code d'affichage. Le style vient de design.py.
 from design import CSS
 
-HTML = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#e3edf4"><meta name="color-scheme" content="light"><meta name="referrer" content="strict-origin-when-cross-origin"><title>ProbaMatch by xLeo62</title>
+HTML = r'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#e3edf4"><meta name="color-scheme" content="light"><meta name="referrer" content="strict-origin-when-cross-origin"><title>PépiStat by xLeo62</title>
 __CSS__</head><body><div class="gd" id="gd" aria-hidden="true" role="dialog" aria-label="Guide débutant"><div class="gd-p"><div class="gd-top"><b>&#127891; Guide débutant</b><button class="gd-x" id="gdx" aria-label="Fermer">&times;</button></div><div class="gd-b">
 <section><h3>1. Un % = une chance, pas une promesse</h3><p><b>27 %</b> veut dire environ <b>3 chances sur 10</b>. Sur 10 soirs comme celui-ci, ça passerait à peu près 3 fois… et ça raterait les 7 autres. Même un très bon % peut perdre un soir donné.</p></section>
 <section class="gd-h"><h3>2. Pourquoi les % de but paraissent petits ?</h3><p>Au hockey, même les meilleurs buteurs marquent environ <b>1 match sur 2</b>. Un but à 35 % est donc déjà un <b>excellent</b> choix. Chaque type de pari a sa propre échelle :</p>
