@@ -11,7 +11,9 @@
 #  - cote totale comme sur les sites de paris : plusieurs joueurs du MEME match ne
 #    se multiplient pas betement, la cote baisse (voir pnCm) ;
 #  - deux paris du meme match sont lies : le calcul en tient compte, avec des
-#    liens mesures sur 4500 matchs NHL et 1100 matchs de foot (voir pnRho) ;
+#    liens mesures sur de vrais matchs (voir pnLien). Verifie sur des tickets de
+#    2 a 15 joueurs, saisons jamais vues par le reglage : annonce = vrai ;
+#  - le ticket est range par match, sans limite genante (60 paris) ;
 #  - tout reste sur le telephone (localStorage). Le site dit ensuite tout seul
 #    si le ticket est passe (/api/regle, le meme controle que le carnet).
 #  Ce fichier est utilise par page.py et foot_page.py.
@@ -19,12 +21,13 @@
 
 JS = r'''
 /* ===== mon ticket : le panier virtuel ===== */
-var PN={L:[],m:5},PNT=[],PNX={},PNM='',PNTY='',PNTO='',PNV='c',PNJ={},PNR=0,PNP=null,PNMAX=12,PNH={nhl:1,khl:1,liiga:1,nba:1};
+var PN={L:[],m:5},PNT=[],PNX={},PNM='',PNTY='',PNTO='',PNV='c',PNJ={},PNR=0,PNP=null,PNMAX=60,PNH={nhl:1,khl:1,liiga:1,nba:1};
 function pnLit(k){try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}}
 function pnBonL(L){return Array.isArray(L)?L.filter(function(x){return x&&x.id&&x.mid!=null&&x.pid&&x.k&&+x.p>=0&&+x.c>=1;}):[];}
 function pnCharge(){var o=pnLit('pn'),t=pnLit('pnt');PN={L:pnBonL(o&&o.L).slice(0,PNMAX),m:o&&+o.m>0?+o.m:5};PNT=(Array.isArray(t)?t:[]).filter(function(z){return z&&z.i&&pnBonL(z.L).length;});}
 function pnMet(){try{localStorage.setItem('pn',JSON.stringify(PN));}catch(e){}}
-function pnMetT(){PNT=PNT.slice(0,60);try{localStorage.setItem('pnt',JSON.stringify(PNT));}catch(e){}}
+/* memoire du telephone pleine : on garde les plus recents */
+function pnMetT(){PNT=PNT.slice(0,60);for(var n=PNT.length;;n-=5){try{localStorage.setItem('pnt',JSON.stringify(PNT.slice(0,Math.max(0,n))));return;}catch(e){if(n<=5)return;}}}
 
 /* ---------- un match, un joueur, une cote ---------- */
 /* le meme objet pour le hockey et le foot : A = a gauche, B = a droite */
@@ -70,24 +73,32 @@ function pnB(x,t){if(!x)return '<span class="pn-c no">–</span>';var o=pnA(x.id
 /* Deux paris du meme match vont souvent ensemble (l'un marque, l'autre lui fait la passe ; l'equipe gagne quand il marque).
    Lien mesure sur les vrais matchs, une fois retiree la chance propre de chacun. 0 = aucun lien. */
 var PNLH={ab:.11,aa:.06,bb:0,bp:.08,ap:.11,pp:.13},PNLF={ab:.1,aa:0,bb:0,bd:.06,ad:.06,dd:.085,'2a':.08,'2b':0,'2d':.05,'22':0},
-PNEH={v:{b:.17,a:.19,p:.24,'2':.22}},PNEF={v:{b:.21,a:.14,d:.23,'2':.15},dc:{b:.17,a:.12,d:.2,'2':.12},n:{b:-.06,a:-.035,d:-.055,'2':-.05}};
+PNEH={v:{b:.17,a:.19,p:.24,'2':.26}},PNEF={v:{b:.21,a:.14,d:.23,'2':.15},dc:{b:.17,a:.12,d:.2,'2':.12},n:{b:-.06,a:-.035,d:-.055,'2':-.05}};
 /* NBA : mesure sur 3108 matchs, les liens sont tout petits */
 var PNNB={'2a':.036,ap:.043,bp:.012},PNNE={p:.066,b:.054,a:.062,'2':.065};
 function pnRho(a,b){var h=PNH[a.lg],ea=/^eq:/.test(a.pid),eb=/^eq:/.test(b.pid),t,j,T;if(ea&&eb)return 0;
 if(ea||eb){t=ea?a:b;j=ea?b:a;if(a.lg==='nba')return (t.eq===j.eq?1:-1)*(PNNE[j.k.charAt(0)]||0);T=h?PNEH:PNEF;if(t.k==='n')return T.n[j.k]||0;if(t.eq===j.eq)return (T[t.k]||{})[j.k]||0;return -((T[h?'v':(t.k==='v'?'dc':'v')]||{})[j.k]||0);}
 if(a.lg==='nba')return a.eq===b.eq?PNNB[[a.k.charAt(0),b.k.charAt(0)].sort().join('')]||0:0;if(a.eq!==b.eq)return 0;var k=[a.k,b.k].sort().join('');return h?(/2/.test(k)?.1:PNLH[k]||0):(PNLF[k]||0);}
+/* Deux coequipiers : plus ils sont bons, plus leurs points vont ensemble (meme ligne, meme jeu de puissance).
+   Lien = k x la chance de l'un x la chance de l'autre. NHL : regle sur 2 saisons, retrouve a l'identique sur les 2 suivantes ; KHL, Liiga, foot : mesures a part. */
+var PNK={h:{pp:.7,ap:.8,bp:.79,ab:1.52,aa:.62,bb:0,'2p':1.37,'22':3.45,'2b':1.75,'2a':1.66},f:{dd:1.05,ad:1.5,bd:1.05,ab:3,aa:0,bb:0,'2d':1.1,'2a':4.5,'2b':0,'22':0}},PNKL={khl:1.3,liiga:1.05};
+function pnEq(x){return /^eq:/.test(x.pid);}
+function pnLien(a,b,p,q){if(a.lg==='nba'||pnEq(a)||pnEq(b))return pnRho(a,b);if(a.eq!==b.eq)return 0;return Math.min(.5,((PNH[a.lg]?PNK.h:PNK.f)[[a.k,b.k].sort().join('')]||0)*(PNKL[a.lg]||1)*p*q);}
+/* A 3, 4, 5 joueurs de la meme equipe, les liens se recoupent : chaque paire compte moins. N : joueurs par equipe dans le ticket */
+function pnNb(X){var N={};X.forEach(function(x){if(!pnEq(x))N[x.eq]=(N[x.eq]||0)+1;});return N;}
+function pnAm(a,b,N){if(a.lg==='nba')return 1;var t=pnEq(a)?a:(pnEq(b)?b:null),j=t===a?b:a,n=N[j.eq]||1;return t?Math.pow(n,t.k!=='n'&&t.eq===j.eq?-.7:-.1):2/Math.max(2,n);}
 /* V : [{x, p entre 0 et 1}] d'un meme match */
-function pnGr(V){var p=1,s=0,mi=1,f=1;V.forEach(function(z){p*=z.p;s+=z.p;mi=Math.min(mi,z.p);});if(V.length<2||p<=0)return p;
-for(var i=0;i<V.length;i++)for(var j=0;j<i;j++){var a=V[i].p,b=V[j].p;if(a<1&&b<1)f*=Math.max(.05,1+pnRho(V[i].x,V[j].x)*Math.sqrt((1-a)*(1-b)/(a*b)));}
-return Math.max(0,s-(V.length-1),Math.min(mi,p*f));}
+function pnGr(V){var p=1,s=0,mi=1,l=0,i,j,a,b,r,N=pnNb(V.filter(function(z){return z.p<1;}).map(function(z){return z.x;}));V.forEach(function(z){p*=z.p;s+=z.p;mi=Math.min(mi,z.p);});if(V.length<2||p<=0)return p;
+for(i=0;i<V.length;i++)for(j=0;j<i;j++){a=V[i].p;b=V[j].p;if(a<1&&b<1&&(r=pnLien(V[i].x,V[j].x,a,b)))l+=pnAm(V[i].x,V[j].x,N)*Math.log(Math.max(.05,1+r*Math.sqrt((1-a)*(1-b)/(a*b))));}
+return Math.max(0,s-(V.length-1),Math.min(mi,p*Math.exp(l)));}
 /* La cote de plusieurs paris d'un meme match. Un site de paris (« MyMatch », « MyCombi »...) ne multiplie pas : ces paris passent souvent
    ensemble, donc il baisse la cote (le meme lien que pour la chance), puis il reprend sa marge a chaque pari ajoute (environ 6 %).
    Sa formule exacte n'est pas publique ; reglee sur un vrai ticket : 1,30 x 1,26 x 1,38 = 2,26 -> 1,94. Que des buteurs : simple
    multiplication (mesure sur 590 vrais combines de buteurs). Jamais plus que la multiplication, jamais moins que la plus grosse cote seule. */
 var PNMG=1.06;
-function pnCm(V){var c=1,f=1,m=1,b=1,i,j,n=V.length;V.forEach(function(x){c*=x.c;m=Math.max(m,x.c);if(x.k!=='b')b=0;});if(n<2||b)return c;
-for(i=0;i<n;i++)for(j=0;j<i;j++)f*=Math.max(.05,1+pnRho(V[i],V[j])*Math.sqrt(Math.max(0,(V[i].c-1)*(V[j].c-1))));
-return Math.min(c,Math.max(m,c/f/Math.pow(PNMG,n-1)));}
+function pnCm(V){var c=1,l=0,m=1,b=1,i,j,n=V.length,N=pnNb(V);V.forEach(function(x){c*=x.c;m=Math.max(m,x.c);if(x.k!=='b')b=0;});if(n<2||b)return c;
+for(i=0;i<n;i++)for(j=0;j<i;j++)l+=pnAm(V[i],V[j],N)*Math.log(Math.max(.05,1+pnRho(V[i],V[j])*Math.sqrt(Math.max(0,(V[i].c-1)*(V[j].c-1)))));
+return Math.min(c,Math.max(m,c/Math.exp(l)/Math.pow(PNMG,n-1)));}
 /* tout le ticket : p = la chance que tout passe, c = la cote totale, cx = toutes les cotes multipliees, mm = des paris du meme match */
 function pnTot(L){var G={},c=1,cx=1,p=1,s=1,mm=0,W=L.map(pnVal);L.forEach(function(x,i){var w=W[i];if(w.r==='r')return;cx*=x.c;s*=w.p/100;var k=x.lg+'|'+x.mid;(G[k]=G[k]||[]).push({x:x,p:w.p/100});});
 for(var k in G){if(G[k].length>1)mm=1;p*=pnGr(G[k]);c*=pnCm(G[k].map(function(z){return z.x;}));}return {p:p,c:c,cx:cx,mm:mm,W:W,n:L.length,q:s>0?p/s:1};}
@@ -114,18 +125,22 @@ var P=liveP(o.sk?Object.assign({},o,{x:o.sk.slice(5)}):o)||pnP3(o,1);if(!P)retur
 var dom=x.pid.slice(3)===o.dom;if(z.e==='F')return {r:(+z.m.sd>+z.m.se)===dom?'g':'p',p:0,e:'F'};p=liveProba(o,z.m);return {p:isNaN(p)?x.p:(dom?p:100-p),e:'L'};}
 
 /* ---------- les mots ---------- */
-function pnPc(p){var v=100*p;return v>=99.5?(p>=1?'100':'99'):(v>=10?String(Math.round(v)):(v>=.1?v.toFixed(1).replace('.',','):(v>0?'0,1':'0')));}
-function pnFois(p){var v=100*p;if(p>=1)return 'Tout est passé';if(v>=30)return 'Ça passe '+smFois(v).t;if(v<=0)return 'C’est raté';var n=1/p;n=n>=1000?Math.round(n/100)*100:(n>=100?Math.round(n/10)*10:Math.round(n));return 'Ça passe environ 1 fois sur '+tkMil(n);}
-function pnNiv(p){return p>=.5?['n1','Bonnes chances']:(p>=.25?['n2','Possible']:(p>=.1?['n3','Risqué']:['n4','Très risqué']));}
-function pnC(c){return c>=100?tkMil(c):prC(c);}
-function pnEu(v){return prE(v).replace(/,00$/,'')+'&nbsp;€';}
+function pnPc(p){var v=100*p;return v>=99.5?(p>=1?'100':'99'):(v>=10?String(Math.round(v)):(v>=.095?v.toFixed(1).replace('.',','):(v>=.01?v.toFixed(2).replace('.',','):(v>0?'<0,01':'0'))));}
+/* le meme, a mettre dans une page */
+function pnPh(p){return esc(pnPc(p));}
+function pnFois(p){var v=100*p;if(p>=1)return 'Tout est passé';if(v>=30)return 'Ça passe '+smFois(v).t;if(v<=0)return 'C’est raté';var n=1/p;if(n>=1e6)return 'Moins d’une fois sur un million';n=n>=1000?Math.round(n/100)*100:(n>=100?Math.round(n/10)*10:Math.round(n));return 'Ça passe environ 1 fois sur '+tkMil(n);}
+function pnNiv(p){return p>=.5?['n1','Bonnes chances']:(p>=.25?['n2','Possible']:(p>=.1?['n3','Risqué']:['n4',p>=.001?'Très risqué':'Presque impossible']));}
+/* les nombres geants, en court : 1,3 M (millions), 28 Md (milliards) */
+function pnGd(v){var a=v>=1e9?[1e9,' Md']:[1e6,' M'],n=v/a[0];return n>=1000?'1000 Md +':(n<10?n.toFixed(1).replace('.',',').replace(',0',''):Math.round(n))+a[1];}
+function pnC(c){return c>=999999.5?pnGd(c):(c>=100?tkMil(c):prC(c));}
+function pnEu(v){return (v>=999999.5?pnGd(v):(v>=1000?tkMil(v):prE(v).replace(/,00$/,'')))+'&nbsp;€';}
 function pnN(n){return n+' pari'+(n>1?'s':'');}
 function pnOu(x){var n=(x.lg==='nhl'||x.lg==='nba')&&x.h&&x.h<'09',j=x.d===caJour(),d=x.d?new Date(x.d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric'}):'';return esc(x.A)+' – '+esc(x.B)+(d?', '+(j?(n?'cette nuit':'aujourd’hui'):(n?'nuit du ':'')+esc(d).replace(' ','&nbsp;'))+(x.h?', '+esc(x.h):''):'');}
 
 /* ---------- ajouter, enlever ---------- */
 function pnTouche(id){var x=PNX[id],i=-1,e;PN.L.forEach(function(y,j){if(y.id===id)i=j;});if(i>=0){PN.L.splice(i,1);pnDit('');}
 else{if(!x)return;e=/^eq:/.test(x.pid);var n0=PN.L.length;PN.L=PN.L.filter(function(y){return y.lg!==x.lg||String(y.mid)!==String(x.mid)||(e?!/^eq:/.test(y.pid):y.pid!==x.pid);});
-if(PN.L.length>=PNMAX){pnDit('12 paris au plus dans un ticket');pnSync();return;}pnDit(PN.L.length<n0?'Remplacé : un seul pari par '+(e?'équipe':'joueur'):'');PN.L.push(x);pnBou=1;}
+if(PN.L.length>=PNMAX){pnDit(PNMAX+' paris au plus dans un ticket');pnSync();return;}pnDit(PN.L.length<n0?'Remplacé : un seul pari par '+(e?'équipe':'joueur'):'');PN.L.push(x);pnBou=1;}
 pnMet();pnSync();}
 var pnBou=0,PND='',PNDT=0;
 function pnDit(t){PND=t;clearTimeout(PNDT);if(t)PNDT=setTimeout(function(){PND='';pnBar();},2600);}
@@ -139,7 +154,7 @@ if(PN.L.length<n){pnDit(n-PN.L.length>1?n-PN.L.length+' paris enlevés : matchs 
 function pnBar(){var b=document.getElementById('pnb'),n=PN.L.length;document.body.classList.toggle('pnon',!!n);
 if(!b){b=document.createElement('button');b.id='pnb';b.className='pn-bar';b.setAttribute('data-pno','1');document.body.appendChild(b);}
 if(!n){b.hidden=true;PNP=null;if(b._h){b._h='';b.innerHTML='';}return;}
-var T=pnTot(PN.L),h='<span class="pn-n">'+n+'</span><span class="pn-t"><b>'+(PND?esc(PND):'Mon ticket')+'</b><small>'+(n>1?'cote '+pnC(T.c):esc(PN.L[0].n))+'</small></span><span class="pn-v"><b>'+pnPc(T.p)+'</b>&nbsp;%</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+var T=pnTot(PN.L),h='<span class="pn-n">'+n+'</span><span class="pn-t"><b>'+(PND?esc(PND):'Mon ticket')+'</b><small>'+(n>1?'cote '+pnC(T.c):esc(PN.L[0].n))+'</small></span><span class="pn-v"><b>'+pnPh(T.p)+'</b>&nbsp;%</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
 b.hidden=false;if(b._h!==h){b._h=h;b.innerHTML=h;b.setAttribute('aria-label','Ouvrir mon ticket : '+pnN(n)+', '+pnPc(T.p)+' % de chances');pnCompte(b.querySelector('.pn-v b'),T.p);}
 if(pnBou){pnBou=0;b.classList.remove('bou');void b.offsetWidth;b.classList.add('bou');}}
 /* le nombre glisse vers sa nouvelle valeur */
@@ -149,11 +164,17 @@ function pnSync(){pnBar();[].forEach.call(document.querySelectorAll('[data-pn]')
 [].forEach.call(document.querySelectorAll('[data-pnl]'),function(b){b.innerHTML=pnDans(b.getAttribute('data-pnl'));});if(document.querySelector('#feu .pn-s'))pnFeu();}
 
 /* ---------- le ticket ouvert ---------- */
-function pnGros(p,sous){var v=pnNiv(p);return '<div class="pn-g '+v[0]+'"><b class="pn-p"><span>'+pnPc(p)+'</span><i>%</i></b><div><b>'+v[1]+'</b><span>'+pnFois(p)+(sous||'')+'</span></div></div>';}
-function pnLi(x,w,fin){return '<li><div class="mli pn-l">'+pnTete(x)+'<span class="mtx"><b>'+esc(x.n)+'</b><small>'+esc(prTx(pnQuoi(x)))+' : <strong>'+(w&&!w.r?(w.p>=10?Math.round(w.p):prP(w.p)):x.p)+'&nbsp;%</strong>'+(pnMx(x)&&!(w&&(w.r||w.e))?' <em class="pn-mx">mieux que sa cote</em>':'')+'</small><small>'+pnOu(x)+'</small></span><span class="pn-o">'+prC(x.c)+'</span>'+fin+'</div></li>';}
+function pnGros(p,sous){var v=pnNiv(p);return '<div class="pn-g '+v[0]+'"><b class="pn-p"><span>'+pnPh(p)+'</span><i>%</i></b><div><b>'+v[1]+'</b><span>'+pnFois(p)+(sous||'')+'</span></div></div>';}
+function pnLi(x,w,fin){return '<li><div class="mli pn-l">'+pnTete(x)+'<span class="mtx"><b>'+esc(x.n)+'</b><small>'+esc(prTx(pnQuoi(x)))+' : <strong>'+(w&&!w.r?(w.p>=10?Math.round(w.p):prP(w.p)):x.p)+'&nbsp;%</strong>'+(pnMx(x)&&!(w&&(w.r||w.e))?' <em class="pn-mx">mieux que sa cote</em>':'')+'</small></span><span class="pn-o">'+prC(x.c)+'</span>'+fin+'</div></li>';}
+/* le ticket range par match : [[les places de ses paris dans L], ...], le premier match a commencer d'abord */
+function pnParM(L){var G={},O=[];L.forEach(function(x,i){var k=x.lg+'|'+x.mid;if(!G[k]){G[k]=[];O.push(G[k]);}G[k].push(i);});return O.map(function(I,n){return [Date.parse(L[I[0]].u||'')||0,n,I];}).sort(function(a,b){return a[0]-b[0]||a[1]-b[1];}).map(function(z){return z[2];});}
+/* le titre d'un match : ses equipes, son heure, et la cote de ses paris s'il y en a plusieurs */
+function pnTm(L,I,W){var x=L[I[0]],V=I.filter(function(i){return !W||W[i].r!=='r';}).map(function(i){return L[i];}),q=pnOu(x),e=esc(x.A)+' – '+esc(x.B);
+return '<div class="pn-mt"><span><b>'+e+'</b><small>'+(I.length>1?pnN(I.length)+(q.length>e.length?', ':''):'')+q.slice(e.length+2)+'</small></span>'+(V.length>1?'<span class="pn-mc"><small>cote</small><b>'+pnC(pnCm(V))+'</b></span>':'')+'</div>';}
 function pnHtml(){var L=PN.L,T=pnTot(L),n=L.length,h=vHd('Mon ticket',pnN(n)+', pour de faux')+'<div class="pn-s">'+pnGros(T.p);
-h+='<ul class="mul">'+L.map(function(x,i){return pnLi(x,T.W[i],'<button class="pn-x" data-pnx="'+esc(x.id)+'" aria-label="Enlever '+esc(x.n)+'">'+vIc('x')+'</button>');}).join('')+'</ul>';
-if(n>1){var b=0;L.forEach(function(x,i){if(T.W[i].p<T.W[b].p)b=i;});var q=pnTot(L.filter(function(x,i){return i!==b;})).p;h+='<p class="pn-i">Le plus risqué : <b>'+esc(L[b].n)+'</b>. Sans ce pari, ta chance passe de '+pnPc(T.p)+' à <b>'+pnPc(q)+'&nbsp;%</b>.</p>';}
+h+=pnParM(L).map(function(I){return '<section class="pn-gm">'+pnTm(L,I,T.W)+'<ul class="mul">'+I.map(function(i){var x=L[i];return pnLi(x,T.W[i],'<button class="pn-x" data-pnx="'+esc(x.id)+'" aria-label="Enlever '+esc(x.n)+'">'+vIc('x')+'</button>');}).join('')+'</ul></section>';}).join('');
+if(n>4){var mo=Math.round(T.W.reduce(function(s,w){return s+w.p/100;},0));if(mo<n)h+='<p class="pn-i">En moyenne, <b>'+mo+' de tes '+n+' paris</b> passent. Pour gagner, il faut les '+n+'.</p>';}
+if(n>1){var b=0;L.forEach(function(x,i){if(T.W[i].p<T.W[b].p)b=i;});var q=pnTot(L.filter(function(x,i){return i!==b;})).p;if(pnPc(q)!==pnPc(T.p))h+='<p class="pn-i">Le plus risqué : <b>'+esc(L[b].n)+'</b>. Sans ce pari, ta chance passe de '+pnPh(T.p)+' à <b>'+pnPh(q)+'&nbsp;%</b>.</p>';}
 if(T.mm){var bs=T.cx>T.c*1.004?'<b>'+pnC(T.c)+'</b> et pas '+pnC(T.cx)+', comme sur les sites de paris (petits écarts possibles d’un site à l’autre).':'';
 h+='<p class="pn-i">'+(T.q>1.02?'Tes paris du même match vont bien ensemble : ta chance monte un peu'+(bs?', mais la cote totale baisse : '+bs:'.'):(T.q<.98?'Dans un même match, tes paris se gênent : quand un joueur marque, son équipe gagne plus souvent. Ta chance baisse un peu.'+(bs?' La cote totale aussi : '+bs:''):(bs?'Avec des paris du même match, la cote totale baisse : '+bs:'Tu as des paris du même match.')))+'</p>';}
 h+='<div class="pn-m"><div><small>Cote totale</small><b>'+pnC(T.c)+'</b></div><div><small>Ma mise</small><span class="pn-mi"><button data-pnmi="-1" aria-label="Moins">&minus;</button><label><input id="pnmi" inputmode="decimal" autocomplete="off" aria-label="Ma mise en euros" value="'+String(PN.m).replace('.',',')+'">€</label><button data-pnmi="1" aria-label="Plus">+</button></span></div><div><small>Si tout passe</small><b data-pnga="1">'+pnEu(PN.m*T.c)+'</b></div></div>';
@@ -166,7 +187,7 @@ function pnFeu(){var d=document.querySelector('#feu .mfeu');if(!d)return;if(!PN.
 d.innerHTML=typo(pnHtml());d.scrollTop=y;var b=d.querySelector('.pn-p');if(b&&b.textContent.replace('%','')!==a)b.classList.add('bou');}
 function pnGain(){var T=pnTot(PN.L),g=document.querySelector('[data-pnga]'),l=document.querySelector('[data-pnlo]');if(g)g.innerHTML=pnEu(PN.m*T.c);if(l)l.innerHTML=pnLong(T);}
 /* sous la fiche d'un joueur */
-function pnDans(k){var n=PN.L.length;return PN.L.some(function(x){return x.mid+'|'+x.pid===k;})?'<span class="mok">&#10003; Dans ton ticket</span> : '+pnN(n)+', '+pnPc(pnTot(PN.L).p)+'&nbsp;% de chances.':'Touche une cote pour l’ajouter à ton ticket.';}
+function pnDans(k){var n=PN.L.length;return PN.L.some(function(x){return x.mid+'|'+x.pid===k;})?'<span class="mok">&#10003; Dans ton ticket</span> : '+pnN(n)+', '+pnPh(pnTot(PN.L).p)+'&nbsp;% de chances.':'Touche une cote pour l’ajouter à ton ticket.';}
 function pnFiche(o,n,p,eq,e){var V=pnMatch(o,n);if(p.ab||!pnOuv(V,e))return '';loadPro();var L=VTYP.map(function(t){return pnB(pnJ(V,p,eq,t[0]));}).join('');return '<h2>Mon ticket</h2><div class="pn-4">'+L+'</div><p class="mg" data-pnl="'+esc(V.id+'|'+p.id)+'">'+pnDans(V.id+'|'+p.id)+'</p>';}
 /* sous un prono du site */
 function pnProno(x){var t=Date.parse(x.utc||'');if(x.r||/^db/.test(x.k)||x.k==='e'||(XF&&x.k==='p')||!(t>Date.now()))return '';var lg=XF?x.cp:LG,d=PRO&&PRO.night,A=x.dom?x.opp:x.eq,B=x.dom?x.eq:x.opp;if(XF){A=x.dom?x.eq:x.opp;B=x.dom?x.opp:x.eq;}
@@ -200,11 +221,11 @@ return {W:W,r:r,p:t.p,c:t.c,l:!r&&W.some(function(w){return w.e==='L';}),ok:R.fi
 function pnAtt(){return PNT.filter(function(T){return !pnEtat(T).r;}).length;}
 function pnMes(){pnRegle();if(!PNT.length)return '<p class="mvide">Pas encore de ticket. Compose-en un : le site te dira ensuite tout seul s’il est passé.</p>';
 var n=0,g=0,s=0,h='',H=PNT.map(function(T,i){var e=pnEtat(T),k='pnt'+T.i,ga=T.m*e.c;if(e.r==='g'||e.r==='p'){n++;if(e.r==='g'){g++;s+=ga-T.m;}else s-=T.m;}
-var t=e.r==='g'?'<span class="mok">&#10003; Passé</span>':(e.r==='p'?'<span class="mko">&#10007; Raté</span>':(e.r==='r'?'Remboursé':(e.l?'<span class="mdi">En direct</span> : '+pnPc(e.p)+'&nbsp;%':pnPc(e.p)+'&nbsp;% de chances')));
-return '<details class="tk-d pn-d'+(e.r?' res-'+e.r:'')+'" data-pli="'+k+'"'+(PRO_D[k]?' open':'')+'><summary><span class="tk-c"><small>cote</small><b>'+pnC(e.c)+'</b></span><span class="tk-t"><b>'+t+'</b><small>'+(e.r==='g'?pnEu(T.m)+' donnaient '+pnEu(ga):(e.r==='p'?pnEu(T.m)+' perdus pour de faux':(e.r==='r'?'mise rendue':pnEu(T.m)+' donnent '+pnEu(ga))))+'</small>'+
-T.L.map(function(x,j){var w=e.W[j];return '<span class="tk-j">'+pnTete(x)+'<span><b>'+esc(x.n)+'</b><small>'+esc(prTx(pnQuoi(x)))+(w.e==='L'&&!w.r?', <span class="mdi">'+Math.round(w.p)+'&nbsp;%</span>':'')+'</small></span>'+(w.r?'<i class="tk-r '+w.r+'">'+(w.r==='g'?'&#10003;':(w.r==='p'?'&#10007;':'&#8634;'))+'</i>':'')+'</span>';}).join('')+'</span></summary><div class="tk-b"><ul>'+
-T.L.map(function(x){return '<li><span class="tk-w"><b>'+esc(x.n)+'</b><small>'+pnOu(x)+'</small><small>'+x.p+'&nbsp;% au départ'+(x.nr?', résultat pas trouvé':'')+'</small></span><span class="tk-x">'+prC(x.c)+'</span></li>';}).join('')+
-'</ul><p>Au départ, ce ticket avait '+pnPc(T.p)+'&nbsp;% de chances.</p>'+(e.r?'':'<button class="mbt" data-pnreel="'+esc(T.i)+'">Je l’ai joué en vrai</button>')+'<button class="mbt" data-pnsup="'+esc(T.i)+'">Supprimer ce ticket</button></div></details>';});
+var t=e.r==='g'?'<span class="mok">&#10003; Passé</span>':(e.r==='p'?'<span class="mko">&#10007; Raté</span>':(e.r==='r'?'Remboursé':(e.l?'<span class="mdi">En direct</span> : '+pnPh(e.p)+'&nbsp;%':pnPh(e.p)+'&nbsp;% de chances')));
+return '<details class="tk-d pn-d'+(e.r?' res-'+e.r:'')+'" data-pli="'+k+'"'+(PRO_D[k]?' open':'')+'><summary><span class="tk-c"><small>cote</small><b'+(e.c>=1e5?' class="pn-lc"':'')+'>'+pnC(e.c)+'</b></span><span class="tk-t"><b>'+t+'</b><small>'+(e.r==='g'?pnEu(T.m)+' donnaient '+pnEu(ga):(e.r==='p'?pnEu(T.m)+' perdus pour de faux':(e.r==='r'?'mise rendue':pnEu(T.m)+' donnent '+pnEu(ga))))+'</small>'+
+[].concat.apply([],pnParM(T.L)).map(function(j,o){var x=T.L[j],w=e.W[j];return '<span class="tk-j'+(T.L.length>5&&o>3?' pl':'')+'">'+pnTete(x)+'<span><b>'+esc(x.n)+'</b><small>'+esc(prTx(pnQuoi(x)))+(w.e==='L'&&!w.r?', <span class="mdi">'+Math.round(w.p)+'&nbsp;%</span>':'')+'</small></span>'+(w.r?'<i class="tk-r '+w.r+'">'+(w.r==='g'?'&#10003;':(w.r==='p'?'&#10007;':'&#8634;'))+'</i>':'')+'</span>';}).join('')+(T.L.length>5?'<span class="tk-pl">+ '+(T.L.length-4)+' autres paris</span>':'')+'</span></summary><div class="tk-b"><ul>'+
+pnParM(T.L).map(function(I){return '<li class="pn-tm">'+pnTm(T.L,I,e.W)+'</li>'+I.map(function(i){var x=T.L[i];return '<li><span class="tk-w"><b>'+esc(x.n)+'</b><small>'+x.p+'&nbsp;% au départ'+(x.nr?', résultat pas trouvé':'')+'</small></span><span class="tk-x">'+prC(x.c)+'</span></li>';}).join('');}).join('')+
+'</ul><p>Au départ, ce ticket avait '+pnPh(T.p)+'&nbsp;% de chances.</p>'+(e.r?'':'<button class="mbt" data-pnreel="'+esc(T.i)+'">Je l’ai joué en vrai</button>')+'<button class="mbt" data-pnsup="'+esc(T.i)+'">Supprimer ce ticket</button></div></details>';});
 h='<p class="x-sub">'+(n?g+' passé'+(g>1?'s':'')+' sur '+n+' terminé'+(n>1?'s':'')+'. Résultat pour de faux : <b class="'+(s>=0?'mok':'mko')+'">'+(s>=0?'+':'&minus;')+pnEu(Math.abs(s))+'</b>':'Le site te dira tout seul s’ils passent, après les matchs.')+'</p>';return h+'<div class="tk">'+H.join('')+'</div><p class="mg">Gardés sur ce téléphone seulement.</p>';}
 function pnSimule(){if(pnMaj()){pnSync();if(!PN.L.length)return;}var T=pnTot(PN.L);PNT.unshift({i:caId(),t:Date.now(),m:PN.m,c:Math.round(T.c*100)/100,p:T.p,L:PN.L.map(function(x){return vCopie(x);})});PN.L=[];pnMet();pnMetT();PNV='t';PRO_D['pnt'+PNT[0].i]=0;pnBar();pnAller();}
 /* la page Mon ticket, meme si on y est deja (fenetre ouverte par-dessus) */
@@ -212,7 +233,7 @@ function pnAller(){if(NV.v!=='ticket'){navTo('ticket');return;}if(OV)ovClose();V
 /* les resultats : le serveur sait si chaque pari est passe (le meme controle que le carnet) */
 function pnRegle(){var now=Date.now();if(now-PNR<120000)return;var A={h:[],f:[]},ch=0;PNT.forEach(function(T){T.L.forEach(function(x){if(x.r)return;var u=Date.parse(x.u||'')||Date.parse(x.d+'T12:00:00Z')||0;if(now-u<5400000)return;if(now-u>4*86400000){x.r='r';x.nr=1;ch=1;return;}
 var h=PNH[x.lg],k=(h?x.lg:'foot')+'|'+x.d+'|'+x.mid+'|'+x.pid+'|'+x.k,L=A[h?'h':'f'];if(L.indexOf(k)<0)L.push(k);});});if(ch)pnMetT();if(!A.h.length&&!A.f.length)return;PNR=now;
-[['h','/api/regle'],['f','/foot/api/regle']].forEach(function(z){if(!A[z[0]].length)return;api(z[1],{k:A[z[0]].slice(0,60)}).then(function(d){if(!d||!d.ok||!d.r)return;var c=0;PNT.forEach(function(T){T.L.forEach(function(x){if(x.r)return;var r=d.r[(PNH[x.lg]?x.lg:'foot')+'|'+x.d+'|'+x.mid+'|'+x.pid+'|'+x.k];if(r){x.r=r;c=1;}});});if(c){pnMetT();if(NV.v==='ticket'||NV.v==='tips')prRe();}}).catch(function(){});});}
+[['h','/api/regle'],['f','/foot/api/regle']].forEach(function(z){if(!A[z[0]].length)return;for(var i=0;i<A[z[0]].length&&i<300;i+=60)api(z[1],{k:A[z[0]].slice(i,i+60)}).then(function(d){if(!d||!d.ok||!d.r)return;var c=0;PNT.forEach(function(T){T.L.forEach(function(x){if(x.r)return;var r=d.r[(PNH[x.lg]?x.lg:'foot')+'|'+x.d+'|'+x.mid+'|'+x.pid+'|'+x.k];if(r){x.r=r;c=1;}});});if(c){pnMetT();if(NV.v==='ticket'||NV.v==='tips')prRe();}}).catch(function(){});});}
 
 /* ---------- ce qu'on touche ---------- */
 function pnVa(k){PNV='c';if(k){PNM=k;PNJ={};}pnAller();}
@@ -266,9 +287,10 @@ CSS = r'''
 .pn-g{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:16px;background:#e3f3ea;color:#0a5c34}.pn-g.n2{background:#fff3cf;color:#6b4a00}.pn-g.n3{background:#ffe6d2;color:#7a3300}.pn-g.n4{background:#fde1e2;color:#96101a}.pn-g>div{flex:1;min-width:0}.pn-g>div b{display:block;font:900 24px/1 var(--ft);text-transform:uppercase}.pn-g>div span{display:block;margin-top:4px;font-size:17px;line-height:1.25;color:var(--fg)}
 .pn-p{flex:none;font:900 58px/.9 var(--ft);white-space:nowrap}.pn-p i{margin-left:3px;font-size:30px;font-style:normal}.pn-p.bou{animation:pnp .3s}@keyframes pnp{40%{transform:scale(1.12)}}
 .pn-l{gap:11px;font-size:18px}.pn-l strong{color:var(--fg)}.pn-o{flex:none;font:900 24px/1 var(--ft)}.pn-x{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-right:-10px;padding:0;border:0;background:none;color:var(--muted)}.pn-x svg{width:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.pn-gm{margin-top:14px}.pn-mt{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:var(--panel2)}.pn-mt>span:first-child{flex:1;min-width:0}.pn-mt>span:first-child b{display:block;font-size:18px;line-height:1.2;overflow-wrap:anywhere}.pn-mt small{display:block;margin-top:2px;font-size:16px;color:var(--fg2)}.pn-mc{flex:none;text-align:right}.pn-mc small{margin:0;line-height:1.1}.pn-mc b{font:900 24px/1 var(--ft)}.mfeu .pn-gm .mul{margin-bottom:0}.tk-b li.pn-tm{display:block;padding:12px 0 2px;border:0}
 .pn-i{margin:8px 0;font-size:17px;line-height:1.4}.pn-m{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;align-items:start;margin:14px 0 8px;padding:12px 14px;border-radius:16px;background:var(--panel2);text-align:center}.pn-m small{display:block;margin-bottom:6px;font-size:16px;color:var(--muted)}.pn-m>div>b{display:block;font:900 27px/44px var(--ft);white-space:nowrap}
 .pn-mi{display:flex;align-items:center;justify-content:center;gap:4px}.pn-mi button{flex:none;width:44px;height:44px;padding:0;border:0;border-radius:12px;background:#fff;color:var(--fg);font-size:25px;font-weight:700;line-height:1}.pn-mi label{display:flex;align-items:center;font-size:19px;font-weight:700}.pn-mi input{width:48px;height:44px;padding:0 2px;border:0;border-bottom:2px solid var(--fg);border-radius:0;background:none;color:var(--fg);font:900 25px/1 var(--ft);text-align:center}
-.pn-fi{margin-top:10px!important}.pn-mx{font-style:normal;font-weight:800;color:var(--ok);white-space:nowrap}.pn-nu{display:grid;place-items:center;font:900 24px/1 var(--ft)}.pn-d .tk-b .mbt{margin:12px 0 0;background:var(--panel2)}.tk-d.res-p .tk-c{background:#5b6677;color:#fff}
+.pn-fi{margin-top:10px!important}.pn-mx{font-style:normal;font-weight:800;color:var(--ok);white-space:nowrap}.tk-c b.pn-lc{font-size:25px}.pn-nu{display:grid;place-items:center;font:900 24px/1 var(--ft)}.pn-d .tk-b .mbt{margin:12px 0 0;background:var(--panel2)}.tk-d.res-p .tk-c{background:#5b6677;color:#fff}
 @media (max-width:389px){.pn-c{min-width:70px}.pn-q .x-av{width:46px;height:46px}.pn-v b{font-size:31px}.pn-p{font-size:50px}.pn-m{padding:12px 8px;gap:6px}.pn-m>div>b{font-size:23px}.pn-mi input{width:40px}.pn-mi button{width:40px}.pn-4{gap:6px}}
 @media (min-width:900px){.pn-bar{bottom:20px}.pnon .wrap{padding-bottom:110px}}
 @media (prefers-reduced-motion:reduce){.pn-bar,.pn-bar.bou,.pn-p.bou,.pn-c.on::after{animation:none}}.calme .pn-bar,.calme .pn-p.bou,.calme .pn-c.on::after{animation:none}

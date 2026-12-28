@@ -28,7 +28,7 @@ def propre(b):
     o = {"i": i, "u": u, "d": d, "n": " ".join(str(b.get("n") or "Pari").split())[:160], "m": m, "c": c, "r": b.get("r") if b.get("r") in ("g", "p", "r") else "", "s": "f" if b.get("s") == "f" else "h"}
     lg = str(b.get("lg") or "")[:8]
     if lg.isalnum(): o["lg"] = lg
-    ks = [str(k)[:60] for k in (b.get("ks") or [])[:12] if isinstance(k, str)] if isinstance(b.get("ks"), list) else []
+    ks = [str(k)[:60] for k in (b.get("ks") or [])[:60] if isinstance(k, str)] if isinstance(b.get("ks"), list) else []
     if ks: o["ks"] = ks
     return o
 
@@ -99,9 +99,11 @@ function caMoi(){if(CAS==='h'&&typeof ME!=='undefined'){if(meLoaded)caQui(ME&&ME
 function caPose(b){b.u=Math.max(Date.now(),(b.u||0)+1);caFus([b]);caMet();caEnv([b]);caRe();}
 /* les paris du site se reglent tout seuls apres les matchs */
 function caRegle(){var A=CA.b.filter(function(b){return !b.x&&!b.r&&b.ks&&b.ks.length&&b.s===CAS&&b.d<=caJour();}).slice(0,12);if(!A.length)return;var K=[];A.forEach(function(b){b.ks.forEach(function(k){k=b.lg+'|'+b.d+'|'+k.split('#')[0];if(K.indexOf(k)<0)K.push(k);});});
-api((CAS==='f'?'/foot':'')+'/api/regle',{k:K.slice(0,60)}).then(function(d){if(!d||!d.ok)return;A.forEach(function(b){var R=b.ks.map(function(k){return d.r[b.lg+'|'+b.d+'|'+k.split('#')[0]]||'';});
+/* 60 paris au plus par demande : on rassemble les reponses, puis on juge */
+var J={},at=0;function fini(){if(--at)return;var d={r:J};A.forEach(function(b){var R=b.ks.map(function(k){return d.r[b.lg+'|'+b.d+'|'+k.split('#')[0]]||'';});
 if(R.indexOf('p')>=0)b.r='p';else if(R.indexOf('')>=0)return;else if(R.every(function(r){return r==='r';}))b.r='r';else{b.r='g';b.ks.forEach(function(k,j){var c=+k.split('#')[1]||1;if(R[j]==='r'&&c>1)b.c=Math.max(1,Math.round(100*b.c/c)/100);});}
-caPose(b);});}).catch(function(){});}
+caPose(b);});}
+for(var i=0;i<K.length;i+=60){at++;api((CAS==='f'?'/foot':'')+'/api/regle',{k:K.slice(i,i+60)}).then(function(d){if(d&&d.ok&&d.r)Object.assign(J,d.r);fini();}).catch(fini);}}
 /* bouton « Je l'ai joué » sous les paris et les tickets */
 function caCle(x){return x.mid+'|'+x.pid+'|'+x.k+'#'+x.c;}
 function caBtn(o){if(!o||o.r)return '';var L=o.legs||[o],id='j'+(o.legs?L.map(caCle).join('+'):caCle(o)),deja=CA.b.some(function(b){return !b.x&&b.ks&&b.ks.join('+')===id.slice(1);});CAJ[id]=o;
