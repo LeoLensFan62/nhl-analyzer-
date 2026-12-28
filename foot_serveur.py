@@ -4042,6 +4042,19 @@ def fub_etat():
 
 # ---------- les paris possibles du jour ----------
 _fprub = {"m": False, "hors": [], "nr": [], "nl": []}
+_fubt = {"j": "", "d": {}, "t": 0.0}      # toutes les vraies cotes du jour, pour « Mon ticket »
+def _fub_table(m, r, M):
+    """Les vraies cotes Unibet d'un match : {id du joueur: [but, decisif, passe, double], "eq:<equipe>": [victoire, ne perd pas], "eq:N": [nul]}, 0 = pas propose."""
+    T = {}
+    for p in [p_ for c_ in ("jh", "ja") for p_ in r.get(c_) or []]:
+        o = fub_joueur(M, p.get("nom") or "") if p.get("id") else None
+        if o: T[str(p["id"])] = [round(float(o.get(k_) or 0), 2) for k_ in ("b", "d", "a", "2")]
+    R1 = M.get("r") or {}; DC = M.get("rdc") or {}; inv = bool(M.get("inv"))
+    for tid, s in ((m["h"], "B" if inv else "A"), (m["a"], "A" if inv else "B")):
+        z = [round(float(R1.get(s) or 0), 2), round(float(DC.get("AN" if s == "A" else "NB") or 0), 2)]
+        if any(z): T["eq:" + str(tid)] = z
+    if R1.get("N"): T["eq:N"] = [round(float(R1["N"]), 2)]
+    return T
 def fpr_candidats(J, now=None):
     """Tous les paris possibles du jour (matchs pas encore commences), avec chance estimee et cote (Unibet ou estimee)."""
     now = now or maintenant()
@@ -4052,7 +4065,7 @@ def fpr_candidats(J, now=None):
         print("pronostics foot bilan KO", e); MK = {}
     UBV = fub_cotes(J); ubm = any(M_["p"] for M_ in UBV.values())
     _fprub.update(m=ubm, hors=[], nr=[], nl=[])
-    out = []; nm = 0; npp = [0, set(), set()]
+    out = []; nm = 0; npp = [0, set(), set()]; UO = {}
     for lg, m in J:
         if m.get("st") != "pre": continue
         u = iso_utc(m.get("utc"))
@@ -4061,6 +4074,8 @@ def fpr_candidats(J, now=None):
         if not r: continue
         key = lg + ":" + m["eid"]
         M = UBV.get(key) if ubm else None
+        T_ = safe(_fub_table, m, r, UBV[key]) if UBV.get(key) else None
+        if T_: UO[str(m["eid"])] = T_
         if ubm and not (M and M["p"]):
             _fprub["hors"].append(key); continue          # pas (encore) de paris joueurs sur Unibet pour ce match
         nm += 1; vus = set(); PEP = r.get("pep") or {}
@@ -4135,6 +4150,7 @@ def fpr_candidats(J, now=None):
                 L_ = _fprub["nr"] if any(t in noms for t in kk.split() if len(t) > 2) else _fprub["nl"]
                 if len(L_) < 8 and v["n"] not in L_: L_.append(v["n"])
     _fpep_st[:] = [npp[0], len(npp[1]), len(npp[2])]
+    if J: _fubt.update(j=J[0][1].get("date") or "", d=UO, t=time.time())
     return out, nm
 # ---------- variantes : d'autres facons de jouer (double chance buteur, resultat d'une equipe, buteur ou passeur) ----------
 FVAR_T = "\U0001F500 Variantes"
@@ -4578,6 +4594,7 @@ def fpr_payload():
     if res is None: out["charge"] = 1
     if res:
         out.update({k: v for k, v in res.items()})
+        if FUB_ON and _fubt["j"] == res.get("night") and time.time() - _fubt["t"] < 12 * 3600: out["uo"] = _fubt["d"]
         tids = set()
         for x in _fpr_jambes(res): tids.add(str(x.get("eq"))); tids.add(str(x.get("opp")))
         out["eq"] = eq_multi(sorted(t for t in tids if t and t != "None"))

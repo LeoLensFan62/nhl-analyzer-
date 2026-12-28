@@ -6,7 +6,10 @@
 #  et le site calcule en direct la chance que TOUT passe. Aucun argent.
 #  - le % d'un pari vient du joueur et du match, JAMAIS de sa cote (pnS) :
 #    une grosse cote ne veut pas dire peu de chances ;
-#  - les cotes sont celles d'Unibet quand le site les a lues, sinon estimees ;
+#  - les cotes sont celles d'Unibet quand le site les a lues (tous les joueurs du
+#    soir), sinon estimees ;
+#  - cote totale comme sur les sites de paris : plusieurs joueurs du MEME match ne
+#    se multiplient pas betement, la cote baisse (voir pnCm) ;
 #  - deux paris du meme match sont lies : le calcul en tient compte, avec des
 #    liens mesures sur 4500 matchs NHL et 1100 matchs de foot (voir pnRho) ;
 #  - tout reste sur le telephone (localStorage). Le site dit ensuite tout seul
@@ -30,10 +33,14 @@ var d=n||o.night||S.night;return {id:o.id,m:d+'|'+o.ext+'@'+o.dom,d:d,h:o.heure|
 function pnOuv(V,e){var t=Date.parse(V.u||'');return !e&&V.id!=null&&(isNaN(t)||t>Date.now());}
 /* le meme pari, avec le % et la cote du moment */
 function pnRe(V,p,x){var t=VTYP.filter(function(q){return q[2]===x.k;})[0];return t?pnJ(V,p,x.eq,t[0]):null;}
-/* la cote qu'afficherait a peu pres un site de paris (la meme formule que sur le serveur) */
-function pnCoteE(p){var c=1/Math.pow(Math.max(.012,Math.min(.97,p/100)),.88),s=c<2?.01:(c<4?.05:(c<10?.1:(c<20?.5:1)));return Math.max(1.05,Math.min(50,Math.round(Math.round(c/s)*s*100)/100));}
+/* la cote qu'afficherait a peu pres un site de paris. La formule du serveur, sauf en NHL et au foot : la, reglee par type de pari
+   sur les vraies cotes d'une soiree (550 cotes NHL, 350 en Premier League), car elle etait trop genereuse. */
+var PNCE={nhl:{a:[.765,1.035],p:[.744,1.018],'2':[.493,1.57]},foot:{b:[.56,1.5],d:[.518,1.124],a:[.442,1.83],'2':[.374,4.15]}};
+function pnCoteE(p,k){p=Math.max(.012,Math.min(.97,p/100));var c=1/Math.pow(p,.88),z=(XF?PNCE.foot:(LG==='nhl'?PNCE.nhl:{}))[k],s;if(z)c=Math.min(c,z[1]/Math.pow(p,z[0]));s=c<2?.01:(c<4?.05:(c<10?.1:(c<20?.5:1)));return Math.max(1.05,Math.min(50,Math.round(Math.round(c/s)*s*100)/100));}
 var PNQ=[null,{}];function pnPro(mid,pid,k){if(!PRO||!PRO.ok)return null;if(PNQ[0]!==PRO){PNQ=[PRO,{}];prTous(PRO).forEach(function(z){PNQ[1][z[0].mid+'|'+z[0].pid+'|'+z[0].k]=z[0];});}return PNQ[1][mid+'|'+pid+'|'+k]||null;}
-function pnCote(V,pid,k,p){var r=pnPro(V.id,pid,k);return r&&+r.c>1?[r.c,r.ub?1:0]:[pnCoteE(p),0];}
+/* la vraie cote lue par le site (uo : {match : {joueur : ses cotes}}, 0 = pas propose), meme si le site n'a pas retenu ce pari */
+function pnUo(mid,pid,k){var T=PRO&&PRO.ok&&PRO.uo&&PRO.uo[mid],L=T&&T[pid],i=XF?{b:0,d:1,a:2,'2':3,v:0,n:0,dc:1}[k]:{b:0,a:1,p:2,'2':3,v:0}[k],c=L?+L[i]:0;return c>1?c:0;}
+function pnCote(V,pid,k,p){var r=pnPro(V.id,pid,k),u;if(r&&+r.c>1&&r.ub)return [r.c,1];u=pnUo(V.id,pid,k);return u?[u,1]:(r&&+r.c>1?[r.c,0]:[pnCoteE(p,k),0]);}
 /* Le % sans l'avis des cotes. Au foot, le site melange son calcul et les cotes d'avant-match pour les buts attendus : ici on enleve cette part.
    sk = [joueurs de A, joueurs de B : x buts attendus, victoire A, nul, victoire B, buts attendus A, B] */
 function pnS(V,p,k,eq){var z=V.o&&V.o.sk,f,l,a,b,i;if(!XF||!z||p==null||!(+p>0))return p;f=eq===V.A?z[0]:z[1];p=Math.min(.99,p/100);if(k!=='2'&&k!=='p')return 100*(1-Math.pow(1-p,f));
@@ -73,9 +80,17 @@ if(a.lg==='nba')return a.eq===b.eq?PNNB[[a.k.charAt(0),b.k.charAt(0)].sort().joi
 function pnGr(V){var p=1,s=0,mi=1,f=1;V.forEach(function(z){p*=z.p;s+=z.p;mi=Math.min(mi,z.p);});if(V.length<2||p<=0)return p;
 for(var i=0;i<V.length;i++)for(var j=0;j<i;j++){var a=V[i].p,b=V[j].p;if(a<1&&b<1)f*=Math.max(.05,1+pnRho(V[i].x,V[j].x)*Math.sqrt((1-a)*(1-b)/(a*b)));}
 return Math.max(0,s-(V.length-1),Math.min(mi,p*f));}
-/* tout le ticket : p = la chance que tout passe, c = la cote totale, mm = des paris du meme match */
-function pnTot(L){var G={},c=1,p=1,s=1,mm=0,W=L.map(pnVal);L.forEach(function(x,i){var w=W[i];if(w.r==='r')return;c*=x.c;s*=w.p/100;var k=x.lg+'|'+x.mid;(G[k]=G[k]||[]).push({x:x,p:w.p/100});});
-for(var k in G){if(G[k].length>1)mm=1;p*=pnGr(G[k]);}return {p:p,c:c,mm:mm,W:W,n:L.length,q:s>0?p/s:1};}
+/* La cote de plusieurs paris d'un meme match. Un site de paris (« MyMatch », « MyCombi »...) ne multiplie pas : ces paris passent souvent
+   ensemble, donc il baisse la cote (le meme lien que pour la chance), puis il reprend sa marge a chaque pari ajoute (environ 6 %).
+   Sa formule exacte n'est pas publique ; reglee sur un vrai ticket : 1,30 x 1,26 x 1,38 = 2,26 -> 1,94. Que des buteurs : simple
+   multiplication (mesure sur 590 vrais combines de buteurs). Jamais plus que la multiplication, jamais moins que la plus grosse cote seule. */
+var PNMG=1.06;
+function pnCm(V){var c=1,f=1,m=1,b=1,i,j,n=V.length;V.forEach(function(x){c*=x.c;m=Math.max(m,x.c);if(x.k!=='b')b=0;});if(n<2||b)return c;
+for(i=0;i<n;i++)for(j=0;j<i;j++)f*=Math.max(.05,1+pnRho(V[i],V[j])*Math.sqrt(Math.max(0,(V[i].c-1)*(V[j].c-1))));
+return Math.min(c,Math.max(m,c/f/Math.pow(PNMG,n-1)));}
+/* tout le ticket : p = la chance que tout passe, c = la cote totale, cx = toutes les cotes multipliees, mm = des paris du meme match */
+function pnTot(L){var G={},c=1,cx=1,p=1,s=1,mm=0,W=L.map(pnVal);L.forEach(function(x,i){var w=W[i];if(w.r==='r')return;cx*=x.c;s*=w.p/100;var k=x.lg+'|'+x.mid;(G[k]=G[k]||[]).push({x:x,p:w.p/100});});
+for(var k in G){if(G[k].length>1)mm=1;p*=pnGr(G[k]);c*=pnCm(G[k].map(function(z){return z.x;}));}return {p:p,c:c,cx:cx,mm:mm,W:W,n:L.length,q:s>0?p/s:1};}
 
 /* ---------- en direct : ou en est ce pari ? ---------- */
 /* le match, s'il est deja charge dans la page (sinon on garde le % du depart) */
@@ -117,7 +132,7 @@ function pnDit(t){PND=t;clearTimeout(PNDT);if(t)PNDT=setTimeout(function(){PND='
 /* les % et les cotes suivent le site ; un match commence quitte le panier */
 function pnMaj(){if(!XF&&LG!=='nhl'&&!K)return 0;return withLg(LG,pnMaj0);}
 function pnMaj0(){var n=PN.L.length,ch=0;PN.L=PN.L.filter(function(x){var z=null,t=Date.parse(x.u||'');try{z=pnVoit(x);}catch(e){}if((z&&z.e)||(!isNaN(t)&&t<=Date.now()))return false;
-if(z){var y=null,V=z.V,s=x.s?pnPro(x.mid,x.pid,x.k):null;if(s)y={p:Math.max(1,Math.min(99,Math.round(pnSp(s)))),c:s.c,ub:s.ub?1:0};else if(/^eq:/.test(x.pid))pnE(V).concat(pnE2(V)).forEach(function(q){if(q.id===x.id)y=q;});else if(z.p&&!z.p.ab){y=pnRe(V,z.p,x);}if(y&&(y.p!==x.p||y.c!==x.c)){x.p=y.p;x.c=y.c;x.ub=y.ub;ch=1;}}return true;});
+if(z){var y=null,V=z.V,s=x.s?pnPro(x.mid,x.pid,x.k):null;if(s)y={p:Math.max(1,Math.min(99,Math.round(pnSp(s)))),c:s.c,ub:s.ub?1:0};else if(/^eq:/.test(x.pid))pnE(V).concat(pnE2(V)).forEach(function(q){if(q.id===x.id)y=q;});else if(z.p&&!z.p.ab){y=pnRe(V,z.p,x);}if(y&&(y.p!==x.p||y.c!==x.c||y.ub!==x.ub)){x.p=y.p;x.c=y.c;x.ub=y.ub;ch=1;}}return true;});
 if(PN.L.length<n){pnDit(n-PN.L.length>1?n-PN.L.length+' paris enlevés : matchs commencés':'1 pari enlevé : match commencé');ch=1;}if(ch)pnMet();return ch;}
 
 /* ---------- la barre du bas ---------- */
@@ -139,7 +154,8 @@ function pnLi(x,w,fin){return '<li><div class="mli pn-l">'+pnTete(x)+'<span clas
 function pnHtml(){var L=PN.L,T=pnTot(L),n=L.length,h=vHd('Mon ticket',pnN(n)+', pour de faux')+'<div class="pn-s">'+pnGros(T.p);
 h+='<ul class="mul">'+L.map(function(x,i){return pnLi(x,T.W[i],'<button class="pn-x" data-pnx="'+esc(x.id)+'" aria-label="Enlever '+esc(x.n)+'">'+vIc('x')+'</button>');}).join('')+'</ul>';
 if(n>1){var b=0;L.forEach(function(x,i){if(T.W[i].p<T.W[b].p)b=i;});var q=pnTot(L.filter(function(x,i){return i!==b;})).p;h+='<p class="pn-i">Le plus risqué : <b>'+esc(L[b].n)+'</b>. Sans ce pari, ta chance passe de '+pnPc(T.p)+' à <b>'+pnPc(q)+'&nbsp;%</b>.</p>';}
-if(T.mm)h+='<p class="pn-i">'+(T.q>1.02?'Tes paris du même match vont bien ensemble : ta chance est un peu meilleure, le calcul en tient compte. Un vrai site peut refuser ce ticket ou baisser la cote.':(T.q<.98?'Dans un même match, tes paris se gênent : quand un joueur marque, son équipe gagne plus souvent. Ta chance baisse un peu, le calcul en tient compte.':'Tu as des paris du même match : un vrai site peut refuser ce ticket.'))+'</p>';
+if(T.mm){var bs=T.cx>T.c*1.004?'<b>'+pnC(T.c)+'</b> et pas '+pnC(T.cx)+', comme sur les sites de paris (petits écarts possibles d’un site à l’autre).':'';
+h+='<p class="pn-i">'+(T.q>1.02?'Tes paris du même match vont bien ensemble : ta chance monte un peu'+(bs?', mais la cote totale baisse : '+bs:'.'):(T.q<.98?'Dans un même match, tes paris se gênent : quand un joueur marque, son équipe gagne plus souvent. Ta chance baisse un peu.'+(bs?' La cote totale aussi : '+bs:''):(bs?'Avec des paris du même match, la cote totale baisse : '+bs:'Tu as des paris du même match.')))+'</p>';}
 h+='<div class="pn-m"><div><small>Cote totale</small><b>'+pnC(T.c)+'</b></div><div><small>Ma mise</small><span class="pn-mi"><button data-pnmi="-1" aria-label="Moins">&minus;</button><label><input id="pnmi" inputmode="decimal" autocomplete="off" aria-label="Ma mise en euros" value="'+String(PN.m).replace('.',',')+'">€</label><button data-pnmi="1" aria-label="Plus">+</button></span></div><div><small>Si tout passe</small><b data-pnga="1">'+pnEu(PN.m*T.c)+'</b></div></div>';
 var ub=L.every(function(x){return x.ub;});h+='<p class="pn-i pn-sc">Le&nbsp;% vient du joueur et du match, <b>jamais de la cote</b>. Une grosse cote ne veut pas dire peu de chances.</p>';
 h+='<p class="mg pn-fi">'+(ub?'Cotes lues sur Unibet.':(L.some(function(x){return x.ub;})?'Cotes Unibet quand elles existent, sinon estimées.':'Cotes estimées : regarde la vraie cote sur ton site de paris.'))+' '+(T.mm?'':'<span data-pnlo="1">'+pnLong(T)+'</span>')+'</p>';

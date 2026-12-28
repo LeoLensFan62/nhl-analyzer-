@@ -4233,6 +4233,25 @@ def ub_cotes(an):
         _ub.update(run=True,veut=veut); threading.Thread(target=_ub_maj,args=(veut,),daemon=True).start()
     ids={v[0] for v in veut}
     return {m:e for m,e in _ub["ev"].items() if m in ids}
+_ubt={"k":None,"d":{}}
+def ub_table(d):
+    """Toutes les vraies cotes deja lues pour les matchs de la soiree, pour « Mon ticket » (le site ne montre que les paris qu'il retient) :
+    {id du match: {id du joueur: [but, passe, point, 2 points], "eq:XXX": [victoire]}}, 0 = pas propose. Ne lance aucune lecture."""
+    ev=_ub["ev"]; an=(d or {}).get("an") or []
+    if not UB_ON or not ev or not an or time.time()-_ub["tok"]>8*3600: return {}
+    k=(_ub["tok"],(d or {}).get("night"),tuple(a.get("id") for a in an),int(time.time()//300))
+    if _ubt["k"]==k: return _ubt["d"]
+    out={}
+    for a in an:
+        M=ev.get(a.get("id")); T={}
+        if not M: continue
+        for p in [p_ for c_ in ("jd","je","jxd","jxe") for p_ in a.get(c_) or []]:
+            o=_ub_joueur(M,p.get("nom") or "") if p.get("id") else None
+            if o: T[str(p["id"])]=[round(float(o.get(k_) or 0),2) for k_ in ("b","a","p","2")]
+        for ab,c in (M.get("fa") or {}).items(): T["eq:"+ab]=[round(float(c),2)]
+        if T: out[str(a["id"])]=T
+    _ubt.update(k=k,d=out)
+    return out
 def ub_etat(nt=None):
     """Resume pour la page et le diagnostic."""
     if not UB_ON: return {"on":False}
@@ -4856,6 +4875,9 @@ def pr_payload(lg="nhl"):
         try: out["rr"]=pr_reel_resume(lg)
         except Exception as e: print("resultats reels resume KO",lg,e)
     if res: out.update({k:v for k,v in res.items()})
+    if lg=="nhl":
+        try: out["uo"]=ub_table(_pr_soiree(lg))
+        except Exception as e: print("cotes Unibet table KO",e)
     return out
 # ---- rattrapage : les anciennes soirees NHL n'avaient pas de contexte -> classement de la veille ----
 _rattr={"t":0.0,"vu":set()}
