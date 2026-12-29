@@ -444,7 +444,7 @@ function gtNote(a){if(!a||!a.gt||a.gt===3)return '';return '<div class="gtnote">
 var AV=null,avT=0,avLoading=false,avDay=0,avKey=null;
 function dlabel(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+'T12:00:00');return ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'][x.getDay()]+' '+d.slice(8,10)+'/'+d.slice(5,7);}
 function dlong(d){if(!d||d.length<10)return d||'';var x=new Date(d.slice(0,10)+'T12:00:00');return ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][x.getDay()]+' '+x.getDate()+' '+['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'][x.getMonth()];}
-function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();if(d.vieux)bientot('av',loadAvenir);var inc=AV.some(function(x){return (x.games||[]).some(function(a){return !(a.jd&&a.jd.length&&a.je&&a.je.length);});});if(inc){avT=Date.now()-1680000;setTimeout(function(){if(LG==='nhl'&&/^(matchs|match|tips)$/.test(NV.v))loadAvenir();},125000);}}if(!AV)throw new Error('ko');if(LG==='nhl'&&/^(matchs|match|tips)$/.test(NV.v))render();rqListPaint();pdAvenir();}).catch(function(){avLoading=false;pdAvenir(1);if(AV)return;});}
+function loadAvenir(){if(avLoading)return;avLoading=true;jget('avenir.json?t='+Date.now(),60000).then(function(d){avLoading=false;if(d&&d.ok&&d.days){AV=d.days;avT=Date.now();if(d.vieux)bientot('av',loadAvenir);var inc=AV.some(function(x){return (x.games||[]).some(function(a){return !(a.jd&&a.jd.length&&a.je&&a.je.length);});});if(inc){avT=Date.now()-1680000;setTimeout(function(){if(LG==='nhl'&&/^(matchs|match|tips|ticket)$/.test(NV.v))loadAvenir();},125000);}}if(!AV)throw new Error('ko');if(LG==='nhl'&&/^(matchs|match|tips|ticket)$/.test(NV.v))render();rqListPaint();pdAvenir();}).catch(function(){avLoading=false;pdAvenir(1);if(AV)return;});}
 function rClass(){var a=Object.keys(S.eq).map(function(k){return S.eq[k];}).sort(function(x,y){return y.pts-x.pts;});if(!a.length)return '<div class="status">Classement indisponible.</div>';var h='<h2>Classement de la ligue</h2><table class="stand"><tr><th>#</th><th class="t">Équipe</th><th>MJ</th><th>V</th><th>D</th><th>DP</th><th>PTS</th></tr>';a.forEach(function(t,i){h+='<tr><td><span class="rkm">'+(i+1)+'</span></td><td class="t"><img class="mini" src="'+esc(t.logo)+'">'+esc(t.nom)+'</td><td>'+t.gp+'</td><td>'+t.v+'</td><td>'+t.d+'</td><td>'+t.dp+'</td><td><b style="color:var(--ice)">'+t.pts+'</b></td></tr>';});return h+'</table>';}
 function render(anim){if(LG!=='nhl')return;try{render0(anim);}catch(e){if(window.console)console.error(e);var ec=document.getElementById('content');if(ec&&!ec.innerHTML.length)ec.innerHTML='<div class="status ld">Chargement des données…</div>';}}
 /* equipes, joueurs et compte : dessines une seule fois (ils chargent leur propre contenu) */
@@ -662,9 +662,9 @@ setInterval(function(){if(LG==='nhl'||document.hidden||!K)return;var lg=LG;var a
 if(!kLP&&Date.now()-kTry>(kFail?Math.min(30000,4000*kFail):(any?1900:120000)))pullKLive();
 if(Date.now()-kDataT>900000&&!kLoading&&Date.now()-kDataTry>60000){kDataTry=Date.now();jget(lg+'/data.json?t='+Date.now(),120000).then(function(d){if(d&&d.ok&&d.K&&LG===lg&&K){var lv=K.live;kprep(d.K,lg);if(lv&&lv.length)K.live=lv;kKey=null;kView(false);}}).catch(function(){});}},1000);
 function drawKhl(anim){var c=document.getElementById('khlv');if(!c||LG==='nhl')return;
-if(kvue==='plus'||kvue==='diag'||K){if(!document.getElementById('kc'))c.innerHTML='<div id="kc"></div>';if(kvue==='diag'){drawKdiag();return;}kView(anim);return;}
+if(kvue==='plus'||kvue==='recu'||kvue==='diag'||K){if(!document.getElementById('kc'))c.innerHTML='<div id="kc"></div>';if(kvue==='diag'){drawKdiag();return;}kView(anim);return;}
 c.innerHTML=kLoading||!kErr?'<div class="status ld">Chargement de la '+ligNom()+'…<br><small>Jusqu’à 30 secondes la première fois : '+((LIGUES[LG]||{}).chargement||'')+'</small></div>':'<div class="status">'+esc(kErr)+'<br><button class="mbt" style="margin:12px 0 0" id="kretry">Réessayer</button></div>';var r=document.getElementById('kretry');if(r)r.onclick=loadK;}
-function kView(anim){var kc=document.getElementById('kc'),v=NV.v;if(!kc||LG==='nhl'||(!K&&v!=='plus'))return;var key=navKey(NV);
+function kView(anim){var kc=document.getElementById('kc'),v=NV.v;if(!kc||LG==='nhl'||(!K&&v!=='plus'&&v!=='recu'))return;var key=navKey(NV);
 if(VFIX[v]){if(!anim&&kKey===key)return;kKey=key;}else kKey=null;var s0=S;S=K||{eq:{}};var h;try{h=rVue(v)||(v==='equipes'?kEquipesHtml():v==='joueurs'?kJoueursHtml():kClassHtml());}finally{S=s0;}
 vPose(kc,h,anim);if(v==='equipes')wireKEq();if(v==='joueurs')wireKPl();}
 function kConfName(c){return c==='West'?'Conférence Ouest':c==='East'?'Conférence Est':(c?'Conférence '+esc(c):ligNom());}
@@ -1061,6 +1061,8 @@ import rapide as _rp        # les photos legeres (rapide.py)
 JS=_rp.JS+JS
 import nba_vues as _nv       # la NBA : ce qui change dans les memes pages (nba_vues.py)
 CSS=CSS+_nv.CSS; JS=_nv.JS+JS+_nv.FIN
+import envoi as _ev        # envoyer un ticket a un pote (envoi.py)
+CSS=CSS+_ev.CSS; JS=_ev.DEBUT+JS+_ev.JS+_pn.FIN; HTML=HTML.replace("</title>","</title>"+_ev.TETE,1)
 VCSS=version(CSS); VJS=version(JS)
 def page(obj,inline=False):
     """Page complete. Normalement le style et le script sont des fichiers a part (mis en cache par le telephone)."""

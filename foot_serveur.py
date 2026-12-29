@@ -37,6 +37,7 @@ try: import cartes            # le style « les cartes » : polices et carte du 
 except ImportError: cartes = None
 import rapide               # la vitesse : reponse immediate aux visiteurs, photos legeres (commun avec le hockey)
 import tickets              # les tickets securite et fun, 3 par cote (commun avec le hockey)
+import envoi                # envoyer un ticket a un pote (commun avec le hockey)
 LIGUES = OrderedDict([
     ("l1",   {"espn": "fra.1", "nom": "Ligue 1", "court": "L1", "pays": "France", "q": 0.85,
               "zones": [(1, 3, "ldc", "Ligue des champions"), (4, 4, "ldcq", "Ligue des champions (qualif.)"), (5, 5, "lde", "Ligue Europa"),
@@ -5067,6 +5068,8 @@ class H(http.server.BaseHTTPRequestHandler):
         try:
             if page_html is None: raise Exception("foot_page.py manquant")
             html = page_html(premiere_page()); self._csp = CSP_PAGE
+            i = urllib.parse.parse_qs(self.path.split("?", 1)[1]).get("t", [""])[0][:12] if envoi.H and "?" in self.path else ""      # la page d'un ticket envoye, rechargee
+            if i: html = envoi.habille(html, i, envoi.base_de(self))
         except Exception as ex:
             print("page KO", type(ex).__name__, ex)
             html = "<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><h2>Chargement impossible pour le moment</h2><p>Réessaie dans un instant. (" + _html.escape(str(ex)[:120]) + ")</p>"
@@ -5144,6 +5147,42 @@ def al_absent(f):
             if S and S.get("flag") == "susp": return ("susp", "Il a pris un carton rouge (" + qui + ").")
             return None
     return None
+# ---- envoyer un ticket a un pote (envoi.py) ----
+def _ev_coul(c):
+    """La couleur du club, comme dans les pages (fonction doux de cartes.py)."""
+    c = "#" + str(c or "2b2a55").lower()
+    if not re.match(r"^#[0-9a-f]{6}$", c): return "#33414f"
+    if re.match(r"^#f.f.f.$", c): return "#eceff3"
+    if re.match(r"^#0.[0-3].[ef].$", c): return "#0a55b5"
+    return "#cf1f2b" if re.match(r"^#[ef].[0-3].[0-3].$", c) else c
+def ev_connu(lg, d, mid, pid):
+    """Les vrais noms d'un pari (match, club, joueur). None si le site ne les connait pas."""
+    m = E[lg].m.get(mid) if lg in E else None
+    if not m: return None
+    q = lambda t: E[lg].eq.get(t) or {}
+    court = lambda t: q(t).get("court") or q(t).get("nom") or q(t).get("ab") or "?"
+    b = {"A": court(m["h"]), "B": court(m["a"]), "m": "%s|%s|%s" % (lg, mid, m["date"]), "h": heure_paris(iso_utc(m.get("utc"))), "u": m.get("utc") or ""}
+    if pid == "eq:N": return dict(b, n="Match nul")
+    t = nom = None; ph = ""
+    if pid[:3] == "eq:":
+        if pid[3:] not in (m["h"], m["a"]): return None
+        t = pid[3:]; nom = q(t).get("nom") or court(t)
+    else:
+        c = safe(detail, lg, mid) or {}
+        for k, z in (("jh", m["h"]), ("ja", m["a"])):
+            for p in c.get(k) or []:
+                if str(p.get("id")) == pid: t, nom = z, p.get("nom")
+        if not nom:          # match deja passe : le suivi garde le nom de chaque joueur
+            r = DB.q("SELECT nom,tid FROM ft_pj WHERE lg=? AND eid=? AND pid=?", (lg, mid, pid), "one")
+            if r: nom, t = r[0], str(r[1])
+        if not nom or t not in (m["h"], m["a"]): return None
+        ph = photos_pour([pid]).get(pid) or ""
+        if ph.startswith("ph/"): ph = PREFIXE + "/" + ph
+    return dict(b, n=nom, eq=t, sg=q(t).get("ab") or "", lo=q(t).get("logo") or "", co=_ev_coul(q(t).get("coul")), ph=ph)
+def ev_photo(pid):
+    """La photo libre d'un joueur (dossier photos_foot), pour l'image d'un ticket envoye."""
+    if not str(pid).isdigit() or str(pid) not in PF: return None
+    with open(os.path.join(_PFD, str(pid) + ".webp"), "rb") as f: return f.read()
 def aiguilleur(AutreH):
     """Choisit le site (foot ou hockey) en lisant la 1re ligne de la requete sans la consommer."""
     HP = _h_prefixe()

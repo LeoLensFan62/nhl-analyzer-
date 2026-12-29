@@ -1886,11 +1886,13 @@ try: import demandes        # « Demande a l'admin » : le chat avec l'admin
 except ImportError: demandes=None
 try: import pepites as recap_pep      # les pepites qui passent : recapitulatif et % de reussite
 except ImportError: recap_pep=None
+try: import envoi           # envoyer un ticket a un pote : lien court, apercu, page du pote
+except ImportError: envoi=None
 try: import cartes          # le style « les cartes » : polices, couleurs des equipes, carte du jour
 except ImportError: cartes=None
 import tickets         # les tickets securite et fun, 3 par cote (hockey, NBA et foot)
 _ca_lk=threading.Lock()
-HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes")
+HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes","envois")
 class Store:
     def __init__(self):
         self.lk=threading.RLock(); self.cx=None; self.ready=False; self.fail_t=0.0; self.err=""
@@ -1939,6 +1941,7 @@ class Store:
                   "CREATE TABLE IF NOT EXISTS carnet(user_id INTEGER PRIMARY KEY,js TEXT NOT NULL,maj BIGINT NOT NULL)",      # carnet des vrais paris (carnet.py)
                   "CREATE TABLE IF NOT EXISTS alertes(ep TEXT PRIMARY KEY,js TEXT NOT NULL,maj BIGINT NOT NULL)",      # telephones qui veulent des alertes (alertes.py)
                   *((demandes.TABLE,) if demandes is not None else ()),
+                  *((envoi.TABLE,) if envoi is not None else ()),
                   "CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT NOT NULL,t BIGINT NOT NULL)",
                   "CREATE TABLE IF NOT EXISTS prono(lg TEXT NOT NULL,night TEXT NOT NULL,data TEXT NOT NULL,fige INTEGER NOT NULL DEFAULT 0,regle INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL,maj BIGINT NOT NULL,PRIMARY KEY(lg,night))"):
             self._run(q)
@@ -5086,7 +5089,10 @@ def api_alertes(h,u,qs,b):
 def api_demande(h,u,qs,b):
     if demandes is None: return ({"ok":False,"err":"Les demandes sont indisponibles."},200)
     return (demandes.api(h,u,b),200)
-API={("POST","/api/alertes"):(api_alertes,0),("POST","/api/demande"):(api_demande,0),("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
+def api_envoi(h,u,qs,b):
+    if envoi is None: return ({"ok":False,"err":"L'envoi est indisponible."},200)
+    return (envoi.api(h,b),200)
+API={("POST","/api/envoi"):(api_envoi,0),("POST","/api/alertes"):(api_alertes,0),("POST","/api/demande"):(api_demande,0),("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
      ("POST","/api/signup"):(api_signup,0),("POST","/api/login"):(api_login,0),("POST","/api/logout"):(api_logout,0),("GET","/api/me"):(api_me,0),
      ("GET","/api/paris"):(api_paris,1),("POST","/api/pick"):(api_pick,1),("GET","/api/mes"):(api_mes,1),("GET","/api/board"):(api_board,1),("POST","/api/password"):(api_password,1),
      ("GET","/api/admin"):(api_admin,2),("POST","/api/admin/reset"):(api_admin_reset,2),("POST","/api/admin/delete"):(api_admin_delete,2)}
@@ -5595,7 +5601,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()!="application/json": return self._send_json({"ok":False,"err":"Format invalide."},415)
             try: n=int(self.headers.get("Content-Length") or 0)
             except Exception: n=0
-            if n>8192: return self._send_json({"ok":False,"err":"Requête trop grosse."},413)
+            if n>(16384 if path=="/api/envoi" else 8192): return self._send_json({"ok":False,"err":"Requête trop grosse."},413)
             try: b=json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n>0 else {}
             except Exception: return self._send_json({"ok":False,"err":"Requête illisible."},400)
             if not isinstance(b,dict): return self._send_json({"ok":False,"err":"Requête illisible."},400)
@@ -5621,6 +5627,17 @@ class H(http.server.BaseHTTPRequestHandler):
         else:
             b=(json.dumps(ROBOT.etat_json(),ensure_ascii=True) if js else ROBOT.page_etat()).encode("utf-8")
         self._out(b,("application/json" if js else "text/html")+"; charset=utf-8")
+    def _ticket(self):
+        """/t/<lien> : le ticket envoye par un pote, dans la page du site ; /t/<lien>.jpg : son image pour WhatsApp, les SMS..."""
+        p=self.path.split("?",1)[0]; img=p.endswith(".jpg"); i=(p[3:-4] if img else p[3:])[:12]
+        if img:
+            b=envoi.image("" if p=="/apercu.jpg" else i)
+            return self._out(b or "",("image/jpeg" if b else "text/plain"),200 if b else 404,"public, max-age=86400" if b else "no-store",gz_ok=False)
+        if envoi.du_foot(envoi.ticket(i)) and FOOT is not None and FOOT.page_html is not None:
+            html=FOOT.page_html(FOOT.premiere_page()).replace('href="app.css','href="/foot/app.css').replace('src="app.js','src="/foot/app.js')
+        else: html=page_texte(avec_carte("nhl",get_data_cached()),rapide.vieux(_cache["t"],180)).decode("utf-8")
+        threading.Thread(target=count_visit,daemon=True).start(); self._csp=CSP_PAGE
+        self._out(envoi.habille(html,i,envoi.base_de(self)),"text/html; charset=utf-8")
     def do_GET(self):
         rapide.visite()
         if self.path.startswith("/ping"):
@@ -5630,6 +5647,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.split("?",1)[0]=="/app.js": return self._asset("js")
         if self.path.startswith("/vig/"): return rapide.repond(self,self.path.split("?",1)[0])
         if self.path.startswith("/api/"): return self._api("GET")
+        if envoi is not None and (self.path.startswith("/t/") or self.path.split("?",1)[0]=="/apercu.jpg"): return self._ticket()
         f_=alertes.fichier(self.path.split("?",1)[0]) if alertes is not None else None      # application sur le telephone : icones, /sw.js, /app.webmanifest
         if not f_ and cartes is not None: f_=cartes.fichier(self.path.split("?",1)[0])      # les polices du site
         if f_: return self._out(f_[0],f_[1],cache=f_[2])
@@ -5822,6 +5840,8 @@ class H(http.server.BaseHTTPRequestHandler):
         try:
             if page_html is not None:
                 html=page_texte(avec_carte("nhl",get_data_cached()),rapide.vieux(_cache["t"],180)); self._csp=CSP_PAGE
+                i_=urllib.parse.parse_qs(self.path.split("?",1)[1]).get("t",[""])[0][:12] if envoi is not None and "?" in self.path else ""      # la page d'un ticket envoye, rechargee
+                if i_: html=envoi.habille(html.decode("utf-8"),i_,envoi.base_de(self))
             else:
                 html=PAGE.replace("__DATA__", json.dumps(get_data_cached(), ensure_ascii=True).replace("<","\\u003c"))
         except Exception as ex:
@@ -5883,6 +5903,46 @@ def al_absent(f):
         return None
     return None
 FOOT=None
+# ---- envoyer un ticket a un pote (envoi.py) : les vrais noms d'un pari, et la photo du joueur pour l'image ----
+def ev_connu(lg,d,mid,pid):
+    """Match, equipe, joueur d'apres les donnees du site. None s'ils sont inconnus : rien n'est cru sur parole."""
+    if lg not in ("nhl","khl","liiga","nba"): return FOOT.ev_connu(lg,d,mid,pid) if FOOT is not None else None
+    D={"nhl":get_data_cached,"khl":lambda: (k_cached() or {}).get("K"),"liiga":lambda: liiga.cached() if liiga is not None else None,"nba":lambda: nba.cached() if nba is not None else None}[lg]() or {}
+    a=_match_de(lg,mid); eq=nom=None; h=u=""; E_=lambda c:(D.get("eq") or {}).get(c) or {}
+    if a:
+        ext,dom,h,u=a["ext"],a["dom"],a.get("heure") or "",a.get("utc") or ""
+        if pid[3:] in (ext,dom) and pid[:3]=="eq:": eq=pid[3:]
+        for k,c in (("je",ext),("jd",dom),("jxe",ext),("jxd",dom)):
+            for p in a.get(k) or []:
+                if str(p.get("id"))==pid: eq,nom=c,p.get("nom")
+    if not eq:          # match deja passe : le suivi garde les equipes et le nom de chaque joueur
+        if pid[:3]=="eq:":
+            r=DB.q("SELECT dom,ext FROM prev WHERE lg=? AND night=? AND (dom=? OR ext=?)",(lg,d,pid[3:],pid[3:]),"one")
+            if r: dom,ext,eq=r[0],r[1],pid[3:]
+        else:
+            r=DB.q("SELECT nom,eq,opp,dom FROM pj WHERE lg=? AND mid=? AND pid=?",(lg,mid,pid),"one")
+            if r: nom,eq=r[0],r[1]; dom,ext=(r[1],r[2]) if r[3] else (r[2],r[1])
+    if not eq: return None
+    def court(c):
+        m=str(E_(c).get("nom") or c).split(" ")
+        return m[-1] if lg=="nba" else " ".join(m if lg!="nhl" else m[-2:] if len(m)>1 and m[-2] in ("Maple","Blue","Red","Golden") else m[-1:])
+    ph="" if pid[:3]=="eq:" else CJ_VISAGE%pid if lg=="nhl" else "https://a.espncdn.com/i/headshots/nba/players/full/%s.png"%pid if lg=="nba" else str((fiches_ligue(lg).get(pid) or {}).get("ph") or "")
+    return {"n":nom or E_(eq).get("nom") or eq,"eq":eq,"sg":eq,"A":court(ext),"B":court(dom),"m":d+"|"+ext+"@"+dom,"h":h,"u":u,"lo":E_(eq).get("logo") or "","co":((cartes.COUL if cartes is not None else {}).get(lg) or {}).get(eq) or "#2b2a55","ph":ph if ph.startswith("https://") else ""}
+def ev_tete(x):
+    """La photo (ou le logo d'un club de foot) pour l'image d'un ticket : seulement les petites images que le site sert deja."""
+    lg,pid=x["lg"],x["pid"]; foot=lg not in ("nhl","khl","liiga","nba")
+    if pid[:3]=="eq:": return rapide.octets("espn.fc",pid[3:],2.5) if foot and pid!="eq:N" else None
+    if foot: return FOOT.ev_photo(pid) if FOOT is not None else None
+    if lg=="liiga": m=re.search(r"/(\d{4,12})\.png$",x["ph"]); return rapide.octets("liiga",m.group(1),2.5) if m else None
+    return rapide.octets({"nhl":"nhle.com","nba":"espn.nba"}[lg],pid,2.5) if lg in ("nhl","nba") else None
+def ev_res(L):
+    """Les paris d'un ticket envoye : g (passe), p (rate), r (rembourse) ou None. Le meme controle que le carnet."""
+    if carnet is None: return []
+    H_=[x["lg"] in ("nhl","khl","liiga","nba") for x in L]; C=["|".join((x["lg"] if h else "foot",x["d"],x["mid"],x["pid"],x["k"])) for x,h in zip(L,H_)]
+    R=carnet.regle([c for c,h in zip(C,H_) if h],_nuit_prono,_pr_jambes,_res_pari)
+    if FOOT is not None and not all(H_): R.update(carnet.regle([c for c,h in zip(C,H_) if not h],FOOT._nuit_prono,FOOT._fpr_jambes,FOOT._res_pari))
+    return [R.get(c) for c in C]
+if envoi is not None: envoi.init(db=DB,connu=ev_connu,tete=ev_tete,res=ev_res,limite=rl_count,ajoute=rl_add,ip=client_ip)
 def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or _nba_live() or (FOOT is not None and FOOT.al_en_cours())
 if alertes is not None:
     alertes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,post=lambda *a,**k: requests.post(*a,**k),fuseau=FUSEAU,buts_hockey=al_buts_hockey,buts_foot=al_buts_foot,absent_hockey=al_absent,absent_foot=lambda f: FOOT.al_absent(f) if FOOT is not None else None,en_cours=al_en_cours)

@@ -10,7 +10,7 @@ try: import demandes as _dm
 except ImportError: _dm = None
 
 DEBUT = 2026                      # annee de mise en ligne
-MAJ = "23 décembre 2026"          # a changer quand le texte change
+MAJ = "29 décembre 2026"          # a changer quand le texte change
 AUTEUR = "xLeo62"
 
 def annees():
@@ -84,14 +84,15 @@ def page(foot=False):
 <h3>Si tu écris à l’admin</h3><p>Le site garde ton message, le prénom ou le pseudo que tu donnes et les réponses. Seuls toi et l’admin pouvez les lire. Sans compte, la conversation est liée à ton téléphone par un code secret. Tu peux l’effacer quand tu veux ; sinon elle disparaît après un an sans nouveau message.</p>
 <h3>Si tu actives les alertes</h3><p>Le site garde une adresse technique donnée par ton navigateur, la liste des joueurs que tu suis et tes réglages. Elle sert aussi à te prévenir d’une réponse de l’admin, si tu le demandes. Le réveil de ton téléphone passe par Google, Mozilla, Apple ou Microsoft, selon ton navigateur ; il ne contient pas le texte de l’alerte.</p>
 <h3>Pour tout le monde</h3><ul><li>Le site compte les visites par jour, sans savoir qui vient.</li><li>Ton adresse IP sert quelques instants à bloquer les abus. Le site ne l’enregistre pas ; l’hébergeur peut garder ses propres journaux techniques.</li><li>Les photos et les logos viennent directement de la NHL, de la KHL, de la Liiga, d’ESPN (NBA et foot) et de Wikimedia : ces sites voient donc ton adresse IP, comme si tu les visitais.</li></ul>
-<h3>Pourquoi, où et combien de temps</h3><p>Ces données servent seulement à faire marcher ton compte, tes pronos, ton carnet et tes alertes, parce que tu l’as demandé. Elles sont gardées chez Render et Neon, deux entreprises américaines.</p>
-<ul><li>Le compte, les pronos et le carnet : jusqu’à la suppression du compte.</li><li>Les alertes : jusqu’à ce que tu les coupes.</li><li>Les copies de sauvegarde sont remplacées par les suivantes. Une donnée effacée peut donc y rester un moment.</li></ul>
+<h3>Si tu envoies un ticket à un pote</h3><p>Le site garde les paris de ce ticket (joueurs, matchs, cotes et mise), sans ton nom. Toute personne qui a le lien peut le voir. Le message, lui, passe par l’application que tu choisis : WhatsApp, SMS ou une autre.</p>
+<h3>Pourquoi, où et combien de temps</h3><p>Ces données servent seulement à faire marcher ton compte, tes pronos, ton carnet, tes alertes et tes envois, parce que tu l’as demandé. Elles sont gardées chez Render et Neon, deux entreprises américaines.</p>
+<ul><li>Le compte, les pronos et le carnet : jusqu’à la suppression du compte.</li><li>Les alertes : jusqu’à ce que tu les coupes.</li><li>Les tickets envoyés : 60 jours.</li><li>Les copies de sauvegarde sont remplacées par les suivantes. Une donnée effacée peut donc y rester un moment.</li></ul>
 <h3>Tes droits</h3><p>Tu peux demander à voir, corriger ou effacer tes données, ou t’opposer à leur utilisation. Pour cela : @C.</p>
 <p>Si la réponse ne te convient pas, tu peux écrire à la CNIL : <a href="https://www.cnil.fr/fr/plaintes" rel="noopener">cnil.fr</a>.</p></section>
 
 <section id="cookies"><h2>Cookies</h2>
 <p>Le site n’a aucun cookie de publicité ni de suivi. C’est pour cela qu’il ne te demande pas d’accepter.</p>
-<ul><li><b>sid</b> (hockey) et <b>fsid</b> (foot) : ils te gardent connecté à ton compte, 30 jours au plus. Ils n’existent que si tu te connectes.</li><li>Ton téléphone garde aussi quelques réglages : dernière ligue ouverte, dernières recherches, joueurs suivis, carnet, tickets pour de faux, code de ta conversation avec l’admin. Tu peux tout effacer dans les réglages de ton navigateur.</li></ul></section>
+<ul><li><b>sid</b> (hockey) et <b>fsid</b> (foot) : ils te gardent connecté à ton compte, 30 jours au plus. Ils n’existent que si tu te connectes.</li><li>Ton téléphone garde aussi quelques réglages : dernière ligue ouverte, dernières recherches, joueurs suivis, carnet, tickets pour de faux, liens des tickets que tu as envoyés, code de ta conversation avec l’admin. Tu peux tout effacer dans les réglages de ton navigateur.</li></ul></section>
 
 <section id="droits"><h2>Droits d’auteur</h2>
 <p>© @Y @A. Tous droits réservés. Le nom, les textes, la présentation et les calculs propres au site ne peuvent pas être copiés sans accord.</p>

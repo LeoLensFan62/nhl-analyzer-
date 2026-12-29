@@ -274,6 +274,23 @@ def fichier(chemin):
     return 302, b"", "no-store", u
 
 
+def octets(t, i, attendre=0.0):
+    """La petite photo elle-meme (pour l'image d'un ticket envoye), en l'attendant un peu. None si elle manque."""
+    if t not in SRC or not re.fullmatch(SRC[t][0], i):
+        return None
+    fin = time.time() + attendre
+    while True:
+        try:
+            with open(_nom(t, i), "rb") as h:
+                return h.read()
+        except OSError:
+            pass
+        if (t, i) in _abs or Image is None or not ACTIF or time.time() >= fin:
+            return None
+        demande(t, i)
+        time.sleep(0.1)
+
+
 def liiga_photos(L):
     """Les adresses des photos des joueurs connus de la Liiga (https seulement, chez elle)."""
     for u in L:

@@ -511,6 +511,8 @@ import eclat as _ec          # l'eclat : affiche du soir, carte de collection, p
 CSS=CSS+_ec.CSS; JS=_ec.JS+JS
 import rapide as _rp        # les photos legeres (rapide.py)
 JS=_rp.JS+JS
+import envoi as _ev        # envoyer un ticket a un pote (envoi.py)
+CSS=CSS+_ev.CSS; JS=_ev.DEBUT+JS+_ev.JS+_pn.FIN; HTML=HTML.replace("</title>","</title>"+_ev.TETE,1)
 VCSS=version(CSS); VJS=version(JS)
 def page(obj,inline=False):
     """Page complete. Normalement le style et le script sont des fichiers a part (mis en cache par le telephone)."""
