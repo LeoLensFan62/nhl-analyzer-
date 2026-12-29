@@ -4,14 +4,14 @@ Meme forme que l'analyse NHL / KHL / Liiga, avec d'autres paris a la place de bu
     but -> rebonds, passe -> passes, point -> points, p2 -> paniers a 3 points
 chacun avec un palier propre au joueur (« 20 points ou plus ») : p["sl"] ; tous les paliers sont dans p["ec"]."""
 import math
-import nba_calcul as K
+import nba_calcul as K, tickets
 ORD = (1, 2, 0, 3)      # rebonds, passes, points, 3 points -> numero de la statistique dans nba_calcul
 CLE = ("b", "a", "p", "2"); NOMS = ("but", "passe", "point", "p2")
 ECH = tuple(K.ECH[k] for k in ORD)
 POSTE = {"PG": "Meneur", "SG": "Arrière", "G": "Arrière", "SF": "Ailier", "PF": "Ailier fort", "F": "Ailier", "C": "Pivot", "GF": "Arrière-ailier", "FC": "Ailier-pivot"}
 MONTRES = 10      # joueurs affiches par equipe
 def _r1(v): return round(float(v), 1)
-def _pc(p): return int(round(100 * p))
+def _pc(p): return tickets.ent(100 * p)      # arrondi comme dans la page
 def lois(E):
     """De quoi refaire le calcul sur le telephone pendant le match (dans l'ordre rebonds, passes, points, 3 points)."""
     return {"ech": ECH, "al": [E.C["al"][k] for k in ORD], "cal": [E.C["cal"][k] for k in ORD]} if E and E.C.get("al") else None
@@ -25,12 +25,12 @@ def _joueur(E, x, i, m, mu, f, r, A, G, e, po, st):
     """-> ce que la page montre d'un joueur"""
     n = x["n"]; s = x["s"]; o = {"nom": x["nm"], "id": i, "poste": POSTE.get(po, "Joueur")}; X = []; SL = []; EC = []; B0 = []; FX = [[k] for k in ("role", "rate", "def", "ryt", "dom", "fat", "abs", "ecart")]; B = E.C["st"]
     for q, k in enumerate(ORD):
-        P = [E.chance(k, mu[k], z) for z in ECH[q]]; j = palier(P); X.append(_r1(100 * P[j])); SL.append(ECH[q][j]); EC.append([_pc(p) for p in P if p >= .005]); sm = s[2 + k] / n if n else None
+        P = [E.chance(k, max(.02, round(mu[k], 2)), z) for z in ECH[q]]; j = palier(P); X.append(tickets.comme(100 * P[j])); SL.append(ECH[q][j]); EC.append([_pc(p) for p in P if p >= .005]); sm = s[2 + k] / n if n else None
         B0.append(_pc(E.chance(k, max(.05, sm), ECH[q][j])) if sm is not None else _pc(P[j])); b = B[k]; ms = s[1] / n if n else m
         g = [m / max(1.0, ms) if n else 1.0, (r[k] * math.exp(b[0] + b[10] * G[k])) / max(.004, s[2 + k] / max(1.0, s[1])) if n and s[2 + k] else 1.0, math.exp(b[1] * f[0] + b[9] * A[k]), math.exp(b[2] * f[1]), math.exp(b[3] * f[2]), math.exp(b[4] * f[3]), math.exp(b[5] * f[4]), math.exp(b[6] * f[5] + b[7] * f[6] + b[8] * f[7])]
         if e: g = [v * math.exp(w) for v, w in zip(g, e[k])]      # ce que les petits arbres ajoutent a chaque explication
         for z, v in zip(FX, g): z.append(round(max(.2, min(5.0, v)), 3))
-    o.update(but=_pc(X[0] / 100), passe=_pc(X[1] / 100), point=_pc(X[2] / 100), p2=_pc(X[3] / 100), x=X, sl=SL, ec=EC, b0=B0, mu=[round(mu[k], 2) for k in ORD], mn=int(round(m)), fx=[z for z in FX if max(abs(v - 1) for v in z[1:]) >= .01])
+    o.update(but=tickets.ent(X[0]), passe=tickets.ent(X[1]), point=tickets.ent(X[2]), p2=tickets.ent(X[3]), x=X, sl=SL, ec=EC, b0=B0, mu=[round(mu[k], 2) for k in ORD], mn=int(round(m)), fx=[z for z in FX if max(abs(v - 1) for v in z[1:]) >= .01])
     if n: o["ts"] = [_r1(s[2 + k] / n) for k in ORD] + [n, _r1(s[1] / n)]
     h = x["h"][-5:][::-1]
     if len(h) >= 2: o["d5"] = [[z[4 + k] for z in h] for k in ORD]      # ses derniers matchs, le plus recent d'abord
@@ -59,7 +59,7 @@ def pepites(E, J, brut):
             if n < 8 or o["id"] in top or o["cf"] == 0 or o["mn"] < 16 or o.get("bl"): continue
             sm = max(.05, x["s"][2 + k] / n)
             for z in ECH[q]:
-                b = E.chance(k, sm, z); v = E.chance(k, mu[k], z)
+                b = E.chance(k, sm, z); v = E.chance(k, max(.02, round(mu[k], 2)), z)
                 if (q == 0 and z < 6) or (q == 1 and z < 4) or (q == 2 and z < 10): continue
                 if PEP_B[0] <= b < PEP_B[1] and v >= b * PEP_X and v >= b + PEP_P and v >= .2 and (best is None or v / b * math.sqrt(v) > best[0]): best = (v / b * math.sqrt(v), b, v, z, o)
         if best:
@@ -99,7 +99,7 @@ def analyse(E, m, ex, eq, bl, num, eff=None):
     if av2: pas.append(("ncot", q - q0))
     pi = int(math.floor(_r1(pd) + .5)); fav = "d" if pi >= 50 else "e"; pf = max(pi, 100 - pi); sg = 1.0 if fav == "d" else -1.0
     ma = av2 or mg; r.update(pd=_r1(pd), xd=_r1(ma[1]), xe=_r1(ma[2]), rd=z["rh"], re=z["ra"], nc=1, k=c["k"])
-    if av2: r["pd0"] = _r1(100 * q0)      # notre calcul seul, sans la cote : « Mon ticket » ne regarde jamais une cote
+    if av2: r["pd0"] = _r1(100 * q0)      # notre calcul seul, sans la cote : sert a choisir les paris (nba_pronos.victoires), jamais affiche
     NX = {}; pep = {}
     for cote, t, o, co in (("d", dom, ext, 0), ("e", ext, dom, 1)):
         D, PO, INC, ABS = Z[t]; L = E.joueurs(num[t], num[o], z, co, D, mg); J = []; A = []; brut = {}

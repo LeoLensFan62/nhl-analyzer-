@@ -43,8 +43,8 @@ def _paris(D):
     return sorted(L, key=lambda x: -(x.get("pe") or 0))
 
 def _complet(s, D, x):
-    """Un pari pret a afficher, et a mettre dans « Mon ticket » : la, le % est celui sans l'avis des cotes."""
-    p = next((x[k] for k in ("ps", "p0", "pe") if x.get(k) is not None), 0)
+    """Un pari pret a afficher, et a mettre dans « Mon ticket » : le meme % partout, celui du tableau."""
+    p = next((x[k] for k in ("p0", "pe") if x.get(k) is not None), 0)
     f = H["pari"]([x.get("cp") or s, D.get("night"), str(x["mid"]), str(x["pid"]), str(x.get("k")), max(1, min(99, round(p))), x.get("c") or 1.01, 1 if x.get("ub") else 0])
     if not f: return None
     f.update(s=s, pe=round(x.get("pe") or 0, 1), r=x.get("r") or "")

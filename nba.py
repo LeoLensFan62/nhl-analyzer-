@@ -69,9 +69,9 @@ def _n(v, d=0.0):
 def _i(v): return int(_n(v))
 # ------------------------------------------------------------------ la journee NBA
 def nuit(now=None):
-    """La soiree affichee, a la date americaine : celle de la nuit passee jusqu'a midi a New York (18 h a Paris), comme pour la NHL."""
+    """La soiree affichee, a la date americaine : celle de la nuit passee jusqu'a 4 h a New York (10 h a Paris), comme pour la NHL ; tous ses matchs sont finis depuis longtemps."""
     n = (now or datetime.now(timezone.utc)).astimezone(ET)
-    return (n - timedelta(hours=12)).strftime("%Y-%m-%d")
+    return (n - timedelta(hours=4)).strftime("%Y-%m-%d")
 def saison(j): return int(j[:4]) + (1 if int(j[5:7]) >= 8 else 0)
 def _dt(t):
     try: return datetime.fromisoformat(str(t).replace("Z", "+00:00"))

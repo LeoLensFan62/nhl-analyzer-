@@ -15,6 +15,42 @@ S_PE = 25                   # securite : aucun pari sous 25 % de chances
 F_PEP = 1.8                 # fun : une pepite a partir de 1,8 ; les autres joueurs a partir de 3
 MAXM = 16                   # au plus 16 matchs regardes (calcul leger)
 
+def ent(v): return int(math.floor(float(v) + .5))      # arrondi comme dans la page (56,5 -> 57)
+def comme(v, n=None):
+    """Le % a 1 chiffre apres la virgule, qui s'arrondit toujours comme celui de la carte (n : le % entier de la carte ; sans n : l'arrondi du % exact)."""
+    v = float(v); n = ent(v) if n is None else int(n); x = round(v, 1)
+    return round(n + .4, 1) if x >= n + .5 else (round(n - .5, 1) if x < n - .5 else x)
+def equipe(pd, dom):
+    """Le % entier d'une equipe, comme sur la carte du match : l'equipe a domicile arrondie, l'autre prend le reste."""
+    n = ent(pd); return n if dom else 100 - n
+def prudent(x):
+    """Le % qui sert a CHOISIR un pari : avec une vraie cote, moitie notre %, moitie celui que la cote suppose (2 avis valent mieux qu'un).
+    Jamais affiche : le % montre au public est toujours le notre (x["pe"]), le meme sur toutes les pages."""
+    return (x["pe"] + x["pb"]) / 2.0 if x.get("ub") and x.get("pb") else x["pe"]
+def _paris(D): return [x for s in D.get("sec") or [] for x in s.get("p") or [] if isinstance(x, dict)] + [x for _g, t in tous(D) for x in t.get("legs") or [] if isinstance(x, dict)]
+def _refait(D):
+    """La chance de chaque ticket, apres un changement des % de ses paris."""
+    for _g, t in tous(D):
+        p = math.prod((x.get("pe") or 0) / 100.0 for x in t.get("legs") or [])
+        if p > 0: t["pe"] = round(100 * p, 2); t["n"] = max(1, int(round(1 / p)))
+def un(D):
+    """Les pronos gardes avant le 30/12/2026 montraient la moyenne avec la cote : on remet le % du tableau (« p0 »), pour la soiree en cours."""
+    if not isinstance(D, dict) or D.get("pu"): return D
+    for x in _paris(D):
+        if x.get("p0") is not None: x["pe"] = x["p0"]
+        x.pop("ps", None)
+    _refait(D); D["pu"] = 1
+    return D
+def suit(D, val):
+    """Les pronos figes au 1er match : le % montre reste celui de la page du match (compo officielle, absent...), pour n'en avoir qu'un partout.
+    val(pari) -> son % sur la page du match, ou None. Rien n'est enregistre : le bilan compte toujours les % annonces avant."""
+    ch = 0
+    for x in _paris(D):
+        try: v = val(x)
+        except Exception: v = None
+        if v is not None and 0 < v < 100 and abs(v - (x.get("pe") or 0)) >= 0.05: x["pe"] = x["p0"] = round(v, 1); ch = 1
+    if ch: _refait(D)
+    return D
 def _cle(x): return (x.get("cp"), str(x.get("mid")))
 def _id(x): return (str(x.get("pid")), x.get("k"))
 def _ticket(L, leg, T):
@@ -25,7 +61,7 @@ def combine(cands, T, lo, hi, minj=2, maxj=3, bonus=None):
     by = {}
     for x in cands:
         if x["c"] > 1.05 and x["pe"] > 0: by.setdefault(_cle(x), []).append(x)
-    val = lambda x: math.log(x["pe"] / 100.0) + (bonus(x) if bonus else 0.0)
+    val = lambda x: math.log(prudent(x) / 100.0) + (bonus(x) if bonus else 0.0)
     opts = []
     for L in by.values():      # par match : le meilleur pari de chaque petite tranche de cote
         D = {}
@@ -72,10 +108,10 @@ def securite(cands, leg):
 
 # ---- une fabrique par groupe : un seul passage donne les tickets de toutes les cotes
 def _val(g, tour=0):
-    if g == "s": return lambda x: math.log(x["pe"] / 100.0) - 0.25 * math.log(x["c"]) ** 2          # a chances egales : plusieurs petits paris plutot qu'un gros
-    if tour == 0: return lambda x: math.log(x["pe"] / 100.0) + (0.35 if x.get("pep") else 0.0)      # fun, 1er ticket : les pepites d'abord
-    if tour == 1: return lambda x: math.log(x["pe"] / 100.0) - (0.2 if x["k"] in ("v", "dc") else 0.0)          # 2e : les joueurs a grosse cote
-    return lambda x: math.log(x["pe"] / 100.0) + (0.35 if x["k"] in ("v", "dc") else 0.0)           # 3e : les equipes pas favorites
+    if g == "s": return lambda x: math.log(prudent(x) / 100.0) - 0.25 * math.log(x["c"]) ** 2          # a chances egales : plusieurs petits paris plutot qu'un gros
+    if tour == 0: return lambda x: math.log(prudent(x) / 100.0) + (0.35 if x.get("pep") else 0.0)      # fun, 1er ticket : les pepites d'abord
+    if tour == 1: return lambda x: math.log(prudent(x) / 100.0) - (0.2 if x["k"] in ("v", "dc") else 0.0)          # 2e : les joueurs a grosse cote
+    return lambda x: math.log(prudent(x) / 100.0) + (0.35 if x["k"] in ("v", "dc") else 0.0)           # 3e : les equipes pas favorites
 PAS = 0.04
 def _plan(cands, val, maxj, larg):
     """Tous les tickets possibles : (nombre de paris, cote totale) -> le meilleur ticket."""
@@ -118,12 +154,12 @@ def _lit(E, T, maxj, faits, commun):
     return best and best[1]
 def _duo(J, S, T, faits):
     """Fun, petite cote : une surprise et un pari sur (d'un autre match)."""
-    best = None; S = sorted(S, key=lambda x: -x["pe"])[:60]
+    best = None; S = sorted(S, key=lambda x: -prudent(x))[:60]
     for x in J:
         for y in S:
             c = x["c"] * y["c"]
             if _cle(x) == _cle(y) or not 0.8 * T <= c <= 1.25 * T or any({_id(x), _id(y)} & F for F in faits): continue
-            z = math.log(x["pe"] * y["pe"]) + (0.35 if x.get("pep") else 0.0) - 1.5 * abs(math.log(c / T))
+            z = math.log(prudent(x) * prudent(y)) + (0.35 if x.get("pep") else 0.0) - 1.5 * abs(math.log(c / T))
             if best is None or z > best[0]: best = (z, [x, y])
     return best and best[1]
 def _nom(L):
@@ -229,7 +265,7 @@ function tkUn(P){var K=tkK(P);return K?(K.s||[])[0]||null:(P&&(P.c5||P.c10||P.c1
 function tkL(c,k,nom,f,ty){var L=c.legs||[],lg=L.length>5;
 return '<details class="tk-d'+(f?' f':'')+(c.r?' res-'+c.r:'')+'" data-pli="'+k+'"'+(PRO_D[k]?' open':'')+'><summary><span class="tk-c"><small>cote</small><b>'+(c.c>=100?tkMil(c.c):prC(c.c))+'</b></span><span class="tk-t"><b>'+nom+'</b>'+(ty?'<small>'+ty+'</small>':'')+'<small>'+tkCh(c)+'</small>'+(c.r?prRes(c.r,1):'')+
 L.map(function(x,i){return '<span class="tk-j'+(lg&&i>3?' pl':'')+'">'+prTete(x)+'<span><b>'+prNom(x)+(x.pep?' '+GEM:'')+'</b><small>'+(TKV[x.k]||esc(PRML[x.k]||x.k))+'</small></span>'+(x.r?'<i class="tk-r '+x.r+'">'+(x.r==='g'?'&#10003;':(x.r==='p'?'&#10007;':'&#8634;'))+'</i>':'')+'</span>';}).join('')+(lg?'<span class="tk-pl">+ '+(L.length-4)+' autres paris</span>':'')+'</span></summary><div class="tk-b"><ul>'+
-L.map(function(x){return '<li><span class="tk-w">'+prWho(x)+'<small>'+prP(x.pe)+'&nbsp;% de chances</small><small>'+prMatch(x)+'</small></span><span class="tk-x">'+prC(x.c)+'</span></li>';}).join('')+
+L.map(function(x){return '<li><span class="tk-w">'+prWho(x)+'<small>'+prQ(x.pe)+'&nbsp;% de chances</small><small>'+prMatch(x)+'</small></span><span class="tk-x">'+prC(x.c)+'</span></li>';}).join('')+
 '</ul><p>5&nbsp;€ joués donnent <b>'+prE(5*(c.cr||c.c))+'&nbsp;€</b> si tout passe. Un seul raté et c’est perdu.</p>'+prPayT(c)+'</div></details>';}
 /* g = 's' (securite) ou 'f' (fun) */
 function tkCartes(P,g){var K=tkK(P),A=K?null:tkAnc(P),L=K?K[g]||[]:(g==='s'?A:[]);

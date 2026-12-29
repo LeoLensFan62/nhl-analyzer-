@@ -4,7 +4,7 @@ Un pari de joueur porte son palier dans son nom : p20 = 20 points ou plus, b8 = 
 Tout le reste (choix des rubriques, tickets, bilan, reglement) passe par le meme moteur que le hockey (serveur.py, tickets.py)."""
 import json, math, re, threading, time
 from datetime import datetime, timedelta, timezone
-import nba, nba_match as NM, nba_memoire, prix
+import nba, nba_match as NM, nba_memoire, prix, tickets
 CLE, ECH, ORD = NM.CLE, NM.ECH, NM.ORD
 Q = {c: i for i, c in enumerate(CLE)}      # b, a, p, 2 -> place dans les listes (rebonds, passes, points, 3 points)
 MOT = {"p": ("point", "points"), "b": ("rebond", "rebonds"), "a": ("passe", "passes"), "2": ("panier à 3 points", "paniers à 3 points")}
@@ -31,6 +31,9 @@ def _regl():
 def chance(q, mu, n):
     """La chance (0 a 1) d'atteindre n quand on attend mu en moyenne."""
     E = _regl(); return E.chance(ORD[q], max(.02, float(mu)), int(n)) if E else 0.0
+def pct(p, k):
+    """Le % d'un pari (« p20 » : 20 points ou plus) d'apres ce qu'on attend du joueur ce soir."""
+    c, n = lit_k(k); q = CLE.index(c); return 100 * chance(q, p["mu"][q], n)
 def _deb(a):
     try:
         d = datetime.fromisoformat(str(a.get("utc") or "").replace("Z", "+00:00")); return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
@@ -170,10 +173,11 @@ def candidats(d, now=None):
                     if n < MINI[c]: continue
                     p0 = chance(q, mu, n)
                     if not .07 <= p0 <= .93: continue
-                    if ct: pb = min(.95, ct ** (-1 / g_)); pe = (p0 + pb) / 2; ev = pe * ct; R.append((c, p0, ct))
-                    else: ct = H["cote"](p0); pb = pe = p0; ev = pe ** (1 - g_)
+                    pe = p0          # le % affiche : toujours le notre
+                    if ct: pb = min(.95, ct ** (-1 / g_)); ev = (p0 + pb) / 2 * ct; R.append((c, p0, ct))          # pour choisir : l'avis de la cote compte aussi
+                    else: ct = H["cote"](p0); pb = p0; ev = pe ** (1 - g_)
                     if o and ev < H["evmin"]: continue
-                    x = {"pid": str(p["id"]), "n": p["nom"][:40], "eq": moi, "opp": lui, "dom": co == "d", "mid": a["id"], "h": a.get("heure") or "", "utc": a.get("utc") or "", "k": c + str(n), "pf": int(round(100 * p0)), "pe": round(100 * pe, 1), "p0": round(100 * p0, 1), "pb": round(100 * pb, 1), "c": round(ct, 2), "ev": round(ev, 4), "cf": p["cf"], "mu": mu, "_": (p, q, n, a)}
+                    x = {"pid": str(p["id"]), "n": p["nom"][:40], "eq": moi, "opp": lui, "dom": co == "d", "mid": a["id"], "h": a.get("heure") or "", "utc": a.get("utc") or "", "k": c + str(n), "pf": tickets.ent(100 * p0), "pe": tickets.comme(100 * pe), "p0": tickets.comme(100 * p0), "pb": round(100 * pb, 1), "c": round(ct, 2), "ev": round(ev, 4), "cf": p["cf"], "mu": mu, "_": (p, q, n, a)}
                     if o: x["ub"] = 1
                     if n == p["sl"][q]: x["pr"] = 1
                     s = 0
@@ -203,7 +207,7 @@ def pourquoi(x):
     if len(D) >= 3: w.append("Ses %d derniers matchs : %s. Au moins %d : %d fois sur %d" % (len(D), ", ".join(str(v) for v in D), n, sum(1 for v in D if v >= n), len(D)))
     F = sorted([f for f in p.get("fx") or [] if abs(f[1 + q] - 1) >= .03], key=lambda f: -abs(math.log(f[1 + q])))[:3]; L = [NOMF[f[0]][0 if f[1 + q] > 1 else 1] for f in F if f[0] in NOMF]; L = [t for t in L if t]
     if L: w.append(("Ce soir : " + ", ".join(L))[:220])
-    if x.get("ub"): w.append("Cote Unibet %s : elle suppose %d %% de chances, notre calcul dit %d %%, on retient la moyenne" % (_v(x["c"], 2), round(x["pb"]), round(x["p0"])))
+    if x.get("ub"): w.append("Notre calcul dit %d %% ; la cote Unibet (%s) en suppose %d %%" % (round(x["p0"]), _v(x["c"], 2), round(x["pb"])))
     if x.get("pep"):
         pp = ((a.get("pep") or {}).get("d" if x["dom"] else "e") or {}).get(c) or {}
         w.insert(0, "\U0001F48E Pépite du site%s : %d %% de chances ce soir contre %d %% d'habitude%s" % (" (pour %d %s)" % (pp["n"], m) if pp.get("n") != n else "", pp.get("q") or 0, pp.get("v") or 0, " (" + ", ".join(pp.get("why") or []) + ")" if pp.get("why") else ""))
@@ -242,18 +246,18 @@ def victoires(d, outs=False, nmax=99, now=None):
         t = _deb(a)
         if a.get("gt") not in (None, 3) or not a.get("nc") or not t or now >= t - timedelta(minutes=5): continue
         for dom in (True, False):
-            p0, ps = [(v if dom else 100 - v) / 100 for v in (a["pd"], a.get("pd0", a["pd"]))]; moi, lui = (a["dom"], a["ext"]) if dom else (a["ext"], a["dom"]); c = ((UBV.get(a["id"]) or {}).get("fa") or {}).get(moi); ub = bool(c)
-            if c: p0 = ps; pb = min(.97, c ** (-1 / H["gamma"])); pe = (p0 + pb) / 2      # vraie cote Unibet : notre calcul seul et elle, a egalite
-            else: pb = pe = p0; c = H["cote"](p0)
-            if (outs and not .20 <= pe <= .44) or (not outs and (pe < .55 or c < 1.08)) or (ub and not outs and pe * c < .85): continue
-            w = ["Le site voit %s gagner contre %s dans %d %% des cas (prolongation comprise)%s" % (nba.NOM[moi], nba.NOM[lui], round(100 * p0), " ; la cote Unibet (%s) suppose %d %%, on retient la moyenne" % (_v(c, 2), round(100 * pb)) if ub else "")]
+            p0 = tickets.equipe(a["pd"], dom) / 100; ps = a.get("pd0", a["pd"]); ps = (ps if dom else 100 - ps) / 100; moi, lui = (a["dom"], a["ext"]) if dom else (a["ext"], a["dom"]); c = ((UBV.get(a["id"]) or {}).get("fa") or {}).get(moi); ub = bool(c)
+            pe = p0          # le % affiche : celui de la page du match
+            if c: pb = min(.97, c ** (-1 / H["gamma"])); pm = (ps + pb) / 2      # pour choisir : notre calcul seul et la cote Unibet, a egalite
+            else: pb = pm = p0; c = H["cote"](p0)
+            if (outs and not .20 <= pe <= .44) or (not outs and (pe < .55 or c < 1.08)) or (ub and not outs and pm * c < .85): continue
+            w = ["Le site voit %s gagner contre %s dans %d %% des cas (prolongation comprise)%s" % (nba.NOM[moi], nba.NOM[lui], round(100 * p0), " ; la cote Unibet (%s) en suppose %d %%" % (_v(c, 2), round(100 * pb)) if ub else "")]
             x_, y_ = (a["xd"], a["xe"]) if dom else (a["xe"], a["xd"]); w.append("Score attendu : %s %d, %s %d" % (moi, round(x_), lui, round(y_)))
             A = (a.get("abs") or {}).get("e" if dom else "d") or []; A = [z["n"] for z in A if z.get("m", 0) >= 20][:3]
             if A: w.append("Absents en face : " + ", ".join(A))
             z = next((z for z in ((H["preuve"]("vic", "nba") or {}).get("tr") or []) if z[0] <= 100 * p0 < z[1] or (z[1] >= 100 and 100 * p0 >= z[0])), None)
             if z and not outs: w.append("Les favoris du site à %d-%d %% ont vraiment gagné %d %% du temps (%d matchs rejoués)" % (z[0], min(z[1], 100), round(z[4]), z[2]))
-            x = {"pid": "eq:" + moi, "n": nba.NOM[moi], "eq": moi, "opp": lui, "dom": dom, "mid": a["id"], "h": a.get("heure") or "", "utc": a.get("utc") or "", "k": "v", "pe": round(100 * pe, 1), "p0": round(100 * p0, 1), "pb": round(100 * pb, 1), "c": round(c, 2), "ev": round(pe * c, 3), "why": w}
-            if a.get("pd0") is not None: x["ps"] = round(100 * ps, 1)
+            x = {"pid": "eq:" + moi, "n": nba.NOM[moi], "eq": moi, "opp": lui, "dom": dom, "mid": a["id"], "h": a.get("heure") or "", "utc": a.get("utc") or "", "k": "v", "pe": round(100 * pe, 1), "p0": round(100 * p0, 1), "pb": round(100 * pb, 1), "c": round(c, 2), "ev": round(pm * c, 3), "why": w}
             if ub: x["ub"] = 1
             if not outs: x["nv"] = (a.get("rq") or {}).get("nv", 1)
             out.append(x)

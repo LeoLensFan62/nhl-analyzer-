@@ -103,7 +103,7 @@ if(L.length)return {L:L.sort(tri).slice(0,8),n:n};return {L:A.slice(0,8),n:P&&P.
 
 /* ---------- Matchs ---------- */
 function vChoix(J){var P=PRO;if(!P||!P.ok||P.night!==J.n)return '';var b=null;prTous(P).forEach(function(z){var x=z[0];if(x.cp===LG&&!prVar(x)&&(!b||(+x.pe||0)>(+b.pe||0)))b=x;});
-return b?'<h2>Le plus sûr du jour</h2><button class="card mcs" data-vv="tips"><span class="mli">'+prTete(b)+'<span class="mtx"><b>'+prNom(b)+'</b><small>'+vPari(b)+(b.r?' · '+vRes(b.r):'')+'</small></span><span class="mpc">'+prP(b.pe)+'&nbsp;%</span></span></button>':'';}
+return b?'<h2>Le plus sûr du jour</h2><button class="card mcs" data-vv="tips"><span class="mli">'+prTete(b)+'<span class="mtx"><b>'+prNom(b)+'</b><small>'+vPari(b)+(b.r?' · '+vRes(b.r):'')+'</small></span><span class="mpc">'+prQ(b.pe)+'&nbsp;%</span></span></button>':'';}
 /* premier demarrage du serveur : la saison se charge encore */
 function fSync(){var s=(D[LG]&&D[LG].sync)||(ACC.sync||{})[LG];return s&&!s.init?'<p class="mvide">Chargement de la saison : '+(s.pc||0)+'&nbsp;%. Les % s’affinent pendant quelques minutes.</p>':'';}
 function rJours(){loadPro();var X=D[LG];if(!X)loadData(LG);else if(Date.now()-(DT[LG]||0)>120000)loadData(LG,'',true);if(AV[LG]===undefined||(AV[LG]&&Date.now()-(AVT[LG]||0)>300000))loadAv(LG);if(!(S.cj||{})[LG]&&!(ACC.m||[]).length)accSoon();
@@ -150,7 +150,7 @@ if(s&&!e)R.push(['Score le plus probable',esc(s[0])+' <span class="mg">('+vPc(s[
 if(c.o25!=null&&e!=='F')R.push(['Au moins 3 buts',vPc(c.o25)],['Les deux marquent',vPc(c.btts)]);if(c.rk&&c.rk[0]&&c.rk[1])R.push(['Classement',rkTxt(c.rk[0])+' et '+rkTxt(c.rk[1])]);
 if(ab[0]||ab[1])R.push(['Absents importants',ab[0]+' et '+ab[1]]);
 if(R.length)h+=vPli('eq'+k,'Les deux équipes',sx?'Tirs, possession, classement':R.length>2?'Score probable, buts prévus, classement':R.map(function(r){return r[0];}).join(', '),function(){return '<ul class="mul">'+R.map(function(r){return vRow(r[0],r[1]);}).join('')+'</ul>';});
-if(c.rq&&e!=='F')h+=vPli('rq'+k,'Le risque sur le favori','Risque '+(RQN[c.rq.nv]||''),function(){return smRisque(c.rq.pr,tn(c.fav==='1'?c.h:c.a),1)+rqHtml(c,M);});
+if(c.rq&&e!=='F')h+=vPli('rq'+k,'Le risque sur le favori','Risque '+(RQN[c.rq.nv]||''),function(){return smRisque(c.rq.p,tn(c.fav==='1'?c.h:c.a),1)+rqHtml(c,M);});
 h+=vPli('cp'+k,'Compositions et absents',c.off?'Officielles':'Probables, puis officielles 1 h avant',function(){return M?cmpIn(M):'<p class="mg">Chargement…</p>';});
 return h+'<div class="mdeux">'+[c.h,c.a].map(function(t){return '<button class="mbt" data-team="'+esc(t)+'" data-tlg="'+esc(c.lg)+'">Voir '+esc(tn(t))+'</button>';}).join('')+'</div>';}
 

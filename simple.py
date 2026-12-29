@@ -15,6 +15,9 @@ function smBloc(h){return '<div class="sm"><b class="sm-t">En simple</b>'+h+'</d
 function smSur(v,quoi,passe){var f=smFois(v);return f.k===10?'Dans un '+quoi+' comme celui-ci, '+passe+' <b>presque à chaque fois</b>.':(v<5?'Dans un '+quoi+' comme celui-ci, '+passe+' <b>moins de 1 fois sur 20</b>.':'Sur '+f.n+' '+quoi+'s comme celui-ci, '+passe+' environ <b>'+f.k+' fois</b>.');}
 function smMise(c){return '<b>5&nbsp;€</b> joués donnent <b>'+prE(5*c)+'&nbsp;€</b>';}
 
+/* ce que rend 1 euro a la longue. Prudent : avec une vraie cote, moitié notre %, moitié celui que la cote suppose (2 avis valent mieux qu'un) */
+function prPx(x){var p=(+x.pe||0)/100,c=+x.c||0;return x.ub&&c>1?(p+Math.min(.95,Math.pow(c,-1/.88)))/2:p;}
+function prRd(x){var L=x.legs||[];return (L.length?L.reduce(function(a,y){return a*prPx(y);},1):prPx(x))*(+x.c||0);}
 /* est-ce que ça vaut le coup ? une phrase, avec ce que 10 euros rendent a la longue */
 function smAvis(r){var m='10&nbsp;€ joués en rendent environ '+prE(10*r)+'&nbsp;€';
 return r>=PRPAY?'La cote est bonne pour ce risque. À la longue, '+m+'. Petite mise quand même : ça peut rater.':(r>=PRJUST?'La cote est juste correcte. À la longue, '+m+' : presque rien à gagner.':'La cote est trop petite pour ce risque. À la longue, '+m+'. Mieux vaut laisser passer.');}
@@ -89,6 +92,8 @@ if(n==null)t=f<55?'Match très serré : impossible de dire qui va gagner.':(f<65
 else t=(e<8?'Match très serré : impossible de dire qui va gagner.':(f<50?'Petit avantage '+esc(q):esc(q)+' favori')+' : environ <b>'+Math.round(f/10)+' victoires sur 10</b> matchs comme celui-ci.')+(+n>=15?' Le match nul arrive '+smFois(+n).t+'.':'');
 return '<p class="sm-m"><b>En simple.</b> '+t+'</p>';}
 /* risque : le favori peut-il perdre ? (r : % qu'il gagne, nul : au foot, un nul compte comme rate) */
+/* le % d'un pari seul : le meme nombre entier que dans le tableau (les tickets, eux, gardent la virgule sous 10 %) */
+function prQ(v){return String(Math.max(1,Math.round(+v||0)));}
 function smRisque(r,nom,nul){r=+r;if(!r)return '';return smBloc(smPts(100-r,'r')+'<p>Le favori, '+esc(nom)+', '+(nul?'ne gagne pas':'perd quand même')+' <b>'+smFois(100-r).t+'</b>.</p>');}
 function smJoueur(v,quoi){return v==null||!(+v)?'':smBloc(smPts(v)+'<p>'+smSur(+v,'match',quoi)+'</p>');}
 /* ce qui change ses chances, avec le sens (fiche rapide, hockey) */
