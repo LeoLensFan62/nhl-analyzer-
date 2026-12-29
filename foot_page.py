@@ -507,6 +507,8 @@ import tableau as _tb      # le tableau des joueurs : buteur, passeur, decisif (
 CSS=CSS+_tb.CSS; JS=_tb.JS+JS
 import panier as _pn       # mon ticket : le panier virtuel (panier.py)
 CSS=CSS+_pn.CSS; JS=JS+_pn.JS
+import prix as _px         # le juste prix : ta cote est-elle bien payee ? (prix.py)
+CSS=CSS+_px.CSS; JS=JS+_px.JS
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)
 CSS=CSS+_ec.CSS; JS=_ec.JS+JS
 import rapide as _rp        # les photos legeres (rapide.py)

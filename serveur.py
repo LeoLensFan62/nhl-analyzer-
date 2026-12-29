@@ -1894,6 +1894,7 @@ except ImportError: envoi=None
 try: import cartes          # le style « les cartes » : polices, couleurs des equipes, carte du jour
 except ImportError: cartes=None
 import tickets         # les tickets securite et fun, 3 par cote (hockey, NBA et foot)
+import prix            # le juste prix, et quels paris paient le mieux (hockey, NBA et foot)
 _ca_lk=threading.Lock()
 HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes","envois")
 class Store:
@@ -4240,7 +4241,7 @@ def ub_cotes(an):
         _ub.update(run=True,veut=veut); threading.Thread(target=_ub_maj,args=(veut,),daemon=True).start()
     ids={v[0] for v in veut}
     return {m:e for m,e in _ub["ev"].items() if m in ids}
-_ubt={"k":None,"d":{}}
+_ubt={"k":None,"d":{},"rt":None}
 def ub_table(d):
     """Toutes les vraies cotes deja lues pour les matchs de la soiree, pour « Mon ticket » (le site ne montre que les paris qu'il retient) :
     {id du match: {id du joueur: [but, passe, point, 2 points], "eq:XXX": [victoire]}}, 0 = pas propose. Ne lance aucune lecture."""
@@ -4248,7 +4249,7 @@ def ub_table(d):
     if not UB_ON or not ev or not an or time.time()-_ub["tok"]>8*3600: return {}
     k=(_ub["tok"],(d or {}).get("night"),tuple(a.get("id") for a in an),int(time.time()//300))
     if _ubt["k"]==k: return _ubt["d"]
-    out={}
+    out={}; R=[]      # R : (genre de pari, notre chance, vraie cote), pour « Quels paris paient le mieux ? »
     for a in an:
         M=ev.get(a.get("id")); T={}
         if not M: continue
@@ -4257,8 +4258,21 @@ def ub_table(d):
             if o: T[str(p["id"])]=[round(float(o.get(k_) or 0),2) for k_ in ("b","a","p","2")]
         for ab,c in (M.get("fa") or {}).items(): T["eq:"+ab]=[round(float(c),2)]
         if T: out[str(a["id"])]=T
-    _ubt.update(k=k,d=out)
+        try: R+=_ub_paie(a,M)
+        except Exception as e: print("cotes payees KO",a.get("id"),type(e).__name__,e)
+    _ubt.update(k=k,d=out,rt=prix.resume(R,len(out)))
     return out
+def _ub_paie(a,M):
+    """Un match : notre chance et la vraie cote de chaque pari, pour les joueurs presque surs de jouer et pour les 2 equipes."""
+    R=[]
+    for p in (a.get("jd") or [])+(a.get("je") or []):
+        if not p.get("cf") or p.get("ab") or p.get("mq") or p.get("bl") or int(p.get("pj") or 0)<80: continue
+        o=_ub_joueur(M,p.get("nom") or "") or {}; X=p.get("x") if isinstance(p.get("x"),list) and len(p["x"])>=4 else None
+        R+=[(k,float(X[i] if X else p.get(f) or 0)/100.0,o[k]) for k,f,i,_l in PR_M if o.get(k)]
+    if a.get("pd") is not None:
+        for ab,c in (M.get("fa") or {}).items():
+            if ab in (a.get("dom"),a.get("ext")): R.append(("v",(float(a["pd"]) if ab==a.get("dom") else 100-float(a["pd"]))/100.0,c))
+    return R
 def ub_etat(nt=None):
     """Resume pour la page et le diagnostic."""
     if not UB_ON: return {"on":False}
@@ -4883,8 +4897,13 @@ def pr_payload(lg="nhl"):
         except Exception as e: print("resultats reels resume KO",lg,e)
     if res: out.update({k:v for k,v in res.items()})
     if lg=="nhl":
-        try: out["uo"]=ub_table(_pr_soiree(lg))
+        try:
+            out["uo"]=ub_table(_pr_soiree(lg))
+            if out["uo"] and _ubt["rt"]: out["rt"]=_ubt["rt"]
         except Exception as e: print("cotes Unibet table KO",e)
+    if lg=="nba" and nba is not None:
+        r_=nba_pronos.paie(out.get("night"))
+        if r_: out["rt"]=r_
     return out
 # ---- rattrapage : les anciennes soirees NHL n'avaient pas de contexte -> classement de la veille ----
 _rattr={"t":0.0,"vu":set()}

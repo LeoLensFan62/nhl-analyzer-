@@ -4,7 +4,7 @@ Un pari de joueur porte son palier dans son nom : p20 = 20 points ou plus, b8 = 
 Tout le reste (choix des rubriques, tickets, bilan, reglement) passe par le meme moteur que le hockey (serveur.py, tickets.py)."""
 import json, math, re, threading, time
 from datetime import datetime, timedelta, timezone
-import nba, nba_match as NM, nba_memoire
+import nba, nba_match as NM, nba_memoire, prix
 CLE, ECH, ORD = NM.CLE, NM.ECH, NM.ORD
 Q = {c: i for i, c in enumerate(CLE)}      # b, a, p, 2 -> place dans les listes (rebonds, passes, points, 3 points)
 MOT = {"p": ("point", "points"), "b": ("rebond", "rebonds"), "a": ("passe", "passes"), "2": ("panier à 3 points", "paniers à 3 points")}
@@ -151,7 +151,7 @@ def _joueurs(a):
         for p in L or []: yield c, p
 def candidats(d, now=None):
     """Tous les paris de joueurs des matchs pas encore commences, avec leur chance et leur cote."""
-    now = now or datetime.now(timezone.utc); UBV = cotes((d or {}).get("an")); ubm = any(M["p"] for M in UBV.values()); out = []; nm = 0; hors = 0; g_ = H["gamma"]; npp = [0, 0, 0]
+    now = now or datetime.now(timezone.utc); UBV = cotes((d or {}).get("an")); ubm = any(M["p"] for M in UBV.values()); out = []; nm = 0; hors = 0; g_ = H["gamma"]; npp = [0, 0, 0]; R = []
     for a in (d or {}).get("an") or []:
         t = _deb(a)
         if a.get("gt") not in (None, 3) or not a.get("nc") or not t or now >= t - timedelta(minutes=5): continue
@@ -170,7 +170,7 @@ def candidats(d, now=None):
                     if n < MINI[c]: continue
                     p0 = chance(q, mu, n)
                     if not .07 <= p0 <= .93: continue
-                    if ct: pb = min(.95, ct ** (-1 / g_)); pe = (p0 + pb) / 2; ev = pe * ct
+                    if ct: pb = min(.95, ct ** (-1 / g_)); pe = (p0 + pb) / 2; ev = pe * ct; R.append((c, p0, ct))
                     else: ct = H["cote"](p0); pb = pe = p0; ev = pe ** (1 - g_)
                     if o and ev < H["evmin"]: continue
                     x = {"pid": str(p["id"]), "n": p["nom"][:40], "eq": moi, "opp": lui, "dom": co == "d", "mid": a["id"], "h": a.get("heure") or "", "utc": a.get("utc") or "", "k": c + str(n), "pf": int(round(100 * p0)), "pe": round(100 * pe, 1), "p0": round(100 * p0, 1), "pb": round(100 * pb, 1), "c": round(ct, 2), "ev": round(ev, 4), "cf": p["cf"], "mu": mu, "_": (p, q, n, a)}
@@ -183,7 +183,15 @@ def candidats(d, now=None):
                     if s: x["se"] = s
                     if pp and (n == pp["n"] or (o and c == "p" and abs(n - pp["n"]) == 1 and pp["n"] not in (o.get(c) or {}))): x["pep"] = 1; npp[1] += 1; npp[2] += 1 if o else 0
                     out.append(x)
+    if ubm:
+        for a in (d or {}).get("an") or []:
+            for eq, ct in ((UBV.get(a["id"]) or {}).get("fa") or {}).items():
+                if a.get("pd") is not None and eq in (a["dom"], a["ext"]): R.append(("v", (a["pd"] if eq == a["dom"] else 100 - a["pd"]) / 100, ct))
+        U.update(rt=prix.resume(R, nm), rtn=(d or {}).get("night"), rtt=time.time())
     return out, nm, hors, ubm, npp
+def paie(night):
+    """Quels paris paient le mieux ce soir-la (prix.py) ? None si les vraies cotes ne sont pas lues."""
+    return U.get("rt") if night and U.get("rtn") == night and time.time() - U["rtt"] < 12 * 3600 else None
 def _v(v, d=1): return (("%%.%df" % d) % v).replace(".", ",")
 NOMF = {"role": ("il joue plus de minutes en ce moment", "il joue moins de minutes en ce moment"), "rate": ("il est en grande forme", "il est un peu moins bon en ce moment"), "def": ("la défense adverse est perméable", "la défense adverse est solide"), "ryt": ("match au rythme rapide", "match au rythme lent"),
         "dom": ("il joue à domicile", "il joue à l'extérieur"), "fat": ("", "2e match en 2 soirs"), "abs": ("il récupère des ballons : un coéquipier est absent", "le retour d'un coéquipier lui prend des ballons"), "ecart": ("", "match déséquilibré : il peut finir sur le banc")}

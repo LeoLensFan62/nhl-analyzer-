@@ -178,7 +178,7 @@ def _liste():
     for z in H["liste"]():
         n = nu(z[4])
         if n: L.append((" " + n + " ",) + tuple(z))
-    if L: _I["L"] = L; _I["n"] = len({z[1] for z in L if z[3] == "p"})      # combien de sports ont leurs joueurs
+    if L: _I["L"] = L; _I["n"] = len({z[1] for z in L if z[3] == "p"} & {z[1] for z in L if z[3] == "t"})      # combien de sports ont leurs joueurs ET leurs equipes (lues un peu apres)
     _I["t"] = t
 
 def cherche(q, sauf=""):

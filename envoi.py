@@ -76,8 +76,9 @@ def api(h, b):
     mi, ma = min(x["p"] for x in J) / 100, max(x["c"] for x in J)
     p, c = _nb(b.get("p"), 0, 1), _nb(b.get("c"), 1, 1e12)
     p = pr if p is None or p > mi * 1.01 + .005 else p
-    c = cr if c is None or c > cr * 1.01 or c < ma * .99 else c
-    js = json.dumps({"m": _nb(b.get("m"), .01, 100000) or 5, "p": round(p, 9), "c": round(c, 2), "L": J}, separators=(",", ":"), ensure_ascii=True, sort_keys=True)
+    moi = bool(b.get("ct")) and c is not None and 1.01 <= c <= cr * 3      # la cote mise a la main : celle de son site de paris
+    if not moi: c = cr if c is None or c > cr * 1.01 or c < ma * .99 else c
+    js = json.dumps({"m": _nb(b.get("m"), .01, 100000) or 5, "p": round(p, 9), "c": round(c, 2), "L": J, **({"ct": 1} if moi else {})}, separators=(",", ":"), ensure_ascii=True, sort_keys=True)
     now = int(time.time()); i = None
     with _lk:
         for e in range(4):          # le meme ticket garde le meme lien
@@ -175,7 +176,7 @@ def habille(txt, i, base):
     """La page du site, ouverte sur le ticket recu : ses balises d'apercu et ses donnees."""
     T = ticket(i)
     if T:
-        R = resultats(T); d = {"i": i, "m": T["m"], "p": T["p"], "c": T["c"], "L": [dict(x, r=r) if r else x for x, r in zip(T["L"], R)]}
+        R = resultats(T); d = {"i": i, "m": T["m"], "p": T["p"], "c": T["c"], "L": [dict(x, r=r) if r else x for x, r in zip(T["L"], R)], **({"ct": 1} if T.get("ct") else {})}
         o = _og(base, titre(T), phrase(T), "/t/" + i + ".jpg" + ("?r=g" if passe(T) else ""), "/t/" + i, '<meta name="robots" content="noindex">')
     else: d = {"i": i, "L": []}; o = '<meta name="robots" content="noindex">'
     j = json.dumps(d, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
@@ -329,13 +330,13 @@ var EVIC='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10.500 13.5
 function evLit(){var e=document.getElementById('t0'),o=null;if(e)try{o=JSON.parse(e.textContent);}catch(x){}return o&&o.i?o:null;}
 /* la ligue a ouvrir : celle du premier pari */
 function evLg(o){var l=o.L&&o.L[0]&&o.L[0].lg;return (XF?LGN[l]&&!LGN[l].fd:/^(nhl|khl|liiga|nba)$/.test(l))?l:LG;}
-function evCharge(){var o=evLit(),l=pnLit('pne');EVI=Array.isArray(l)?l:[];if(!o)return;var L=Array.isArray(o.L)?o.L:[];L.forEach(function(x){x.id=[x.lg,x.d,x.mid,x.pid,x.k].join('|');});EVR={i:String(o.i),m:+o.m||5,p:+o.p||0,c:+o.c||1,L:pnBonL(L)};}
+function evCharge(){var o=evLit(),l=pnLit('pne');EVI=Array.isArray(l)?l:[];if(!o)return;var L=Array.isArray(o.L)?o.L:[];L.forEach(function(x){x.id=[x.lg,x.d,x.mid,x.pid,x.k].join('|');});EVR={i:String(o.i),m:+o.m||5,p:+o.p||0,c:+o.c||1,L:pnBonL(L)};if(o.ct)EVR.ct=EVR.c;}
 function evBtn(k,t){return '<button class="mbt pn-mb" data-evt="'+esc(k)+'">'+EVIC+(t||'Envoyer à un pote')+'</button>';}
 
 /* ---------- la fenetre d'envoi ---------- */
-function evOuvre(T,ok){EVT={L:T.L,m:T.m,p:T.p,c:Math.round(T.c*100)/100,ok:ok?1:0,i:'',e:''};feu(vHd('Envoyer à un pote',(T.L.length>1?pnN(T.L.length):esc(T.L[0].n))+', cote '+pnC(EVT.c))+'<div class="ev-f"></div>','Envoyer à un pote');evLien();}
+function evOuvre(T,ok){EVT={L:T.L,m:T.m,p:T.p,c:Math.round(T.c*100)/100,ct:+T.ct>1?1:0,ok:ok?1:0,i:'',e:''};feu(vHd('Envoyer à un pote',(T.L.length>1?pnN(T.L.length):esc(T.L[0].n))+', cote '+pnC(EVT.c))+'<div class="ev-f"></div>','Envoyer à un pote');evLien();}
 /* le site garde les paris 60 jours et donne un lien court. Le meme ticket garde le meme lien */
-function evLien(){var T=EVT,b={q:'cree',L:T.L.map(function(x){return [x.lg,x.d,String(x.mid),x.pid,x.k,x.p,x.c,x.ub?1:0];}),m:T.m,p:T.p,c:T.c},k=JSON.stringify(b);T.e='';T.i=EVE[k]||'';evPose();if(T.i)return;
+function evLien(){var T=EVT,b={q:'cree',L:T.L.map(function(x){return [x.lg,x.d,String(x.mid),x.pid,x.k,x.p,x.c,x.ub?1:0];}),m:T.m,p:T.p,c:T.c};if(T.ct)b.ct=1;var k=JSON.stringify(b);T.e='';T.i=EVE[k]||'';evPose();if(T.i)return;
 api('/api/envoi',b).then(function(d){if(d&&d.ok&&d.id){T.i=EVE[k]=d.id;EVI=[d.id].concat(EVI.filter(function(i){return i!==d.id;})).slice(0,60);try{localStorage.setItem('pne',JSON.stringify(EVI));}catch(e){}}else T.e=(d&&d.err)||'Le lien n’a pas pu être créé.';},function(){T.e='Le site ne répond pas pour le moment.';}).then(function(){if(EVT===T)evPose();});}
 function evUrl(i){return location.origin+'/t/'+i;}
 /* le texte qui part avec le lien */
@@ -374,7 +375,7 @@ PN={L:L.slice(0,PNMAX).map(function(x){return vCopie(x);}),m:EVR.m};pnMet();pnSy
 /* ---------- ce qu'on touche ---------- */
 document.addEventListener('click',function(e){var t=e.target,b;if(!t||!t.closest)return;
 if((b=t.closest('[data-evt]'))){var k=b.getAttribute('data-evt'),T=k==='r'?EVR:PNT.filter(function(z){return z.i===k;})[0],q;
-if(!k){pnMaj();if(PN.L.length){q=pnTot(PN.L);evOuvre({L:PN.L.slice(),m:PN.m,p:q.p,c:q.c});}else pnSync();}else if(T)evOuvre(T,pnEtat(T).r==='g');}
+if(!k){pnMaj();if(PN.L.length){q=pnMoi();evOuvre({L:PN.L.slice(),m:PN.m,p:q.p,c:q.c,ct:q.ct});}else pnSync();}else if(T)evOuvre(T,pnEtat(T).r==='g');}
 else if(t.closest('[data-evre]'))evLien();
 else if((b=t.closest('[data-evc]')))evCopieLien(b);
 else if(t.closest('[data-evs]')){try{navigator.share({text:evMot(EVT),url:evUrl(EVT.i)}).catch(function(){});}catch(er){}}

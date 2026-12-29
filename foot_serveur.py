@@ -37,6 +37,7 @@ try: import cartes            # le style « les cartes » : polices et carte du 
 except ImportError: cartes = None
 import rapide               # la vitesse : reponse immediate aux visiteurs, photos legeres (commun avec le hockey)
 import tickets              # les tickets securite et fun, 3 par cote (commun avec le hockey)
+import prix                 # le juste prix, et quels paris paient le mieux (commun avec le hockey)
 import envoi                # envoyer un ticket a un pote (commun avec le hockey)
 import veille               # les tickets suivis par les alertes (commun avec le hockey)
 LIGUES = OrderedDict([
@@ -4044,7 +4045,7 @@ def fub_etat():
 
 # ---------- les paris possibles du jour ----------
 _fprub = {"m": False, "hors": [], "nr": [], "nl": []}
-_fubt = {"j": "", "d": {}, "t": 0.0}      # toutes les vraies cotes du jour, pour « Mon ticket »
+_fubt = {"j": "", "d": {}, "t": 0.0, "rt": None}      # toutes les vraies cotes du jour, pour « Mon ticket » ; rt : quels paris paient le mieux
 def _fub_table(m, r, M):
     """Les vraies cotes Unibet d'un match : {id du joueur: [but, decisif, passe, double], "eq:<equipe>": [victoire, ne perd pas], "eq:N": [nul]}, 0 = pas propose."""
     T = {}
@@ -4057,6 +4058,16 @@ def _fub_table(m, r, M):
         if any(z): T["eq:" + str(tid)] = z
     if R1.get("N"): T["eq:N"] = [round(float(R1["N"]), 2)]
     return T
+def _fub_paie(m, r, M):
+    """Un match : notre chance et la vraie cote de chaque pari, pour les joueurs presque surs de commencer et pour le resultat (victoire, nul, defaite)."""
+    R = []
+    for p in (r.get("jh") or []) + (r.get("ja") or []):
+        if not p.get("id") or not p.get("pr") or p.get("off") == 0 or p.get("ab") or (p.get("off") != 1 and int(p.get("min") or 0) < FPR_MINS): continue
+        o = fub_joueur(M, p.get("nom") or "") or {}
+        R += [(k, float(p["pr"].get(k) or 0) / 100.0, o[k]) for k in ("b", "d", "a", "2") if o.get(k)]
+    R1 = M.get("r") or {}; P = [r.get(k) for k in ("p1", "pn", "p2")]
+    if None not in P and all(R1.get(s) for s in "ANB"): R += [("v", float(p) / 100.0, R1[s]) for p, s in zip(P, "BNA" if M.get("inv") else "ANB")]
+    return R
 def fpr_candidats(J, now=None):
     """Tous les paris possibles du jour (matchs pas encore commences), avec chance estimee et cote (Unibet ou estimee)."""
     now = now or maintenant()
@@ -4067,7 +4078,7 @@ def fpr_candidats(J, now=None):
         print("pronostics foot bilan KO", e); MK = {}
     UBV = fub_cotes(J); ubm = any(M_["p"] for M_ in UBV.values())
     _fprub.update(m=ubm, hors=[], nr=[], nl=[])
-    out = []; nm = 0; npp = [0, set(), set()]; UO = {}
+    out = []; nm = 0; npp = [0, set(), set()]; UO = {}; PAIE = []
     for lg, m in J:
         if m.get("st") != "pre": continue
         u = iso_utc(m.get("utc"))
@@ -4077,7 +4088,7 @@ def fpr_candidats(J, now=None):
         key = lg + ":" + m["eid"]
         M = UBV.get(key) if ubm else None
         T_ = safe(_fub_table, m, r, UBV[key]) if UBV.get(key) else None
-        if T_: UO[str(m["eid"])] = T_
+        if T_: UO[str(m["eid"])] = T_; PAIE += safe(_fub_paie, m, r, UBV[key]) or []
         if ubm and not (M and M["p"]):
             _fprub["hors"].append(key); continue          # pas (encore) de paris joueurs sur Unibet pour ce match
         nm += 1; vus = set(); PEP = r.get("pep") or {}
@@ -4152,7 +4163,7 @@ def fpr_candidats(J, now=None):
                 L_ = _fprub["nr"] if any(t in noms for t in kk.split() if len(t) > 2) else _fprub["nl"]
                 if len(L_) < 8 and v["n"] not in L_: L_.append(v["n"])
     _fpep_st[:] = [npp[0], len(npp[1]), len(npp[2])]
-    if J: _fubt.update(j=J[0][1].get("date") or "", d=UO, t=time.time())
+    if J: _fubt.update(j=J[0][1].get("date") or "", d=UO, t=time.time(), rt=prix.resume(PAIE, len(UO)))
     return out, nm
 # ---------- variantes : d'autres facons de jouer (double chance buteur, resultat d'une equipe, buteur ou passeur) ----------
 FVAR_T = "\U0001F500 Variantes"
@@ -4596,7 +4607,9 @@ def fpr_payload():
     if res is None: out["charge"] = 1
     if res:
         out.update({k: v for k, v in res.items()})
-        if FUB_ON and _fubt["j"] == res.get("night") and time.time() - _fubt["t"] < 12 * 3600: out["uo"] = _fubt["d"]
+        if FUB_ON and _fubt["j"] == res.get("night") and time.time() - _fubt["t"] < 12 * 3600:
+            out["uo"] = _fubt["d"]
+            if _fubt["rt"]: out["rt"] = _fubt["rt"]
         tids = set()
         for x in _fpr_jambes(res): tids.add(str(x.get("eq"))); tids.add(str(x.get("opp")))
         out["eq"] = eq_multi(sorted(t for t in tids if t and t != "None"))

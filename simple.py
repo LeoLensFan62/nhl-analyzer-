@@ -25,7 +25,7 @@ return '<div class="pr-pay">'+(ub?prPayB(prRd(c))+'<span>'+smAvis(prRd(c))+'</sp
 /* le conseil du jour, sous les tickets securite */
 function prVerdict(P){var T=prTous(P).map(function(z){return z[0];}).filter(function(x){return x.ub&&!prFini(x);}),n,s=prSoir(P);
 if(!T.length)return '<div class="pr-vd eq"><b>Cotes estimées pour l’instant</b><span>Touche un prono : le site te dit à partir de quelle cote il vaut le coup. En dessous, laisse passer.</span></div>';
-n=T.filter(function(x){return prRd(x)>=PRPAY;}).length;if(!n)return '<div class="pr-vd dn"><b>Aucun pari bien payé '+s+'</b><span>Le site a regardé '+T.length+' cotes : elles sont toutes trop petites pour le risque. Le mieux '+s+' : ne rien jouer.</span></div>';
+n=T.filter(function(x){return prRd(x)>=PRPAY;}).length;if(!n)return '<div class="pr-vd dn"><b>Aucun pari bien payé '+s+'</b><span>Le site a choisi '+T.length+' paris, mais leurs cotes sont trop petites pour le risque. Le mieux '+s+' : ne rien jouer.</span></div>';
 return '<div class="pr-vd up"><b>'+n+' pari'+(n>1?'s':'')+' bien payé'+(n>1?'s':'')+' '+s+'</b><span>'+(n>1?'Leur cote est assez grande':'Sa cote est assez grande')+' pour le risque. '+(n>1?'Ils sont marqués':'Il est marqué')+' « Bien payé » dans « Tous les paris du site ». Les autres, laisse passer.</span></div>';}
 function smBon(x){return x.ub&&!prFini(x)&&prRd(x)>=PRPAY?' · <span class="mok">Bien payé</span>':'';}
 
@@ -105,7 +105,7 @@ var:'Des paris plus souples : l’un des deux marque, une équipe gagne, un but 
 
 /* ---------- « Comment lire un prono ? » : les mots, avec un exemple ---------- */
 function smLien(){return '<button class="sm-q" data-sm="1">Comment lire un prono ?</button>';}
-function smMots(){var L=[['38&nbsp;%',smPts(38)+'La chance que ça passe. Ici, environ <b>4 fois sur 10</b>. Et ça rate 6 fois.'],['La cote','Ce que tu reçois si ça passe. Avec une cote de 2,45, 5&nbsp;€ joués donnent <b>12,25&nbsp;€</b>. Si ça rate, tu perds tes 5&nbsp;€.'],
+function smMots(){var L=[['38&nbsp;%',smPts(38)+'La chance que ça passe. Ici, environ <b>4 fois sur 10</b>. Et ça rate 6 fois.'],['La cote','Ce que tu reçois si ça passe. Avec une cote de 2,45, 5&nbsp;€ joués donnent <b>12,25&nbsp;€</b>. Si ça rate, tu perds tes 5&nbsp;€.'],['Le juste prix','La cote qui rendrait juste ta mise, en moyenne. Avec 50&nbsp;% de chances, c’est 2. En dessous, le site de paris garde la différence.'],
 ['Pépite',GEM+' Un petit %, mais une bonne occasion '+(prKl()?'ce jour-là':'ce soir-là')+'. Ça paie bien, et ça rate plus souvent.'],['Ticket','Plusieurs paris ensemble. <b>Un seul raté, et tout est perdu.</b>'],
 ['<b class="pr-pb up">Bien payé</b>','La cote est assez grande pour le risque.'],['<b class="pr-pb dn">Mal payé</b>','La cote est trop petite pour le risque. Mieux vaut laisser passer.'],['Ta mise','Seulement ce que tu peux perdre. Même le plus sûr peut rater.']];
 feu(vHd('Lire un prono')+'<dl class="sm-l">'+L.map(function(z){return '<div><dt>'+z[0]+'</dt><dd>'+z[1]+'</dd></div>';}).join('')+'</dl><button class="mbt" data-guide="1">Le guide complet</button>','Lire un prono');}
