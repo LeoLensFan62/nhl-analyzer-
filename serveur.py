@@ -5900,7 +5900,7 @@ def al_absent(f):
     if f["lg"]=="nba": return nba.al_absent(f) if nba is not None else None
     if f["lg"]!="nhl" or not f["id"].isdigit(): return None
     pid=int(f["id"]); now=time.time()
-    for a in ((_cache.get("d") or {}).get("an") or []):
+    for a in list((_cache.get("d") or {}).get("an") or [])+[g for j in _av["d"] or [] for g in j.get("games") or []]:      # le matin, la soiree qui vient est encore dans « a venir »
         gid=str(a.get("id")); deb=_nc_debut(gid)
         if not deb or not -300<deb-now<12*3600: continue
         t=next((x for x in (a["dom"],a["ext"]) if pid in (nc_effectif(x) or {})),None) or (f["eq"] if f["eq"] in (a["dom"],a["ext"]) else None)
