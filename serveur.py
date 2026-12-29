@@ -94,7 +94,8 @@ def club_data(team):
                 if sa<=0 and 0.5<pc<1: sa=gp*27.0; svs=pc*sa      # tirs inconnus : estimation (27 tirs par match)
                 elif sa>0 and svs<=0 and 0.5<pc<1: svs=pc*sa
                 if sa<=0 or not (0<svs<=sa): continue
-                gk.append({"id":go.get("playerId") or go.get("id"),"nom":(txt(go.get("firstName"),"")+" "+txt(go.get("lastName"),"")).strip(),"gp":int(gp),"gs":int(gs_),"sa":int(round(sa)),"sv":int(round(svs))})
+                gk.append({"id":go.get("playerId") or go.get("id"),"nom":(txt(go.get("firstName"),"")+" "+txt(go.get("lastName"),"")).strip(),"gp":int(gp),"gs":int(gs_),"sa":int(round(sa)),"sv":int(round(svs)),
+                           "w":go.get("wins"),"l":go.get("losses"),"ot":go.get("overtimeLosses"),"ga":go.get("goalsAgainst"),"so":go.get("shutouts"),"toi":go.get("timeOnIce")})      # pour le tableau des gardiens
             except Exception:
                 continue
         gk.sort(key=lambda z:(-z["gs"],-z["gp"])); res["gk"]=gk[:4]
@@ -459,7 +460,7 @@ def player_cached(pid):
         return d
 # ---- face-a-face : un joueur contre l'adversaire du soir (saison en cours + 3 precedentes, saison et series) ----
 DUEL_SAISONS=4
-_GL_KEYS=("gameId","gameDate","opponentAbbrev","homeRoadFlag","teamAbbrev","toi","goals","assists","points","shots","plusMinus","powerPlayGoals","gameWinningGoals","decision","shotsAgainst","goalsAgainst","shutouts","gamesStarted")
+_GL_KEYS=("gameId","gameDate","opponentAbbrev","homeRoadFlag","teamAbbrev","toi","goals","assists","points","shots","plusMinus","powerPlayGoals","gameWinningGoals","decision","shotsAgainst","goalsAgainst","savePctg","shutouts","gamesStarted")
 _glc={}; _scc={}; _duc={}; _dul={}; _dug=threading.Lock(); _du_sem=threading.Semaphore(3)
 def _purge(store,n=600,k=150):
     if len(store)>n:
@@ -1686,6 +1687,7 @@ def k_build(core):
             pid=str(r.get("id")); p=det.get(pid) or {}; P_=k_player(r,p,c); players[pid]=P_
             pst=kstat(p.get("stats")); pgp=knum(pst.get("gp")) or float(gp)
             if P_["pos"]=="G":
+                pgp=knum(pst.get("gp"))      # un gardien qui n'a pas joue (3e gardien) n'est pas le titulaire
                 if pgp>0 and (gk is None or pgp>gk["gp"]): gk={"nom":P_["n"],"arret":k_svpct(pst),"gp":pgp,"id":pid}
                 continue
             g_=knum(pst.get("g"),knum(r.get("g"))); a_=knum(pst.get("a"),knum(r.get("a")))
@@ -1907,6 +1909,7 @@ try: import cartes          # le style « les cartes » : polices, couleurs des 
 except ImportError: cartes=None
 import tickets         # les tickets securite et fun, 3 par cote (hockey, NBA et foot)
 import prix            # le juste prix, et quels paris paient le mieux (hockey, NBA et foot)
+import gardiens        # les gardiens, cote a cote (NHL, KHL et foot)
 _ca_lk=threading.Lock()
 HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes","envois")
 class Store:
@@ -5815,6 +5818,10 @@ class H(http.server.BaseHTTPRequestHandler):
             q_=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             r_=jour.cherche(q_.get("q",[""])[0],q_.get("sauf",[""])[0]) if jour is not None else {"ok":False}
             return self._out(json.dumps(r_,ensure_ascii=True,separators=(",",":")),"application/json; charset=utf-8",cache="no-store" if r_.get("att") or not r_.get("ok") else "private, max-age=300")
+        if self.path.split("?",1)[0]=="/gardiens.json":  # les gardiens d'une ou deux equipes
+            q_=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
+            r_=gardiens.payload(q_.get("lg",[""])[0],q_.get("eq",[""])[0])
+            return self._out(json.dumps(r_,ensure_ascii=True,separators=(",",":")),"application/json; charset=utf-8",cache="private, max-age=300" if r_.get("ok") else "no-store")
         if self.path.startswith("/avenir.json"):
             avd=avenir_cached(); vx=rapide.vieux(_av["t"],_av["ttl"])
             dd=rapide.pret("avenir",(avd,vx),lambda: json.dumps(dict({"ok":avd is not None,"days":avd or []},**({"vieux":1} if vx else {})), ensure_ascii=True).encode("utf-8"))
@@ -6050,6 +6057,7 @@ def jr_photos(L):
     if not F or FOOT is None: return {}
     P=FOOT.photos_pour([z[4] for z in F]); return {(z[2],z[4]):("/foot/"+P[z[4]] if P[z[4]].startswith("ph/") else P[z[4]]) for z in F if P.get(z[4])}
 if jour is not None: jour.init(pronos=jr_pronos,bilan=jr_bilan,pari=envoi._pari if envoi is not None else (lambda z: None),sec=envoi._sec if envoi is not None else (lambda u: 0),fuseau=FUSEAU,liste=jr_liste,photos=jr_photos,kv_get=lambda k:(_kv_get(k) or (None,))[0],kv_set=_kv_set)
+gardiens.init(club=club_cached,journal=lambda i: _glog(i,_saison_nhl(),2)[0],effectif=lambda c: (_ros.get(c) or (0,[]))[1],khl=k_cached,equipes=lambda lg: ((_cache["d"] if lg=="nhl" else (_kc["d"] or {}).get("K")) or {}).get("eq"))
 def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or _nba_live() or (FOOT is not None and FOOT.al_en_cours())
 if alertes is not None:
     alertes.veille.init(pari=envoi._pari if envoi is not None else (lambda z: None),res=ev_res,nba=al_nba,sec=envoi._sec if envoi is not None else (lambda u: 0))

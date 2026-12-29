@@ -197,10 +197,11 @@ return '<h2>Les buts</h2><ul class="mul">'+G.map(function(g){var P=(g.a||[]).fil
 function vMatch(a,X){var h='<h2>Le match</h2>',e=X.e,E=S.eq[a.ext]||{},D=S.eq[a.dom]||{},R=[],s=a.sc&&a.sc[0],n1=function(v){return fjN((+v).toFixed(1));};
 if(s&&!e)R.push(['Score le plus probable',s.e+' - '+s.d+' <span class="mg">('+fjN(vPc(s.p))+')</span>']);
 if(a.xe!=null&&a.xd!=null)R.push(['Buts prévus',n1(a.xe)+' et '+n1(a.xd)]);
-if(a.ge||a.gd)R.push(['Gardiens probables',vGar(a.ge)+'<br>'+vGar(a.gd)]);
+var ga=X.j==='h'?'':gaMatch(a,e);if((a.ge||a.gd)&&!ga)R.push(['Gardiens probables',vGar(a.ge)+'<br>'+vGar(a.gd)]);
 if(E.pts!=null&&D.pts!=null)R.push(['Points au classement',E.pts+' et '+D.pts]);
 if(E.l10v!=null&&D.l10v!=null)R.push(['Victoires sur les 10 derniers',E.l10v+' et '+D.l10v]);
-if(R.length)h+=vPli('eq'+a.ext+a.dom,'Les deux équipes',e?'Classement, forme, gardiens':'Score probable, forme, gardiens',function(){return '<ul class="mul">'+R.map(function(r){return vRow(r[0],r[1]);}).join('')+'</ul>';});
+if(R.length)h+=vPli('eq'+a.ext+a.dom,'Les deux équipes',(e?'Classement, forme':'Score probable, forme')+(ga?'':', gardiens'),function(){return '<ul class="mul">'+R.map(function(r){return vRow(r[0],r[1]);}).join('')+'</ul>';});
+h+=ga;
 if(a.rq&&e!=='F')h+=vPli('rq'+a.ext+a.dom,'Le risque sur le favori','Risque '+(RQN[a.rq.nv]||''),function(){return smRisque(a.nc?a.rq.p:a.rq.pr,vCourt(a.rq.fav==='d'?a.dom:a.ext))+rqHtml(a);});
 if(a.id&&X.j!=='h'){var k=fiabLg()+'|'+a.id;h+=vPli('cmp|'+k,'Compositions et blessés','Officielles dès leur annonce',function(){return '<div data-cmpp="'+k+'">'+cmpHtml(cmpData[k])+'</div>';});}
 return h+'<div class="mdeux">'+[a.ext,a.dom].map(function(c){return '<button class="mbt" data-team="'+esc(c)+'">Voir '+esc(vCourt(c))+'</button>';}).join('')+'</div>';}

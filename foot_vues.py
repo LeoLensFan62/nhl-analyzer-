@@ -150,6 +150,7 @@ if(s&&!e)R.push(['Score le plus probable',esc(s[0])+' <span class="mg">('+vPc(s[
 if(c.o25!=null&&e!=='F')R.push(['Au moins 3 buts',vPc(c.o25)],['Les deux marquent',vPc(c.btts)]);if(c.rk&&c.rk[0]&&c.rk[1])R.push(['Classement',rkTxt(c.rk[0])+' et '+rkTxt(c.rk[1])]);
 if(ab[0]||ab[1])R.push(['Absents importants',ab[0]+' et '+ab[1]]);
 if(R.length)h+=vPli('eq'+k,'Les deux équipes',sx?'Tirs, possession, classement':R.length>2?'Score probable, buts prévus, classement':R.map(function(r){return r[0];}).join(', '),function(){return '<ul class="mul">'+R.map(function(r){return vRow(r[0],r[1]);}).join('')+'</ul>';});
+h+=withLg(c.lg,function(){return gaMatch(c,e);});
 if(c.rq&&e!=='F')h+=vPli('rq'+k,'Le risque sur le favori','Risque '+(RQN[c.rq.nv]||''),function(){return smRisque(c.rq.p,tn(c.fav==='1'?c.h:c.a),1)+rqHtml(c,M);});
 h+=vPli('cp'+k,'Compositions et absents',c.off?'Officielles':'Probables, puis officielles 1 h avant',function(){return M?cmpIn(M):'<p class="mg">Chargement…</p>';});
 return h+'<div class="mdeux">'+[c.h,c.a].map(function(t){return '<button class="mbt" data-team="'+esc(t)+'" data-tlg="'+esc(c.lg)+'">Voir '+esc(tn(t))+'</button>';}).join('')+'</div>';}

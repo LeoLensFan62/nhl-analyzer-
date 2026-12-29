@@ -38,6 +38,7 @@ except ImportError: cartes = None
 import rapide               # la vitesse : reponse immediate aux visiteurs, photos legeres (commun avec le hockey)
 import tickets              # les tickets securite et fun, 3 par cote (commun avec le hockey)
 import prix                 # le juste prix, et quels paris paient le mieux (commun avec le hockey)
+import gardiens             # les gardiens, cote a cote (commun avec le hockey)
 import envoi                # envoyer un ticket a un pote (commun avec le hockey)
 import veille               # les tickets suivis par les alertes (commun avec le hockey)
 LIGUES = OrderedDict([
@@ -3041,6 +3042,21 @@ def photos_fond_lancer():
     PHO_ST["pf_run"] = True; PHO_ST["pf_t"] = now
     try: threading.Thread(target=safe, args=(photos_fond,), daemon=True).start()
     except Exception: PHO_ST["pf_run"] = False
+def gardiens_de(lg, tid):
+    """Les chiffres de chaque gardien d'un club, d'apres les matchs deja connus de cette competition (voir gardiens.py)."""
+    def go():
+        I = index(lg); PL = E[lg].pl; M = E[lg].m; out = []
+        for pid, rows in I["j"].items():
+            if (PL.get(pid) or {}).get("pos") != "G": continue
+            R = [(M[r[J_EID]], r) for r in rows if r[J_TID] == tid and r[J_MIN] > 0 and r[J_EID] in M]
+            if not R: continue
+            S = [(m["bh"], m["ba"]) if m["h"] == tid else (m["ba"], m["bh"]) for m, _r in R]; n = len(S)
+            C = [s[1] for s, (_m, r) in zip(S, R) if r[J_MIN] >= 60]      # les buts encaisses : seulement les matchs ou il a vraiment garde
+            v = sum(1 for a, b in S if a > b)
+            out.append({"id": pid, "n": PL[pid].get("nom") or "?", "mj": n, "v": v, "nu": sum(1 for a, b in S if a == b), "d": sum(1 for a, b in S if a < b), "pv": gardiens.ar(100.0 * v / n),
+                        "ga": gardiens.ar(sum(C) / len(C), 2) if C else None, "cs": sum(1 for b in C if not b), "g5": gardiens.ar(sum(C[-5:]) / len(C[-5:])) if C else None, "dm": max(m["date"] for m, _r in R)})
+        return gardiens.choix(out)
+    return _cache(("gard", lg, tid, E[lg].ver), go, maxn=2500)
 def joueurs_index():
     """Tous les joueurs (une ligne par joueur ET par competition : classements des buteurs / passeurs de chaque competition)."""
     def go():
@@ -4953,6 +4969,12 @@ def r_match(qs):
 @route("/team.json")
 def r_team(qs):
     x = equipe(_lg(qs), _digits(qs.get("id"))); return {"ok": x is not None, "t": x}
+@route("/gardiens.json")
+def r_gardiens(qs):
+    """Les gardiens d'un ou deux clubs, dans cette competition."""
+    lg = _lg(qs); D = {t: gardiens_de(lg, t) for t in [_digits(x) for x in str(qs.get("eq") or "")[:30].split(",")][:2] if t and t in E[lg].eq}
+    P = photos_pour([g["id"] for L in D.values() for g in L]) if D else {}
+    return {"ok": bool(D), "E": {t: [dict(g, ph=P.get(g["id"]) or "") for g in L] for t, L in D.items()}}
 @route("/player.json")
 def r_player(qs):
     x = joueur(_lg(qs), _digits(qs.get("id")))
