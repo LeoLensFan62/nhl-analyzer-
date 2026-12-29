@@ -653,18 +653,18 @@ var KPRE={},KATT={};
 function kPre(lg){var p=KPRE[lg];if(p&&Date.now()-p.t<60000)return p.p;p=KPRE[lg]={t:Date.now()};var fin=function(){if(KPRE[lg]===p)delete KPRE[lg];};p.p=jget(lg+'/data.json?t='+Date.now(),120000);p.p.then(function(d){if(!d||!d.ok)fin();},fin);return p.p;}
 function kAvance(){['khl','liiga','nba'].forEach(function(lg){if(!KCACHE[lg]&&lg!==LG)kPre(lg);});}
 /* kLoading = la ligue en cours de lecture : passer de la KHL a la Liiga pendant une lecture en lance une autre */
-function loadK(){var lg=LG;if(lg==='nhl'||kLoading===lg)return;kLoading=lg;drawKhl(true);
+function loadK(){var lg=LG;if(lg==='nhl'||kLoading===lg)return;kLoading=lg;drawKhl(NV.v!=='jour');
 kPre(lg).then(function(d){delete KPRE[lg];if(kLoading===lg)kLoading='';if(d&&d.ok&&d.K){kprep(d.K,lg);if(LG===lg){kErr='';if(d.vieux)kDataT=Date.now()-880000;}}else if(d&&d.attends&&(KATT[lg]=(KATT[lg]||0)+1)<30){if(LG===lg)setTimeout(function(){if(LG===lg&&!K)loadK();},2500);}else if(LG===lg){KATT[lg]=0;kErr=(d&&d.err)||('Données '+ligNom()+' indisponibles pour le moment.');setTimeout(function(){if(LG===lg&&!K&&!document.hidden)loadK();},20000);}
-if(LG===lg){drawKhl(true);if(K)pullKLive();}}).catch(function(){if(kLoading===lg)kLoading='';if(LG===lg){kErr='Le serveur ne répond pas pour le moment.';drawKhl(true);}});}
+if(LG===lg){drawKhl(NV.v!=='jour');if(K)pullKLive();}}).catch(function(){if(kLoading===lg)kLoading='';if(LG===lg){kErr='Le serveur ne répond pas pour le moment.';drawKhl(true);}});}
 var kLP=false,kTry=0,kFail=0,kDataTry=0;
 function pullKLive(){if(!K||LG==='nhl'||kLP)return;var lg=LG;kLP=true;kTry=Date.now();jget(lg+'/live.json?v='+encodeURIComponent(K._lv||'')+'&t='+Date.now(),40000).then(function(d){kLP=false;if(d&&d.ok&&LG===lg&&K){kFail=0;kLiveT=Date.now();if(d.live){butVu(K.live,d.live);K.live=d.live;K._lv=d.v||'';if(kvue==='matchs'||kvue==='match')kView(false);}if(d.vieux)bientot(lg+'v',function(){if(LG===lg)pullKLive();});}else kFail++;vPanne();}).catch(function(){kLP=false;kFail++;vPanne();});}
 setInterval(function(){if(LG==='nhl'||document.hidden||!K)return;var lg=LG;var any=(K.live||[]).some(function(m){return m.etat==='LIVE';});
 if(!kLP&&Date.now()-kTry>(kFail?Math.min(30000,4000*kFail):(any?1900:120000)))pullKLive();
 if(Date.now()-kDataT>900000&&!kLoading&&Date.now()-kDataTry>60000){kDataTry=Date.now();jget(lg+'/data.json?t='+Date.now(),120000).then(function(d){if(d&&d.ok&&d.K&&LG===lg&&K){var lv=K.live;kprep(d.K,lg);if(lv&&lv.length)K.live=lv;kKey=null;kView(false);}}).catch(function(){});}},1000);
 function drawKhl(anim){var c=document.getElementById('khlv');if(!c||LG==='nhl')return;
-if(kvue==='plus'||kvue==='recu'||kvue==='diag'||K){if(!document.getElementById('kc'))c.innerHTML='<div id="kc"></div>';if(kvue==='diag'){drawKdiag();return;}kView(anim);return;}
+if(kvue==='plus'||kvue==='recu'||kvue==='jour'||kvue==='diag'||K){if(!document.getElementById('kc'))c.innerHTML='<div id="kc"></div>';if(kvue==='diag'){drawKdiag();return;}kView(anim);return;}
 c.innerHTML=kLoading||!kErr?'<div class="status ld">Chargement de la '+ligNom()+'…<br><small>Jusqu’à 30 secondes la première fois : '+((LIGUES[LG]||{}).chargement||'')+'</small></div>':'<div class="status">'+esc(kErr)+'<br><button class="mbt" style="margin:12px 0 0" id="kretry">Réessayer</button></div>';var r=document.getElementById('kretry');if(r)r.onclick=loadK;}
-function kView(anim){var kc=document.getElementById('kc'),v=NV.v;if(!kc||LG==='nhl'||(!K&&v!=='plus'&&v!=='recu'))return;var key=navKey(NV);
+function kView(anim){var kc=document.getElementById('kc'),v=NV.v;if(!kc||LG==='nhl'||(!K&&v!=='plus'&&v!=='recu'&&v!=='jour'))return;var key=navKey(NV);
 if(VFIX[v]){if(!anim&&kKey===key)return;kKey=key;}else kKey=null;var s0=S;S=K||{eq:{}};var h;try{h=rVue(v)||(v==='equipes'?kEquipesHtml():v==='joueurs'?kJoueursHtml():kClassHtml());}finally{S=s0;}
 vPose(kc,h,anim);if(v==='equipes')wireKEq();if(v==='joueurs')wireKPl();}
 function kConfName(c){return c==='West'?'Conférence Ouest':c==='East'?'Conférence Est':(c?'Conférence '+esc(c):ligNom());}
@@ -850,14 +850,14 @@ if(r.T.length){h+='<div class="sx-h">Équipes</div>';r.T.slice(0,5).forEach(func
 if(!r.src.pl){r.src.load();h+='<div class="sx-h">Joueurs</div><div class="sx-e ld">Chargement de la liste des joueurs&hellip;</div>';}
 else if(r.P.length){h+='<div class="sx-h">Joueurs'+(r.P.length>12?' <span>'+r.P.length+' résultats</span>':'')+'</div>';r.P.slice(0,12).forEach(function(x){h+=sxItemP(x.p,q,'');});
 if(r.P.length>12)h+='<div class="sx-e">Continue à taper pour affiner&hellip;</div>';}
-if(!r.T.length&&r.src.pl&&!r.P.length)h+='<div class="sx-e">Aucun joueur ni aucune équipe ne correspond à « '+esc(q)+' ».'+'</div>';
-return h+'</div>';}
+var vide=!r.T.length&&r.src.pl&&!r.P.length,a=jrAutres(q,vide);if(vide&&!a)h+='<div class="sx-e">Aucun joueur ni aucune équipe ne correspond à « '+esc(q)+' ».'+'</div>';
+return h+a+'</div>';}
 function sxEls(w){return [document.getElementById('q'),document.getElementById('sxdd')];}
 function sxW(){return LG==='nhl'?'n':'k';}
-function sxShow(w){var e=sxEls(w),inp=e[0],dd=e[1];if(!inp||!dd)return;var q=inp.value.trim();dd.innerHTML=q.length?sxRes(w,q):sxEmpty(w);SXI[w]=-1;}
-function sxOuvre(){var b=document.getElementById('sx'),q=document.getElementById('q');ovOpen(function(){b.hidden=true;q.blur();ovBloque(0);});q.value='';b.hidden=false;ovBloque(1);sxShow(sxW());q.focus();}
+function sxShow(w){var e=sxEls(w),inp=e[0],dd=e[1];if(!inp||!dd)return;var q=inp.value.trim();dd.innerHTML=NV.v==='jour'?jrRes(q):(q.length?sxRes(w,q):sxEmpty(w));SXI[w]=-1;}
+function sxOuvre(){var b=document.getElementById('sx'),q=document.getElementById('q');ovOpen(function(){b.hidden=true;q.blur();ovBloque(0);});q.value='';q.placeholder=NV.v==='jour'?'Un joueur, tous sports':'Joueur ou équipe';b.hidden=false;ovBloque(1);sxShow(sxW());q.focus();}
 function sxRefresh(w){w=sxW();var b=document.getElementById('sx');if(b&&!b.hidden)sxShow(w);}
-function sxPick(w,k,v){var src=sxSrc(w),inp=sxEls(w)[0];
+function sxPick(w,k,v){if(k==='j'){jrPick(v);return;}var src=sxSrc(w),inp=sxEls(w)[0];
 if(k==='clr'){try{localStorage.removeItem('sxr_'+src.lg);}catch(e){}sxShow(w);if(inp)inp.focus();return;}
 var it=null;
 if(k==='t'){var t=src.eq[v];if(!t)return;it={k:'t',v:v,n:t.nom||v,m:v+(eqPt(t)?' · '+eqPt(t):''),i:t.logo||''};}
@@ -1061,13 +1061,15 @@ import rapide as _rp        # les photos legeres (rapide.py)
 JS=_rp.JS+JS
 import nba_vues as _nv       # la NBA : ce qui change dans les memes pages (nba_vues.py)
 CSS=CSS+_nv.CSS; JS=_nv.JS+JS+_nv.FIN
+import jour as _jr         # aujourd'hui : tous les sports sur une page, et la recherche partout (jour.py)
+CSS=CSS+_jr.CSS; JS=_jr.JS+JS
 import envoi as _ev        # envoyer un ticket a un pote (envoi.py)
 CSS=CSS+_ev.CSS; JS=_ev.DEBUT+JS+_ev.JS+_pn.FIN; HTML=HTML.replace("</title>","</title>"+_ev.TETE,1)
 VCSS=version(CSS); VJS=version(JS)
-def page(obj,inline=False):
-    """Page complete. Normalement le style et le script sont des fichiers a part (mis en cache par le telephone)."""
+def page(obj,inline=False,plus=""):
+    """Page complete. Normalement le style et le script sont des fichiers a part (mis en cache par le telephone). plus : la page « Aujourd'hui », deja prete."""
     if inline:
         return HTML.replace("__CSS__","<style>"+CSS+"</style>").replace("__JS__","<script>"+JS+"</script>").replace("__DATA__",donnees(obj))
-    return HTML.replace("__CSS__",'<link rel="stylesheet" href="/app.css?v='+VCSS+'">').replace("__JS__",'<script src="/app.js?v='+VJS+'"></script>').replace("__DATA__",donnees(obj))
+    return HTML.replace("__CSS__",'<link rel="stylesheet" href="/app.css?v='+VCSS+'">').replace("__JS__",'<script src="/app.js?v='+VJS+'"></script>').replace("__DATA__",donnees(obj)+plus)
 # ancien nom, garde pour compatibilite (page autonome avec __DATA__ a remplacer)
 PAGE=HTML.replace("__CSS__","<style>"+CSS+"</style>").replace("__JS__","<script>"+JS+"</script>").replace("__DATA__",'<script id="d0" type="application/json">__DATA__</script>')

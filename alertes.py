@@ -402,7 +402,7 @@ document.addEventListener('toggle',function(e){if(e.target&&e.target.className==
 window.addEventListener('storage',function(e){if(e.key==='favoris'||e.key==='alertes_opt'){faLit();faRe();}});
 /* aller sur la fiche d'un joueur (accueil, ou en touchant une alerte) */
 function faVa(s,lg,id){if(s!==FAS){location.href=(s==='f'?'/foot/':'/')+'#j='+lg+'-'+id;return;}navGo(lg,s==='h'&&lg==='nhl'?'fiches':'joueurs','p',id);}
-function faHash(){var t=/^#t=([\w-]{0,24})$/.exec(location.hash);if(t){try{history.replaceState(history.state,'',location.pathname);}catch(e){}pnMontre(t[1]);return;}
+function faHash(){if(jrLien())return;var t=/^#t=([\w-]{0,24})$/.exec(location.hash);if(t){try{history.replaceState(history.state,'',location.pathname);}catch(e){}pnMontre(t[1]);return;}
 var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{history.replaceState(history.state,'',location.pathname);}catch(e){}if(FAS==='h'&&['nhl','khl','liiga','nba'].indexOf(m[1])<0)return;faVa(FAS,m[1],m[2]);}
 window.addEventListener('hashchange',faHash);window.addEventListener('load',function(){setTimeout(faHash,60);});
 faDeb();

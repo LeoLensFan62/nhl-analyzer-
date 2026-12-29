@@ -51,15 +51,15 @@ function vPli(k,t,s,fn){k='v-'+k;return '<details class="mpli" data-pli="'+k+'"'
 document.addEventListener('toggle',function(e){var d=e.target,k=d&&d.getAttribute&&d.getAttribute('data-pli');if(k&&k.indexOf('v-')===0&&d.open){PRO_D[k]=1;if(k.indexOf('v-cmp|')===0){var c=k.slice(6);cmpOpen[c]=1;if(!cmpData[c]||Date.now()-(cmpT[c]||0)>60000)cmpLoad(c);}prRe();}},true);
 
 /* ---------- navigation : chaque page est une etape de l'historique du telephone ---------- */
-var VT={matchs:'Matchs',match:'Match',tips:'Pronos',tous:'Tous les paris',ticket:'Mon ticket',recu:'Le ticket',bilan:'Bilan',plus:'Plus',mes:'Mes joueurs',equipes:'Équipes',joueurs:'Joueurs','class':'Classement',fiab:'Fiabilité',paris:'Pronos amis',diag:'Diagnostic'};
-var VRAC={matchs:1,tips:1,bilan:1,plus:1},NV={lg:'nhl',v:'matchs',x:null,i:0,t:'matchs',d:0,p:''},YS={},NVN=0,OV=null,OVF=null;
+var VT={jour:'Aujourd’hui',matchs:'Matchs',match:'Match',tips:'Pronos',tous:'Tous les paris',ticket:'Mon ticket',recu:'Le ticket',bilan:'Bilan',plus:'Plus',mes:'Mes joueurs',equipes:'Équipes',joueurs:'Joueurs','class':'Classement',fiab:'Fiabilité',paris:'Pronos amis',diag:'Diagnostic'};
+var VRAC={jour:1,matchs:1,tips:1,bilan:1,plus:1},NV={lg:'nhl',v:'matchs',x:null,i:0,t:'matchs',d:0,p:''},YS={},NVN=0,OV=null,OVF=null;
 function vCopie(o,p){var r={};[o,p||{}].forEach(function(z){Object.keys(z).forEach(function(k){r[k]=z[k];});});return r;}
 function navKey(s){return s.lg+'|'+s.v+'|'+JSON.stringify(s.x||0);}
 function navY(){return window.pageYOffset||document.documentElement.scrollTop||0;}
 function navTo(v,x,lg){lg=v==='paris'&&!XF?'nhl':(lg||LG);var s={lg:lg,v:v,x:x||null,i:Date.now()*10+(NVN=(NVN+1)%10),t:VRAC[v]?v:NV.t,d:NV.d+1,p:VT[NV.v]||'Retour'};
 if(navKey(s)===navKey(NV)){if(OV)ovClose();else{try{window.scrollTo({top:0,behavior:'smooth'});}catch(e){window.scrollTo(0,0);}}return;}
 try{if(OV){var f=OV;OV=null;f(1);history.replaceState(s,'');}else{YS[NV.i]=navY();history.pushState(s,'');}}catch(e){}
-var a=NV,tour=VRAC[s.v]||s.lg!==a.lg;NV=s;if(tour){vBas();volCartes(function(){navDraw(0,'anim');},s.lg!==a.lg?vLgn(s.lg):'');}else navDraw(0,'glg');}
+var a=NV,tour=VRAC[s.v]||s.lg!==a.lg;NV=s;if(tour){vBas();volCartes(function(){navDraw(0,'anim');},s.v!=='jour'&&(s.lg!==a.lg||a.v==='jour')?vLgn(s.lg):'');}else navDraw(0,'glg');}
 /* le nom de la ligue ecrit en grand au changement de ligue */
 function vLgn(l){return (LIGUES[l]||{}).nom||'NHL';}
 /* k : comment la page arrive (anim = cartes distribuees, glg = de la droite, gld = de la gauche) */
@@ -71,7 +71,7 @@ try{window.scrollTo(0,y||0);}catch(e){}}
 function navRet(){if(NV.d>0){history.back();return;}var s=vCopie(NV,{v:NV.t,x:null,i:Date.now()*10,d:0,p:''});try{history.replaceState(s,'');}catch(e){}NV=s;navDraw(0);}
 /* appele aussi par les alertes et les favoris */
 function navGo(lg,v,k,x){v=v==='fiches'?'joueurs':(v==='classement'?'class':v);if(!VT[v])v='matchs';navTo(v,k==='p'?{p:String(x)}:(k==='t'?{t:String(x)}:null),lg);}
-function setLeague(l){navTo(VRAC[NV.v]||NV.v==='ticket'?NV.v:'matchs',null,l);}
+function setLeague(l){jrChoix(0);navTo(NV.v!=='jour'&&VRAC[NV.v]||NV.v==='ticket'?NV.v:'matchs',null,l);}
 window.addEventListener('popstate',function(e){if(OV){var f=OV;OV=null;f();}
 var s=e.state;if(!s||!s.v||!VT[s.v]){try{history.replaceState(vCopie(NV),'');}catch(er){}return;}
 if(navKey(s)===navKey(NV)){NV=s;return;}
@@ -79,7 +79,7 @@ YS[NV.i]=navY();NV=s;navDraw(YS[s.i]||0,'gld');});
 window.addEventListener('pagehide',function(){YS[NV.i]=navY();try{sessionStorage.setItem('ys',JSON.stringify(YS));}catch(e){}});
 function navInit(){try{history.scrollRestoration='manual';}catch(e){}try{YS=JSON.parse(sessionStorage.getItem('ys')||'{}')||{};}catch(e){YS={};}
 var s=null,o=null,a=null,k=XF?'ftlg':'lg';try{s=history.state;}catch(e){}
-if(s&&s.v&&VT[s.v]&&(s.lg==='nhl'||LIGUES[s.lg])){NV=vCopie(s);delete NV.f;}else if((o=evLit())){NV={lg:evLg(o),v:'recu',x:null,i:Date.now()*10,t:'tips',d:0,p:''};try{a=localStorage.getItem(k);}catch(e){}}else NV={lg:LG,v:'matchs',x:null,i:Date.now()*10,t:'matchs',d:0,p:''};
+if(s&&s.v&&VT[s.v]&&(s.lg==='nhl'||LIGUES[s.lg])){NV=vCopie(s);delete NV.f;}else if((o=evLit())){NV={lg:evLg(o),v:'recu',x:null,i:Date.now()*10,t:'tips',d:0,p:''};try{a=localStorage.getItem(k);}catch(e){}}else{o=jrDebut()?'jour':'matchs';NV={lg:LG,v:o,x:null,i:Date.now()*10,t:o,d:0,p:''};}
 try{history.replaceState(vCopie(NV),'');}catch(e){}navDraw(YS[NV.i]||0);
 /* un ticket recu n'est pas un choix de ligue : la prochaine visite s'ouvre comme d'habitude */
 if(a)try{localStorage.setItem(k,a);}catch(e){}}
@@ -90,19 +90,23 @@ function ovBloque(on){document.body.classList.toggle('feuon',!!on);['.wrap','#bn
 function feu(h,nom){ovOpen(feuFin);var d=document.getElementById('feu');d.innerHTML='<div class="mvo" data-ov="1"></div><div class="mfeu" role="dialog" aria-modal="true" aria-label="'+esc(nom||'')+'">'+typo(h)+'</div>';ovBloque(1);var b=d.querySelector('.mic');if(b)try{b.focus({preventScroll:true});}catch(e){}}
 function feuFin(){document.getElementById('feu').innerHTML='';ovBloque(0);}
 function vHd(t,s,l){return '<div class="mhd">'+(l||'')+'<div><b>'+t+'</b>'+(s?'<small>'+s+'</small>':'')+'</div><button class="mic" data-ov="1" aria-label="Fermer">'+vIc('x')+'</button></div>';}
+/* le premier choix : tous les sports sur une page */
+function vTous(on){return '<div class="mlgs">'+(XF?'<a class="jr-to" href="/#tous" data-tous="1">':'<button class="jr-to'+(on?' on':'')+'" data-tous="1" aria-pressed="'+on+'">')+'Tous les sports'+(XF?'</a>':'</button>')+'</div>';}
 function vLigues(){var F=[['l1','Ligue 1'],['liga','Liga'],['pl','Premier League'],['bl','Bundesliga'],['sa','Serie A'],['ucl','Ligue des champions'],['uel','Ligue Europa'],['uecl','Conférence'],['cdf','Coupe de France']];
-kAvance();feu(vHd('Choisir une ligue')+'<h2>Hockey</h2><div class="mlgs">'+[['nhl','NHL'],['khl','KHL'],['liiga','Liiga']].map(function(z){return '<button data-lgv="'+z[0]+'" class="'+(z[0]===LG?'on':'')+'" aria-pressed="'+(z[0]===LG)+'">'+z[1]+'</button>';}).join('')+'</div><h2>Basket</h2><div class="mlgs"><button data-lgv="nba" class="'+(LG==='nba'?'on':'')+'" aria-pressed="'+(LG==='nba')+'">NBA</button></div><h2>Foot</h2><div class="mlgs">'+F.map(function(z){return '<a href="/foot/" data-lgf="'+z[0]+'">'+z[1]+'</a>';}).join('')+'</div>','Choisir une ligue');}
+var B=function(z){var o=NV.v!=='jour'&&z[0]===LG;return '<button data-lgv="'+z[0]+'" class="'+(o?'on':'')+'" aria-pressed="'+o+'">'+z[1]+'</button>';};
+kAvance();feu(vHd('Choisir une ligue')+vTous(NV.v==='jour')+'<h2>Hockey</h2><div class="mlgs">'+[['nhl','NHL'],['khl','KHL'],['liiga','Liiga']].map(B).join('')+'</div><h2>Basket</h2><div class="mlgs">'+B(['nba','NBA'])+'</div><h2>Foot</h2><div class="mlgs">'+F.map(function(z){return '<a href="/foot/" data-lgf="'+z[0]+'">'+z[1]+'</a>';}).join('')+'</div>','Choisir une ligue');}
 /* le nom du site, en haut a gauche. S'il manque de place (nom de ligue long), on garde le mot seul, puis le dessin seul, puis rien */
-var MQ='<span class="mrq" role="img" aria-label="PépiStat"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#dd4a10"/><path d="M27 24h46l16 20-39 40-39-40z" fill="#fff"/><rect x="33" y="44" width="9" height="13" rx="2" fill="#dd4a10"/><rect x="45.500" y="36" width="9" height="27" rx="2" fill="#0c2b61"/><rect x="58" y="40" width="9" height="17" rx="2" fill="#dd4a10"/></svg><b aria-hidden="true">PépiStat</b></span>',MQF=0;
+var MQ='<button class="mrq" data-tous="1" aria-label="PépiStat : tous les sports"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#dd4a10"/><path d="M27 24h46l16 20-39 40-39-40z" fill="#fff"/><rect x="33" y="44" width="9" height="13" rx="2" fill="#dd4a10"/><rect x="45.500" y="36" width="9" height="27" rx="2" fill="#0c2b61"/><rect x="58" y="40" width="9" height="17" rx="2" fill="#dd4a10"/></svg><b aria-hidden="true">PépiStat</b></button>',MQF=0;
 function mqPlace(e){var i,q=['','mrq1','mrq2','mrq3'];for(i=0;i<4;i++){e.className=q[i];if(e.scrollWidth<=e.clientWidth)break;}
 if(!MQF&&document.fonts&&document.fonts.ready){MQF=1;document.fonts.ready.then(function(){mqPlace(e);});addEventListener('resize',function(){mqPlace(e);});}}
-function vTete(){var e=document.getElementById('tl');vTeinte();if(!e)return;var n=LG==='nhl'?'NHL':ligNom(),h=VRAC[NV.v]||NV.v==='recu'?MQ+'<button class="mlig'+(n.length>12?' lo':'')+'" data-lgs="1" aria-label="Changer de ligue, ligue actuelle : '+n+'">'+n+vIc('v')+'</button>':'<button class="mlig ret" data-ret="1">'+vIc('g')+esc(NV.d>0&&NV.p?NV.p:VT[NV.t])+'</button>';if(e._h!==h){e._h=h;e.innerHTML=h;mqPlace(e);}}
+function vTete(){var e=document.getElementById('tl'),j=NV.v==='jour';document.body.classList.toggle('jour',j);vTeinte();if(!e)return;var n=j?'Tous':(LG==='nhl'?'NHL':ligNom()),h=VRAC[NV.v]||NV.v==='recu'?MQ+'<button class="mlig'+(n.length>12?' lo':'')+'" data-lgs="1" aria-label="'+(j?'Choisir une ligue, tous les sports affichés':'Changer de ligue, ligue actuelle : '+n)+'">'+n+vIc('v')+'</button>':'<button class="mlig ret" data-ret="1">'+vIc('g')+esc(NV.d>0&&NV.p?NV.p:VT[NV.t])+'</button>';if(e._h!==h){e._h=h;e.innerHTML=h;mqPlace(e);}}
 /* les couleurs du site : celles du club de la carte du jour ; sans carte, celles de la ligue */
 var VDEF={nhl:['#12325a','#c4122e'],khl:['#0c3c84','#c8102e'],liiga:['#0b4a9e','#e07a14'],nba:['#1d428a','#c8102e']},VCJ={};
-function vTeinte(){var D=LG==='nhl'?S:K,o=D&&D.cj,q=VDEF[LG]||VDEF.nhl,c1=q[0],c2=q[1];if(o){var e=VCJ[LG+o.id]||o.eq,c=(COUL[LG]||{})[e];if(c){c1=c;c2=(COUL2[LG]||{})[e]||(clair(c)?'#17181b':fonce(c,.45));}}teinte(c1,c2,o&&o.no,!!o&&NV.v==='matchs');}
+function vTeinte(){if(NV.v==='jour'){teinte('#12325a','#dd4a10');return;}var D=LG==='nhl'?S:K,o=D&&D.cj,q=VDEF[LG]||VDEF.nhl,c1=q[0],c2=q[1];if(o){var e=VCJ[LG+o.id]||o.eq,c=(COUL[LG]||{})[e];if(c){c1=c;c2=(COUL2[LG]||{})[e]||(clair(c)?'#17181b':fonce(c,.45));}}teinte(c1,c2,o&&o.no,!!o&&NV.v==='matchs');}
 /* un match en direct dans cette ligue ? (le point rouge de l'onglet Matchs) */
 function vDir(){var D=LG==='nhl'?S:K;return !!(D&&(D.live||[]).some(function(m){return vEtat(m)==='L';}));}
-function vBas(){var lv=vDir(),B=document.querySelectorAll('#bnav [data-bn]');for(var i=0;i<B.length;i++){var k=B[i].getAttribute('data-bn'),on=k===NV.t;B[i].classList.toggle('on',on);if(on)B[i].setAttribute('aria-current','page');else B[i].removeAttribute('aria-current');B[i].classList.toggle('lv',k==='matchs'&&lv);if(on)document.getElementById('bnav').style.setProperty('--k',i);}}
+/* « sans » : aucun onglet choisi (page Tous, ou un joueur ouvert depuis elle), donc pas de palet */
+function vBas(){var lv=vDir(),n=document.getElementById('bnav'),B=document.querySelectorAll('#bnav [data-bn]'),y=0;for(var i=0;i<B.length;i++){var k=B[i].getAttribute('data-bn'),on=k===NV.t;B[i].classList.toggle('on',on);if(on)B[i].setAttribute('aria-current','page');else B[i].removeAttribute('aria-current');B[i].classList.toggle('lv',k==='matchs'&&lv);if(on){y=1;n.style.setProperty('--k',i);}}n.classList.toggle('sans',!y);}
 function vPanne(){var n=document.getElementById('net');if(!n)return;var ko=XF||LG==='nhl'?netFail>=3:kFail>=3;n.hidden=!ko;}
 
 /* ---------- Matchs : un jour, une ligne par match ---------- */
@@ -298,7 +302,7 @@ return '<h1>Plus</h1><ul class="mul">'+L('ticket','Mon ticket','Compose un pari 
 '<h2>Réglages</h2><ul class="mul">'+vLi('data-calme="1" role="switch" aria-checked="'+c+'"','','Mode fluide','Moins d’animations, pour un téléphone lent','<span class="mint'+(c?' on':'')+'"></span>')+vLi('data-reload="1"','','Actualiser le site','','')+'</ul><p class="mg mb">'+(XF?'Hockey et basket':LG==='nba'?'Hockey et foot':'Basket et foot')+' : touche le nom de la ligue, tout en haut.</p>';}
 
 /* ---------- une seule fonction qui dessine la page demandee ---------- */
-function rVue(v){return v==='matchs'?rJours():v==='match'?rMatch():v==='tips'?rTips():v==='tous'?rTous():v==='ticket'?rTicket():v==='recu'?rRecu():v==='bilan'?rBilan():v==='plus'?rPlus():v==='mes'?rMes():v==='fiab'?rFiab():null;}
+function rVue(v){return v==='jour'?rJour():v==='matchs'?rJours():v==='match'?rMatch():v==='tips'?rTips():v==='tous'?rTous():v==='ticket'?rTicket():v==='recu'?rRecu():v==='bilan'?rBilan():v==='plus'?rPlus():v==='mes'?rMes():v==='fiab'?rFiab():null;}
 /* redessine sans bouger ce qu'on est en train de lire */
 function vPose(c,h,anim){h=typo(h);if(!anim&&c._h===h&&c._v===NV.v&&c.firstChild)return;var j=c.querySelector('.mjrs'),x=j?j.scrollLeft:0,a=document.activeElement,B=null,i=-1,n=0;
 if(!anim&&a&&a!==document.body&&c.contains(a)){B=c.querySelectorAll('button,a,input,summary');n=B.length;for(i=n-1;i>=0;i--)if(B[i]===a)break;}
@@ -317,9 +321,9 @@ if(t.closest('[data-ov]')){ovClose();return;}
 if((b=t.closest('#bnav [data-bn]'))){navTo(b.getAttribute('data-bn'));return;}
 if(t.closest('[data-ret]')){navRet();return;}
 if(t.closest('[data-lgs]')){vLigues();return;}
-if((b=t.closest('[data-lgv]'))){if(b.getAttribute('data-lgv')===LG)ovClose();else setLeague(b.getAttribute('data-lgv'));return;}
+if((b=t.closest('[data-lgv]'))){if(b.getAttribute('data-lgv')===LG&&NV.v!=='jour')ovClose();else setLeague(b.getAttribute('data-lgv'));return;}
 if((b=t.closest('[data-lgf]'))){try{localStorage.setItem('ftlg',b.getAttribute('data-lgf'));}catch(er){}return;}
-if((b=t.closest('[data-lgh]'))){try{localStorage.setItem('lg',b.getAttribute('data-lgh'));}catch(er){}return;}
+if((b=t.closest('[data-lgh]'))){jrChoix(0);try{localStorage.setItem('lg',b.getAttribute('data-lgh'));}catch(er){}return;}
 if(t.closest('#sxo')){sxOuvre();return;}
 if(t.closest('#accb')){navTo('paris');return;}
 if((b=t.closest('[data-fic]'))){navTo('joueurs',vCle('p',b.getAttribute('data-fic'),b));return;}

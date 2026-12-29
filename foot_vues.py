@@ -36,7 +36,7 @@ function vDir(){return !!(LV&&(LV.m||[]).some(function(c){return c.st==='in'&&c.
 function vTeinte(){var o=(S.cj||{})[LG],q=VDEF[LG]||VDEF.l1,c1=q[0],c2=q[1];if(o){c1=vCo(o.eq);c2=clair(c1)?fonce(c1,.3):fonce(c1,.45);if(c1==='#eceff3')c2='#17305a';}teinte(c1,c2,'',!!o&&NV.v==='matchs');}
 function vClT(){return lgCn(LG)?'Tableau de la coupe':'Classement';}
 function vLigues(){var b=function(l){return '<button data-lgv="'+l.id+'" class="'+(l.id===LG?'on':'')+'" aria-pressed="'+(l.id===LG)+'">'+esc(fNom(l.id))+'</button>';},C=LGS.filter(function(l){return !l.eu&&!l.cn;}),E=LGS.filter(function(l){return l.eu||l.cn;});
-feu(vHd('Choisir une ligue')+'<h2>Championnats</h2><div class="mlgs">'+C.map(b).join('')+'</div><h2>Coupes</h2><div class="mlgs">'+E.map(b).join('')+'</div>'+(S.hk?'<h2>Hockey</h2><div class="mlgs">'+[['nhl','NHL'],['khl','KHL'],['liiga','Liiga']].map(function(z){return '<a href="'+esc(S.hk)+'" data-lgh="'+z[0]+'">'+z[1]+'</a>';}).join('')+'</div><h2>Basket</h2><div class="mlgs"><a href="'+esc(S.hk)+'" data-lgh="nba">NBA</a></div>':''),'Choisir une ligue');}
+feu(vHd('Choisir une ligue')+(S.hk?vTous():'')+'<h2>Championnats</h2><div class="mlgs">'+C.map(b).join('')+'</div><h2>Coupes</h2><div class="mlgs">'+E.map(b).join('')+'</div>'+(S.hk?'<h2>Hockey</h2><div class="mlgs">'+[['nhl','NHL'],['khl','KHL'],['liiga','Liiga']].map(function(z){return '<a href="'+esc(S.hk)+'" data-lgh="'+z[0]+'">'+z[1]+'</a>';}).join('')+'</div><h2>Basket</h2><div class="mlgs"><a href="'+esc(S.hk)+'" data-lgh="nba">NBA</a></div>':''),'Choisir une ligue');}
 function navDraw(y,k){VAN=k||'anim';var s=NV,x=s.x||{};if(s.lg!==LG||!navDraw.ok){navDraw.ok=1;setLg(s.lg);}vue=s.v;selTeam=s.v==='equipes'?(x.t||null):null;selPl=s.v==='joueurs'?(x.p||null):null;render(true);try{window.scrollTo(0,y||0);}catch(e){}}
 /* appele par les alertes, les favoris et les liens de la page */
 function navGo(lg,v,k,x,d){v=v==='classement'?'class':(v==='accueil'||v==='avenir'||v==='live'?'matchs':v);var o={};if(!LGN[lg]||LGN[lg].fd)lg=LG;if(lg!==LG)o.l=lg;
@@ -190,11 +190,11 @@ function sxRes(q){var r=sxFind(q),h='';if(!PIDX)loadPidx();else if(r)phDem(r.P.s
 if(!r){var B=(PIDX||[]).filter(function(p){return p[2]===LG;}).sort(function(a,b){return b[6]-a[6];}).slice(0,6);return B.length?'<div class="sx-h">Meilleurs buteurs, '+esc(fNom(LG))+'</div>'+B.map(function(p){return sxJ(p);}).join(''):'<div class="sx-e">Tape le nom d’un joueur ou d’une équipe.</div>';}
 if(r.T.length)h+='<div class="sx-h">Équipes</div>'+r.T.slice(0,5).map(function(x){return sxIt('t',x.lg+'|'+x.c,vCar(x.c),sxHl(x.t.nom||x.c,q),esc(fNom(x.lg)));}).join('');
 if(!PIDX)h+='<div class="sx-e ld">Chargement de la liste des joueurs…</div>';else if(r.P.length)h+='<div class="sx-h">Joueurs</div>'+r.P.slice(0,12).map(function(x){return sxJ(x.p,q);}).join('')+(r.P.length>12?'<div class="sx-e">Continue à taper pour affiner…</div>':'');
-return h&&(r.T.length||!PIDX||r.P.length)?h:'<div class="sx-e">Aucun joueur ni aucune équipe ne correspond à « '+esc(q)+' ».</div>';}
+var ok=r.T.length||!PIDX||r.P.length,a=S.hk?jrAutres(q,!ok):'';return ok||a?h+a:'<div class="sx-e">Aucun joueur ni aucune équipe ne correspond à « '+esc(q)+' ».</div>';}
 function sxShow(){var d=document.getElementById('sxdd'),q=document.getElementById('q');if(d&&q)d.innerHTML='<div class="sx-res">'+sxRes(q.value)+'</div>';}
 function sxOuvre(){var b=document.getElementById('sx'),q=document.getElementById('q');ovOpen(function(){b.hidden=true;q.blur();ovBloque(0);});q.value='';b.hidden=false;ovBloque(1);sxShow();q.focus();}
 function sxRefresh(){var b=document.getElementById('sx');if(b&&!b.hidden)sxShow();}
-function sxPick(k,v){var p=String(v).split('|');navGo(p[0],k==='t'?'equipes':'joueurs',k,p[1]);}
+function sxPick(k,v){if(k==='j'){jrPick(v);return;}var p=String(v).split('|');navGo(p[0],k==='t'?'equipes':'joueurs',k,p[1]);}
 function sxWire(){var q=document.getElementById('q'),d=document.getElementById('sxdd');q.addEventListener('input',sxShow);q.addEventListener('keydown',function(e){if(e.key!=='Enter')return;var f=d.querySelector('.sx-i');if(f&&q.value.trim())sxPick(f.getAttribute('data-sx'),f.getAttribute('data-v'));});
 d.addEventListener('mousedown',function(e){e.preventDefault();});d.addEventListener('click',function(e){var i=e.target.closest('.sx-i');if(i){e.stopPropagation();sxPick(i.getAttribute('data-sx'),i.getAttribute('data-v'));}});}
 

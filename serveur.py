@@ -1886,6 +1886,9 @@ try: import demandes        # « Demande a l'admin » : le chat avec l'admin
 except ImportError: demandes=None
 try: import pepites as recap_pep      # les pepites qui passent : recapitulatif et % de reussite
 except ImportError: recap_pep=None
+try: import jour            # aujourd'hui : tous les sports sur une page, et la recherche partout
+except Exception as _e:
+    jour=None; print("Page Aujourd'hui indisponible (jour.py) :",_e)
 try: import envoi           # envoyer un ticket a un pote : lien court, apercu, page du pote
 except ImportError: envoi=None
 try: import cartes          # le style « les cartes » : polices, couleurs des equipes, carte du jour
@@ -5527,7 +5530,7 @@ def donnees_texte(lg,D,vx=0):
         return json.dumps(o,ensure_ascii=True).encode("utf-8")
     return rapide.pret("data "+lg,_refs(D,vx),go)
 def page_texte(D,vx=0):
-    return rapide.pret("page nhl",_refs(D,vx),lambda: page_html(dict(D,vieux=1) if vx else D).encode("utf-8"))
+    return rapide.pret("page nhl",_refs(D,vx),lambda: page_html(dict(D,vieux=1) if vx else D,plus=jour.bloc() if jour is not None else "").encode("utf-8"))
 def lire_et_ecrire(lg,lire):
     """Pour le robot : lit les donnees d'une ligue, puis prepare les textes. Le visiteur suivant n'attend ni l'un ni l'autre."""
     def go():
@@ -5752,6 +5755,12 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/khl/diag.json"):
             dd=json.dumps(khl_diag_cached("force=1" in self.path and force_ok("khl")), ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
+        if self.path.split("?",1)[0]=="/jour.json":      # tous les sports sur une page
+            return self._out(json.dumps(jour.payload() if jour is not None else {"ok":False},ensure_ascii=True,separators=(",",":")),"application/json; charset=utf-8")
+        if self.path.split("?",1)[0]=="/cherche.json":   # un joueur ou une equipe, dans tous les sports
+            q_=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
+            r_=jour.cherche(q_.get("q",[""])[0],q_.get("sauf",[""])[0]) if jour is not None else {"ok":False}
+            return self._out(json.dumps(r_,ensure_ascii=True,separators=(",",":")),"application/json; charset=utf-8",cache="no-store" if r_.get("att") or not r_.get("ok") else "private, max-age=300")
         if self.path.startswith("/avenir.json"):
             avd=avenir_cached(); vx=rapide.vieux(_av["t"],_av["ttl"])
             dd=rapide.pret("avenir",(avd,vx),lambda: json.dumps(dict({"ok":avd is not None,"days":avd or []},**({"vieux":1} if vx else {})), ensure_ascii=True).encode("utf-8"))
@@ -5954,6 +5963,39 @@ def ev_res(L):
     if FOOT is not None and not all(H_): R.update(carnet.regle([c for c,h in zip(C,H_) if not h],FOOT._nuit_prono,FOOT._fpr_jambes,FOOT._res_pari))
     return [R.get(c) for c in C]
 if envoi is not None: envoi.init(db=DB,connu=ev_connu,tete=ev_tete,res=ev_res,limite=rl_count,ajoute=rl_add,ip=client_ip)
+# ---- aujourd'hui, tous les sports sur une page (jour.py) : les pronos deja prets, et la liste des joueurs pour chercher partout ----
+def jr_pronos(lg):
+    """Les pronos deja prets d'un sport, sans rien recalculer. Juste apres un demarrage : ceux enregistres avant l'arret."""
+    if lg=="foot": return FOOT.jr_pronos() if FOOT is not None else []
+    if {"nhl":lambda: _cache["d"],"khl":lambda: _kc["d"],"liiga":lambda: liiga is not None and liiga._lc["d"],"nba":lambda: nba is not None and nba._lc["d"]}[lg]() in (None,False): return []      # donnees de la ligue pas encore lues : on ne saurait pas nommer les joueurs
+    if _prx[lg]["d"]: return [_prx[lg]["d"]]
+    j=(datetime.now(FUSEAU)-timedelta(hours=5)).strftime("%Y-%m-%d")
+    return [d for d in (_jl(r[0]) for r in DB.q("SELECT data FROM prono WHERE lg=? AND night>=? ORDER BY night LIMIT 2",(lg,j),"all") or []) if d]
+_jrb={}
+def jr_bilan(lg):
+    """Le bilan d'un sport, relu au plus tous les quarts d'heure (il relit toutes les soirees gardees)."""
+    if lg=="foot" and FOOT is None: return None
+    v=_jrb.get(lg)
+    if v and time.time()-v[0]<900: return v[1]
+    d=FOOT.fpr_bilan() if lg=="foot" else pr_bilan(lg); _jrb[lg]=(time.time(),d); return d
+def jr_liste():
+    """Toutes les equipes et tous les joueurs deja connus du site : (sport, ligue, p ou t, numero, nom, ligne du dessous, photo, logo, couleur, importance)."""
+    for lg,nom in (("nhl","NHL"),("khl","KHL"),("liiga","Liiga"),("nba","NBA")):
+        D={"nhl":lambda: _cache["d"],"khl":lambda: (_kc["d"] or {}).get("K"),"liiga":lambda: liiga._lc["d"] if liiga is not None else None,"nba":lambda: nba._lc["d"] if nba is not None else None}[lg]() or {}
+        E=D.get("eq") or {}; C=(cartes.COUL if cartes is not None else {}).get(lg) or {}; top={}
+        for k in ("poi","but","pas"):
+            for i,p in enumerate((D.get(k) or [])[:20]): top[str(p.get("id"))]=max(top.get(str(p.get("id")),0),0.9-i*0.02)
+        for c,t in E.items(): yield (lg,lg,"t",str(c),t.get("nom") or str(c),"Équipe de "+nom,"",t.get("logo") or "",C.get(c) or "#2b2a55",0.95)
+        for p in ([p for v in list(_ros.values()) for p in v[1]] if lg=="nhl" else list(fiches_ligue(lg).values())):
+            i=str(p.get("id") or ""); c=p.get("t"); t=E.get(c) or {}
+            if i and p.get("n"): yield (lg,lg,"p",i,p["n"],(t.get("nom") or str(c or ""))+", "+nom,CJ_VISAGE%i if lg=="nhl" else str(p.get("ph") or ""),t.get("logo") or "",C.get(c) or "#2b2a55",top.get(i,0))
+    if FOOT is not None: yield from FOOT.jr_liste()
+def jr_photos(L):
+    """Les photos des joueurs de foot trouves (les autres sont deja dans la liste)."""
+    F=[z for z in L if z[1]=="foot"]
+    if not F or FOOT is None: return {}
+    P=FOOT.photos_pour([z[4] for z in F]); return {(z[2],z[4]):("/foot/"+P[z[4]] if P[z[4]].startswith("ph/") else P[z[4]]) for z in F if P.get(z[4])}
+if jour is not None: jour.init(pronos=jr_pronos,bilan=jr_bilan,pari=envoi._pari if envoi is not None else (lambda z: None),sec=envoi._sec if envoi is not None else (lambda u: 0),fuseau=FUSEAU,liste=jr_liste,photos=jr_photos,kv_get=lambda k:(_kv_get(k) or (None,))[0],kv_set=_kv_set)
 def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or _nba_live() or (FOOT is not None and FOOT.al_en_cours())
 if alertes is not None:
     alertes.veille.init(pari=envoi._pari if envoi is not None else (lambda z: None),res=ev_res,nba=al_nba,sec=envoi._sec if envoi is not None else (lambda u: 0))
@@ -6096,6 +6138,7 @@ try:
         ("Photos légères",photos_legeres,600,35),
         ("Pages foot prêtes",lambda: FOOT.pages_pretes(),lambda: FOOT.pages_pretes_pas(),40),
         ("Carte du jour",(lambda: [cartes.carte(x) for x in ("nhl","khl","liiga","nba")] if cartes is not None else None),240,170),
+        ("Page Aujourd'hui (tous les sports)",(jour.tour if jour is not None else (lambda: None)),150,50),
         ("Alertes des joueurs suivis",(alertes.tour if alertes is not None else (lambda: None)),(alertes.pas if alertes is not None else 3600),110),
     ])
 except ImportError:

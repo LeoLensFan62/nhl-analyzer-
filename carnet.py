@@ -98,12 +98,13 @@ function caQui(n){n=n||null;if(n===CA.moi)return;CA.moi=n;CA.sv=0;if(n)caSync();
 function caMoi(){if(CAS==='h'&&typeof ME!=='undefined'){if(meLoaded)caQui(ME&&ME.name);return;}if(CA.t&&Date.now()-CA.t<300000)return;CA.t=Date.now();api('/api/me').then(function(d){caQui(d&&d.ok&&d.user&&d.user.name);}).catch(function(){});}
 function caPose(b){b.u=Math.max(Date.now(),(b.u||0)+1);caFus([b]);caMet();caEnv([b]);caRe();}
 /* les paris du site se reglent tout seuls apres les matchs */
-function caRegle(){var A=CA.b.filter(function(b){return !b.x&&!b.r&&b.ks&&b.ks.length&&b.s===CAS&&b.d<=caJour();}).slice(0,12);if(!A.length)return;var K=[];A.forEach(function(b){b.ks.forEach(function(k){k=b.lg+'|'+b.d+'|'+k.split('#')[0];if(K.indexOf(k)<0)K.push(k);});});
+/* s : 'h' (hockey, NBA) ou 'f' (foot) ; un pari peut etre note depuis la page de l'autre sport */
+function caRegle(s){s=s||CAS;var A=CA.b.filter(function(b){return !b.x&&!b.r&&b.ks&&b.ks.length&&b.s===s&&b.d<=caJour();}).slice(0,12);if(!A.length)return;var K=[];A.forEach(function(b){b.ks.forEach(function(k){k=b.lg+'|'+b.d+'|'+k.split('#')[0];if(K.indexOf(k)<0)K.push(k);});});
 /* 60 paris au plus par demande : on rassemble les reponses, puis on juge */
 var J={},at=0;function fini(){if(--at)return;var d={r:J};A.forEach(function(b){var R=b.ks.map(function(k){return d.r[b.lg+'|'+b.d+'|'+k.split('#')[0]]||'';});
 if(R.indexOf('p')>=0)b.r='p';else if(R.indexOf('')>=0)return;else if(R.every(function(r){return r==='r';}))b.r='r';else{b.r='g';b.ks.forEach(function(k,j){var c=+k.split('#')[1]||1;if(R[j]==='r'&&c>1)b.c=Math.max(1,Math.round(100*b.c/c)/100);});}
 caPose(b);});}
-for(var i=0;i<K.length;i+=60){at++;api((CAS==='f'?'/foot':'')+'/api/regle',{k:K.slice(i,i+60)}).then(function(d){if(d&&d.ok&&d.r)Object.assign(J,d.r);fini();}).catch(fini);}}
+for(var i=0;i<K.length;i+=60){at++;api((s==='f'?'/foot':'')+'/api/regle',{k:K.slice(i,i+60)}).then(function(d){if(d&&d.ok&&d.r)Object.assign(J,d.r);fini();}).catch(fini);}}
 /* bouton « Je l'ai joué » sous les paris et les tickets */
 function caCle(x){return x.mid+'|'+x.pid+'|'+x.k+'#'+x.c;}
 function caBtn(o){if(!o||o.r)return '';var L=o.legs||[o],id='j'+(o.legs?L.map(caCle).join('+'):caCle(o)),deja=CA.b.some(function(b){return !b.x&&b.ks&&b.ks.join('+')===id.slice(1);});CAJ[id]=o;
@@ -126,7 +127,8 @@ if(d&&!/^\d{4}-\d\d-\d\d$/.test(d.value)){er.textContent='Choisis le jour.';retu
 if(n)b.n=n.value.trim();if(d)b.d=d.value;b.m=m;b.c=c;b.r=f._r;caFerme();caPose(b);});
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;if(t.id==='caf')return caFerme();var x;
 if((x=t.closest('[data-cajo]'))){e.stopPropagation();var id=x.getAttribute('data-cajo'),o=CAJ[id];if(!o)return;var k=id.slice(1),v=CA.b.filter(function(b){return !b.x&&b.ks&&b.ks.join('+')===k;})[0];if(v)return caOuvre(JSON.parse(JSON.stringify(v)));
-var L=o.legs||[o];return caOuvre({i:caId(),d:(PRO&&PRO.night)||caJour(),n:o.legs?'Ticket '+L.length+' joueurs : '+L.map(function(l){return l.n;}).join(', '):caNom(o)+' ('+(o.eq&&o.opp?prTx(prMatch(o)):'')+')',c:o.c,s:CAS,lg:(PRO&&PRO.lg)||(CAS==='f'?'foot':'nhl'),ks:L.map(caCle)},1);}
+var L=o.legs||[o];if(o.w&&typeof o.s==='string')return caOuvre({i:caId(),d:o.d,n:o.n+' : '+o.w+' ('+o.A+' – '+o.B+')',c:o.c,s:o.s==='foot'?'f':'h',lg:o.s==='foot'?'foot':o.lg,ks:[caCle(o)]},1);
+return caOuvre({i:caId(),d:(PRO&&PRO.night)||caJour(),n:o.legs?'Ticket '+L.length+' joueurs : '+L.map(function(l){return l.n;}).join(', '):caNom(o)+' ('+(o.eq&&o.opp?prTx(prMatch(o)):'')+')',c:o.c,s:CAS,lg:(PRO&&PRO.lg)||(CAS==='f'?'foot':'nhl'),ks:L.map(caCle)},1);}
 if(t.closest('[data-can]'))return caOuvre({i:caId(),s:CAS},1);
 if((x=t.closest('[data-cai]'))){var q=CA.b.filter(function(b){return b.i===x.getAttribute('data-cai');})[0];if(q)caOuvre(JSON.parse(JSON.stringify(q)));return;}
 var f=document.getElementById('caf');if(!f)return;if((x=t.closest('[data-car]'))){f._r=x.getAttribute('data-car');[].forEach.call(f.querySelectorAll('[data-car]'),function(z){z.className=z===x?'on':'';});return;}
@@ -136,7 +138,7 @@ function caId(){CAN++;return Date.now().toString(36)+Math.random().toString(36).
 function prTx(h){var d=document.createElement('div');d.innerHTML=h;return d.textContent.replace(/\s+/g,' ').trim();}
 function caLg(b){var g=caGain(b),p=String(b.d).split('-');return '<button class="ca-i" data-cai="'+esc(b.i)+'"><span class="ca-in"><b>'+esc(b.n)+'</b><small>'+p[2]+'/'+p[1]+' &middot; '+(b.s==='f'?'foot':(b.lg==='nba'?'basket':'hockey'))+' &middot; '+caE(b.m)+' à '+(+b.c).toFixed(2).replace('.',',')+'</small></span><span class="ca-ir '+(b.r==='g'?'up':'')+'">'+(b.r?(b.r==='r'?'remboursé':caS(g)):'en attente')+'</span></button>';}
 /* la rubrique dans la page Pronos */
-function caHtml(){setTimeout(caMoi,0);if(!CA.rt||Date.now()-CA.rt>300000){CA.rt=Date.now();setTimeout(caRegle,300);}var L=caVis(),T=caTot(L),mo=caJour().slice(0,7),M=caTot(L.filter(function(b){return b.d.slice(0,7)===mo;}));
+function caHtml(){setTimeout(caMoi,0);if(!CA.rt||Date.now()-CA.rt>300000){CA.rt=Date.now();setTimeout(function(){caRegle(CAS);caRegle(CAS==='f'?'h':'f');},300);}var L=caVis(),T=caTot(L),mo=caJour().slice(0,7),M=caTot(L.filter(function(b){return b.d.slice(0,7)===mo;}));
 var h='<h2 id="ca-h">Mes vrais paris</h2><div class="card ca-c">';
 if(!L.length)h+='<div class="ca-v"><b>Note ce que tu joues vraiment</b><span>Le site fait les comptes pour toi : ce que tu as misé, ce que tu as récupéré. Touche «&nbsp;Je l’ai joué&nbsp;» sous un pari, ou écris-le toi-même.</span></div>';
 else{h+='<div class="ca-k"><div><small>Résultat</small><b class="'+(T.g>0?'up':'')+'">'+(T.n?caS(T.g):'&ndash;')+'</b></div><div><small>Misé</small><b>'+caE(T.m)+'</b></div><div><small>Gagnés</small><b>'+T.ok+' sur '+T.n+'</b></div></div>'+

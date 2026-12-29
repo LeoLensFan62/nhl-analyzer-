@@ -162,7 +162,7 @@ if(pnBou){pnBou=0;b.classList.remove('bou');void b.offsetWidth;b.classList.add('
 function pnCompte(el,p){var a=PNP,t0=0,f=pnPc(p);PNP=p;if(!el||a==null||Math.abs(a-p)<.005||document.body.classList.contains('calme')||(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches))return;
 el.textContent=pnPc(a);function pas(t){if(!el.isConnected)return;if(!t0)t0=t;var k=Math.min(1,(t-t0)/320);k=1-Math.pow(1-k,3);el.textContent=k>=1?f:pnPc(a+(p-a)*k);if(k<1)requestAnimationFrame(pas);}requestAnimationFrame(pas);setTimeout(function(){if(el.isConnected)el.textContent=f;},420);}
 function pnSync(){pnBar();[].forEach.call(document.querySelectorAll('[data-pn]'),function(b){var o=pnA(b.getAttribute('data-pn'));if(b.classList.contains('on')!==o){b.classList.toggle('on',o);b.setAttribute('aria-pressed',o);}});
-[].forEach.call(document.querySelectorAll('[data-pnl]'),function(b){b.innerHTML=pnDans(b.getAttribute('data-pnl'));});if(document.querySelector('#feu .pn-s'))pnFeu();}
+[].forEach.call(document.querySelectorAll('[data-pnl]'),function(b){b.innerHTML=pnDans(b.getAttribute('data-pnl'));});if(document.querySelector('#feu .pn-s'))pnFeu();if(NV.v==='jour')prRe();}
 
 /* ---------- le ticket ouvert ---------- */
 function pnGros(p,sous){var v=pnNiv(p);return '<div class="pn-g '+v[0]+'"><b class="pn-p"><span>'+pnPh(p)+'</span><i>%</i></b><div><b>'+v[1]+'</b><span>'+pnFois(p)+(sous||'')+'</span></div></div>';}
@@ -285,7 +285,7 @@ setTimeout(function(){pnMaj();pnBar();if(PNT.some(function(T){return T.L.some(fu
 
 # tout a la fin du script : la page a ete dessinee avant que le ticket soit lu, on la redessine
 FIN = r'''
-if(NV.v==='recu'||NV.v==='ticket')navDraw(YS[NV.i]||0);
+if(NV.v==='recu'||NV.v==='ticket'||NV.v==='jour')navDraw(YS[NV.i]||0);
 '''
 
 CSS = r'''

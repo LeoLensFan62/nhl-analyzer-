@@ -5162,6 +5162,26 @@ def al_absent(f):
         if S and S.get("flag") == "susp": return ("susp", "Il a pris un carton rouge (" + qui + ").")
         return None
     return None
+# ---- aujourd'hui, tous les sports (jour.py) ----
+def jr_pronos():
+    """Les pronos deja prets, sans rien recalculer. Juste apres un demarrage : ceux enregistres avant l'arret."""
+    if _fprx["d"]: return [_fprx["d"]]
+    if not all(E[lg].sync.get("init") or len(E[lg].m) >= 30 for lg in LG_IDS): return []
+    return [d for d in (_jl(r[0]) for r in DB.q("SELECT data FROM ft_prono WHERE lg=? AND night>=? ORDER BY night LIMIT 2", (FPR_LG, aujourdhui()), "all") or []) if d]
+def jr_liste():
+    """Tous les clubs et tous les joueurs, une seule fois chacun (leur championnat d'abord, sinon leur coupe), pour la recherche partout."""
+    vu = set(); J = {}
+    for lg in LG_DOM + LG_EU:
+        for t in index(lg)["teams"] or E[lg].eq:
+            e = E[lg].eq.get(t)
+            if not e or t in vu: continue
+            vu.add(t); yield ("foot", lg, "t", str(t), e.get("nom") or e.get("court") or "?", "Club, " + LIGUES[lg]["nom"], "", e.get("logo") or "", _ev_coul(e.get("coul")), 0.95 if lg in ("l1", "liga", "pl", "bl", "sa") else 0.5)
+    for r in joueurs_index():
+        a = J.get(r[0]); c = (0 if r[2] in LG_DOM else 1, -r[8])
+        if a is None or c < a[0]: J[r[0]] = (c, r)
+    for c, r in J.values():
+        e = E[r[2]].eq.get(r[3]) or {}
+        yield ("foot", r[2], "p", str(r[0]), r[1], (e.get("nom") or r[4] or "?") + ", " + LIGUES[r[2]]["nom"], "", e.get("logo") or "", _ev_coul(e.get("coul")), min(0.9, (r[6] + r[7]) / 20.0))
 # ---- envoyer un ticket a un pote (envoi.py) ----
 def _ev_coul(c):
     """La couleur du club, comme dans les pages (fonction doux de cartes.py)."""
