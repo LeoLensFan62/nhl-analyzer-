@@ -79,6 +79,9 @@ def analyse(E,dom,ext,hid,aid,jour,an=None,rd=None,re=None,noms=None,off=None,sc
                 if p in l: break
                 mq+=1
             X.append({"id":p,"nom":(N.get(p) or (None,))[0] or (j or {}).get("nom") or "?","D":D,"pj":pj,"lb":lb,"la":la,"e":e,"ro":ro,"mq":mq,"of":bool(of),"ech":bool(j and j["t"]!=T[t]),"mj":j["s"][0] if j else 0,"f":E.force(p) if not of or E.lg=="khl" else 10.-(of[p][1] or 9)})
+        fb_,fa_=E.partage(C[t],[(x["pj"],x["lb"],x["la"]) for x in X],None if of or not H else sum(map(len,H))/len(H))      # Liiga : les joueurs, additionnes, collent a leur equipe
+        if (fb_,fa_)!=(1.,1.):
+            for x in X: x["lb"]*=fb_; x["la"]*=fa_; k_,b_,a_=x["e"][0]; x["e"][0]=(k_,b_*fb_,a_*fa_)
         g=lambda D,n: sorted([x for x in X if x["D"]==D][:n],key=lambda x:-x["f"]); fw,df=(g(0,14),g(1,8)) if of else (g(0,12),g(1,6))      # composition officielle (Liiga : jusqu'a 22 joueurs) : on les montre tous
         if len(fw)+len(df)<15: return None
         li=lambda x,i,n: (min(n,int(x["ro"][0]))-1) if E.lg=="liiga" and x["ro"][0] else min(i,n-1)
@@ -88,7 +91,7 @@ def analyse(E,dom,ext,hid,aid,jour,an=None,rd=None,re=None,noms=None,off=None,sc
         vus={x["id"] for x in X}; choisis={x["id"] for x in fw+df}; A=[x for x in X if x["id"] not in choisis]
         for p,z in N.items():      # dans l'effectif, mais pas vu recemment
             if p in vus: continue
-            lb,la,e,ro=E.joueur(p,z[1],C[t]); j=E.J.get(p); A.append({"id":p,"nom":z[0],"D":z[1],"pj":.05,"lb":lb,"la":la,"mq":len(H) if j and j["s"][0] else 0,"mj":j["s"][0] if j else 0})
+            lb,la,e,ro=E.joueur(p,z[1],C[t]); j=E.J.get(p); A.append({"id":p,"nom":z[0],"D":z[1],"pj":.05,"lb":lb*fb_,"la":la*fa_,"mq":len(H) if j and j["s"][0] else 0,"mj":j["s"][0] if j else 0})
         S[t]+=(A,)
     # victoire, puis ce que chaque chose lui apporte (en points de %)
     n0,n1=E.mu*math.exp(ch["at"]+ch["df"]),E.mu*math.exp(ca["at"]+ca["df"]); h=E.R["hb"]; q=1/(1+math.exp(-E.C[1]*K._lo(K.gagne(n0,n1)))); pas=[("nniv",q-.5)]; av=q

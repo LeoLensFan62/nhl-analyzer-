@@ -289,6 +289,11 @@ else{var a=0,g=0;TKA.concat(['tpp']).forEach(function(k){var b=B[k];if(b){a+=b.n
 h+='</div>'+(typeof CA!=='undefined'&&CA?caHtml():'')+'<h2>Pour vérifier</h2><ul class="mul">'+vLi('data-vv="fiab"','','Les % sont-ils justes ?','Ce que le site annonce, et ce qui arrive');
 if(P&&P.ok&&P.tb)h+=vLi('data-bi="tb"','','Pari par pari',XF?'Buteur, passeur, décisif : annoncé et arrivé':vMotJ()[2]);VBI.tb=function(){return (P.tbr?'':prRr(P))+prTb(P);};
 return h+vLn('/pepites'+(XF?'?foot':'')+(x?'#'+lg:''),'Toutes les pépites passées',XF?'Jour après jour':'Soir après soir')+'</ul>';}
+/* « Pari par pari » : le % annonce et ce qui est arrive, sur des matchs rejoues sans connaitre le resultat */
+function vTbr(P,ks,nom){var tb=P.tb||{};
+return '<h2>Ce que nos % donnent vraiment</h2><div class="card pr-tb"><div class="small" style="margin-top:0">Le site a <b>rejoué '+(XF?mil(P.tbr)+' matchs de la saison '+esc(P.tbs||''):'d’anciens matchs de '+({khl:'KHL',liiga:'Liiga',nba:'NBA'}[LG]||'NHL'))+'</b> sans connaître le résultat. Voici le % qu’il annonçait, et ce qui est vraiment arrivé.'+(XF?' Pour la passe et le décisif, seuls les titulaires comptent, comme sur les sites de paris.':'')+'</div>'+
+ks.map(function(k){return '<table class="vtb"><caption><span class="pr-mk mk'+k+'">'+esc(nom(k))+'</span></caption><tr><th>Annoncé</th><th>Arrivé</th><th>Cas</th></tr>'+tb[k].map(function(r){var d=r[3]-r[2];return '<tr><td>'+prP(r[2])+'&nbsp;%</td><td'+(d>=3?' class="up"':(d<=-3?' class="dn"':''))+'><b>'+prP(r[3])+'&nbsp;%</b></td><td>'+mil(r[4])+'</td></tr>';}).join('')+'</table>';}).join('')+
+'<div class="small">Plus les deux % se ressemblent, plus le site voit juste. Exemple : quand il annonce 34&nbsp;%, il faut que ça passe environ 34 fois sur 100.</div></div>';}
 var VBT={p:'Pronos du site',g:'Pépites',f:'Favoris',ts:'Tickets',tf:'Tickets',t:'Tickets',tb:'Pari par pari'};
 
 /* ---------- Plus ---------- */
@@ -348,6 +353,9 @@ try{if(localStorage.getItem('calme')==='1')document.body.classList.add('calme');
 document.addEventListener('pointerdown',function(e){var b=e.target&&e.target.closest&&e.target.closest('[data-lgv]'),l=b&&b.getAttribute('data-lgv');if(!l||l===LG)return;if(XF)loadData(l);else if(l!=='nhl'&&!KCACHE[l])kPre(l);},{passive:true});
 '''
 CSS = r"""
+.vtb{width:100%;margin-top:20px;border-collapse:collapse;table-layout:fixed;font-size:18px;font-variant-numeric:tabular-nums}.vtb caption{padding-bottom:2px;text-align:left}
+.vtb th{padding:4px 0;font-size:16px;font-weight:600;color:var(--muted);text-align:right}.vtb td{padding:7px 0;border-top:1px solid var(--line);text-align:right}.vtb th:first-child,.vtb td:first-child{text-align:left}
+.vtb td:last-child{color:var(--fg2)}.vtb .up b{color:var(--ok)}.vtb .dn b{color:var(--bad)}.vtb+.small{margin-top:18px}
 /* ---------- les pages ---------- */
 body{font-size:17px}
 h1,h2{font-family:var(--ft);font-weight:900;text-transform:uppercase;letter-spacing:0;color:var(--fg)}

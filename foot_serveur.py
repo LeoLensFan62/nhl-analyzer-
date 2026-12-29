@@ -3529,6 +3529,19 @@ def _sql_hors_petits():
     cn = ",".join("'%s'" % x for x in LG_IDS if est_cn(x))
     if not cn: return ""
     return " AND (lg NOT IN (" + cn + ")" + (" OR tid IN (" + ",".join("'%s'" % t for t in ids) + "))" if ids else ")")
+def _fnc_preuve():
+    """Nouveau calcul : {pari: {"tr": [[de, a, cas, annonce, arrive], ...]}}, mesure sur les matchs de la saison rejoues sans connaitre le resultat (None : ancien calcul)."""
+    return (FC.S.preuve or {}).get("k") if nc_ok() else None
+def _saison_txt(d):
+    """« 2026-12-21 » -> « 2026-27 »."""
+    try: an = int(str(d)[:4]) - (0 if int(str(d)[5:7]) >= 7 else 1); return "%d-%02d" % (an, (an + 1) % 100)
+    except Exception: return ""
+def _fnc_tranche(k, v):
+    """Ligne de la preuve pour ce type de pari et ce % : [de, a, cas, annonce, arrive] ou None."""
+    K_ = (_fnc_preuve() or {}).get(k) or {}
+    for z in K_.get("tf") or K_.get("tr") or []:
+        if z[0] <= v < z[1] or (z[1] >= 100 and v >= z[0]): return z
+    return None
 def fpr_calib():
     """Par type de pari et par tranche de % : [reussites, chances annoncees (somme), cas].
     Passeur et Buteur ou passeur : seulement les joueurs restes au moins 46 min (presque toujours les titulaires,
@@ -3552,7 +3565,9 @@ def fpr_calib():
     o.update(d=C, t=time.time())
     return C
 def fpr_tranches():
-    """Pour la page : par type de pari, ce que nos % de chaque tranche ont vraiment donne (30 cas suivis au moins)."""
+    """Pour la page : par type de pari, ce que nos % de chaque tranche ont vraiment donne (nouveau calcul : matchs rejoues ; ancien : 30 cas suivis au moins)."""
+    K_ = _fnc_preuve()
+    if K_: return {k: [[z[0], z[1], z[3], z[4], z[2]] for z in v.get("tr") or []] for k, v in K_.items()}
     C = fpr_calib(); out = {}
     for k, _f, _i, _lab in FPR_M:
         L = []
@@ -3734,6 +3749,7 @@ def fpr_reel_resume():
     return out
 def fpr_diag_rr():
     """Ligne du diagnostic : ce que disent les resultats reels (tout le foot)."""
+    if _fnc_preuve(): return "pas utilisé : avec le nouveau calcul, tout est déjà dans le %"
     c = _frr.get("d")
     if not c: return "pas encore calculé"
     M = c[1]; T = M.get("t") or {}
@@ -3749,6 +3765,7 @@ def fpr_diag_rr():
         P.append(s)
     return "%d cas suivis · " % M.get("n", 0) + " · ".join(P)
 # -- pourquoi ce joueur (phrases simples) --
+def _fmille(n): return "{:,}".format(int(n)).replace(",", "\u202f")
 def _fpr_why(p, k, i, R, cb, a_b, xg, pep):
     w = []
     if R and (R.get("n") or 0) >= 5:
@@ -3756,6 +3773,9 @@ def _fpr_why(p, k, i, R, cb, a_b, xg, pep):
         s = "Cette saison : %s dans %d de ses %d matchs (%d\u00a0%%)" % (FPR_VERBE[k], h, n, int(round(100.0 * h / n)))
         if R.get("n10", 0) >= 5: s += " · %d sur ses %d derniers" % (R["h10"][i], R["n10"])
         w.append(s)
+    z = _fnc_tranche(k, float((p.get("pr") or {}).get(k) or 0)) if p.get("pr") else None
+    if z and z[2] >= 100:
+        w.append("Sur %s cas de matchs rejoués où le site disait %s, c'est passé %d\u00a0%% du temps" % (_fmille(z[2]), "%d\u00a0%% ou plus" % z[0] if z[1] >= 100 else "%d à %d\u00a0%%" % (z[0], z[1]), int(round(z[4]))))
     if cb and cb[2] >= 30:
         w.append("Nos %% de %d à %d\u00a0%% en « %s » ont passé %d\u00a0%% du temps (%d cas suivis)" % (a_b[0], min(a_b[1], 100), FPR_LAB[k], int(round(100.0 * cb[0] / cb[2])), cb[2]))
     if p.get("off") == 1: w.append("Titulaire dans la composition officielle")
@@ -4071,8 +4091,9 @@ def _fub_paie(m, r, M):
 def fpr_candidats(J, now=None):
     """Tous les paris possibles du jour (matchs pas encore commences), avec chance estimee et cote (Unibet ou estimee)."""
     now = now or maintenant()
-    C = fpr_calib()
-    RM = fpr_reel(); Qr = RM.get("Q") or dict(Q_DEF)      # resultats reels (ce qui passe vraiment)
+    neuf = _fnc_preuve() is not None          # nouveau calcul : le % est deja juste (verifie sur des matchs rejoues), aucune correction a chercher dans le suivi
+    C = {k: [[0, 0.0, 0] for _ in FPR_BANDES] for k, _f, _i, _l in FPR_M} if neuf else fpr_calib()
+    RM = {} if neuf else fpr_reel(); Qr = RM.get("Q") or dict(Q_DEF)      # resultats reels (ce qui passe vraiment)
     try: MK = fpr_bilan().get("mk") or {}
     except Exception as e:
         print("pronostics foot bilan KO", e); MK = {}
@@ -4148,6 +4169,8 @@ def fpr_candidats(J, now=None):
                         if tr: x["why"] = x["why"][:1] + [tr] + x["why"][1:4]
                         if abs(frr - 1) >= 0.005: x["rr"] = round(frr, 3)
                     if cb[2] >= 30: x["tb"] = [FPR_BANDES[j][0], min(FPR_BANDES[j][1], 100), round(100.0 * cb[0] / cb[2], 1), cb[2]]
+                    z_ = _fnc_tranche(k, pf) if PRX else None
+                    if z_: x["tb"] = [z_[0], min(z_[1], 100), z_[4], z_[2]]; x["tbr"] = 1      # tbr : mesure sur des matchs rejoues
                     if o is not None: x["ub"] = 1
                     if k in pk:       # la pepite du site : le petit % qui a une vraie occasion aujourd'hui
                         x["pep"] = 1; npp[1].add((pid, k))
@@ -4603,7 +4626,9 @@ def fpr_payload():
     try: B = fpr_bilan()
     except Exception as e:
         print("pronostics foot bilan KO", e); B = None
-    out = {"ok": res is not None, "lg": FPR_LG, "bil": {k: v for k, v in (B or {}).items() if k != "mk"}, "tb": safe(fpr_tranches) or {}, "lab": FPR_LAB, "rr": safe(fpr_reel_resume) or {"n": 0, "t": {}}}
+    out = {"ok": res is not None, "lg": FPR_LG, "bil": {k: v for k, v in (B or {}).items() if k != "mk"}, "tb": safe(fpr_tranches) or {}, "lab": FPR_LAB}
+    if _fnc_preuve(): out["tbr"] = int(FC.S.preuve.get("nm") or 1); out["tbs"] = _saison_txt(FC.S.preuve.get("jusq"))      # tranches mesurees sur ce nombre de matchs rejoues ; pas de « resultats reels » a part : tout est deja dans le %
+    else: out["rr"] = safe(fpr_reel_resume) or {"n": 0, "t": {}}
     if res is None: out["charge"] = 1
     if res:
         out.update({k: v for k, v in res.items()})

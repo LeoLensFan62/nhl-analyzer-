@@ -180,11 +180,13 @@ ks.forEach(function(k){var o=T[k];h+='<div class="pr-rrk"><div class="pr-tbt"><s
 (o.rates||[]).forEach(function(z){h+='<div class="pr-rrl rt"><i>&#9888;</i><span>'+prRrNom(z)+' rate souvent</span><b>'+z[1]+' sur '+z[2]+'</b><small>on l’annonçait à '+z[3]+'&nbsp;% en moyenne</small></div>';});
 h+='</div>';});
 return h+'<div class="small">&#9650; passe plus souvent qu’annoncé &middot; &#9660; moins souvent &middot; &#9889; passe sans qu’on l’attende. Le % : de combien la chance change, une fois tout le reste pris en compte.</div></div>';}
+function mil(n){return String(Math.round(+n||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'\u202f');}
 function prTb(P){var tb=P.tb||{},ks=['b','d','a','2','e','p'].filter(function(k){return tb[k]&&tb[k].length;});
+if(P.tbr&&ks.length)return vTbr(P,ks,function(k){return PRML[k];});
 var h='<h2>Ce que nos % donnent vraiment</h2><div class="card pr-tb"><div class="small" style="margin-top:0">Pour chaque type de pari : ce qu’ont vraiment donné les joueurs annoncés dans chaque tranche de %. C’est ce qui permet au site de préférer les % qui passent le plus souvent.</div>';
 if(!ks.length)return h+'<div class="pr-e">Le suivi démarre : il faut au moins 30 cas par tranche. Ce tableau se remplit tout seul, journée après journée.</div></div>';
 ks.forEach(function(k){h+='<div class="pr-tbk"><div class="pr-tbt"><span class="pr-mk mk'+k+'">'+esc(PRML[k])+'</span></div>'+tb[k].map(function(r){var d=r[3]-r[2],cl=d>=3?'up':(d<=-3?'dn':'eq');
-return '<div class="pr-tbr"><span class="pr-tba">'+r[0]+'&ndash;'+r[1]+'&nbsp;% annoncés</span><span class="pr-tbv '+cl+'"><b>'+prP(r[3])+'&nbsp;%</b> réels</span><small>'+r[4]+' cas</small></div>';}).join('')+'</div>';});
+return '<div class="pr-tbr"><span class="pr-tba">'+r[0]+'&ndash;'+r[1]+'&nbsp;% annoncés</span><span class="pr-tbv '+cl+'"><b>'+prP(r[3])+'&nbsp;%</b> réels</span><small class="pr-tbn">'+r[4]+' cas</small></div>';}).join('')+'</div>';});
 return h+'<div class="small">En vert : la tranche passe plus souvent qu’annoncé. En rouge : moins souvent. Le site en tient compte tout seul.</div></div>';}
 function prTkDc(t){var w=t[0]||0,r=t[1]||0,p=t[2]||0;return '<i class="pr-dc '+(w?'g':(r>=p?'p':'a'))+'">&#127903; '+w+'/'+p+' ticket'+(p>1?'s':'')+(r<p?' &hellip;':'')+'</i>';}
 function prVk(B){var V=B.vk||{};return ['db','v','dc','d'].filter(function(k){return V[k]&&V[k].n;}).map(function(k){var o=V[k];return '<div class="pr-bsr" style="padding-left:14px;opacity:.85"><span>&middot; '+PRVL[k]+'</span><b>'+o.g+'/'+o.n+'</b><em class="'+(o.gain>=0?'up':'dn')+'">'+(o.gain>=0?'+':'&minus;')+prE(Math.abs(o.gain))+'&nbsp;€</em></div>';}).join('');}

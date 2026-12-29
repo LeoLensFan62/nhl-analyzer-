@@ -8,7 +8,7 @@ from datetime import date
 VER=1
 # reglages appris (KHL : saison 2025/26, Liiga : saison 2025/26 ; verifies sur 2026/27)
 R={"khl":{"k":.005,"rs":.7,"hb":.06,"bb":0.,"wx":0.,"kg":40.,"ka":12.,"ks":2.,"d":.975,"dt":.85,"wt":.7,"rj":.6},
-   "liiga":{"k":.025,"rs":.75,"hb":.05,"bb":.03,"wx":.4,"kg":15.,"ka":14.,"d":.985,"rj":.8,"ex":.5}}
+   "liiga":{"k":.025,"rs":.75,"hb":.05,"bb":.03,"wx":.4,"kg":15.,"ka":14.,"d":.985,"rj":.8,"ex":.5,"sl":.75,"sq":.6,"pb":1.757}}      # sl, sq, pb : voir partage()
 MIN0={0:15.,1:17.}              # minutes par match quand on ne sait pas (attaquant, defenseur)
 GARDE=8                          # matchs gardes par equipe : qui jouait, et dans quel role
 def compresse(d): return base64.b64encode(zlib.compress(json.dumps(d,separators=(",",":"),ensure_ascii=False).encode("utf-8"),9)).decode("ascii")
@@ -40,15 +40,16 @@ class Memoire:
         s.m=[[.0115,.0165,.115],[.0034,.0115,.062]]      # KHL, par minute : buts, passes, tirs (attaquants, defenseurs)
         s.A=None                                          # A : petits arbres [buts, passes] qui precisent le niveau d'un joueur
         s.L={}; s.P={}                                    # L : Liiga, moyennes de chaque ligne ; P : chance de jouer selon les 3 derniers matchs
+        s.S=[1.,1.]                                       # S : Liiga, (buts, passes) attendus des joueurs alignes, additionnes, par rapport a ceux de leur equipe
     # ---- copie compacte
-    def export(s): return {"v":VER,"lg":s.lg,"an":s.an,"date":s.date,"nb":s.nb,"nf":s.nf,"mu":round(s.mu,5),"mx":round(s.mx,5),"C":s.C,"A":s.A,"m":[[round(x,7) for x in l] for l in s.m],"L":s.L,"P":s.P,"vus":s.vus[-150:],
+    def export(s): return {"v":VER,"lg":s.lg,"an":s.an,"date":s.date,"nb":s.nb,"nf":s.nf,"mu":round(s.mu,5),"mx":round(s.mx,5),"C":s.C,"A":s.A,"m":[[round(x,7) for x in l] for l in s.m],"L":s.L,"P":s.P,"S":[round(x,5) for x in s.S],"vus":s.vus[-150:],
         "E":{t:[round(e[0],5),round(e[1],5),e[2],e[3]] for t,e in s.E.items()},"H":s.H,
         "J":{p:[[round(x,4) if isinstance(x,float) else x for x in j["c"]],j["n"],j["D"],j["t"],j["d"],j["s"],j["nom"],j["h"]] for p,j in s.J.items()}}
     @classmethod
     def importe(c,d):
         s=c(d["lg"])
         for k in ("an","date","nb","nf","mu","mx","C","m","L","P","E","H"): setattr(s,k,d[k])
-        s.A=d.get("A")
+        s.A=d.get("A"); s.S=list(d.get("S") or (1.,1.))
         s.vus=list(d["vus"]); s.J={p:dict(zip(("c","n","D","t","d","s","nom","h"),j)) for p,j in d["J"].items()}; return s
     # ---- equipes
     def _saison(s,an):
@@ -86,6 +87,14 @@ class Memoire:
         return lb,la,e,rol
     def ingredients(s,j,D,lb,la,rol):
         z=j["s"]; n=z[0]; return [math.log(lb),math.log(la),rol[0] or 0,rol[1] or 0,math.log((z[1]/n+.1)/(lb+.1)),math.log((z[2]/n+.15)/(la+.15)),D,math.log1p(n)]
+    def partage(s,c,L,n=None):
+        """Liiga : les joueurs alignes, additionnes, ne doivent pas marquer plus que ce qu'on attend de leur equipe (depuis 2026/27, les equipes alignent
+        presque un joueur de plus : chacun joue un peu moins). Choisi sur 2024/25 et 2025/26, verifie sur 2026/27.
+        c : morceau de buts() ; L : [(chance de jouer, buts, passes)] ; n : combien de joueurs l'equipe aligne d'habitude. -> (x buts, x passes) pour chacun"""
+        r=s.R; t=sum(z[0] for z in L); o=[]
+        if "sq" not in r or t<10: return 1.,1.
+        for i,u in ((0,c["x"]),(1,c["x"]*r["pb"])): v=max(.3,sum(z[0]*z[1+i] for z in L)*(n or t)/t); q=s.S[i]; o.append(min(1.6,max(.6,(1/q)**r["sl"]*(u*q/v)**r["sq"])))
+        return tuple(o)
     # ---- apres un match
     def ajoute(s,an,jour,gid,h,a,gh,ga,P=None,xh=None,xa=None):
         """Un match fini. gh, ga : buts sans les tirs au but ; P : [(0 si equipe h sinon 1, numero, D, buts, passes, tirs ou None, minutes ou ligne, nom)] ou None."""
@@ -93,6 +102,10 @@ class Memoire:
         for t in (h,a): E.setdefault(t,[0.,0.,0,""])
         if P:
             s.nf+=1
+            for c_ in (0,1) if "sq" in r else ():      # Liiga : la somme des joueurs alignes, comparee a leur equipe (voir partage)
+                c=(ch,ca)[c_]; Z=[s.joueur(str(p[1]),p[2],c,p[6]) for p in P if p[0]==c_]
+                if len(Z)>=15:
+                    for i,u in ((0,c["x"]),(1,c["x"]*r["pb"])): s.S[i]+=.01*(sum(z[i] for z in Z)/u-s.S[i])
             for c_,p,D,g,ap,sh,tl,nom in P:
                 p=str(p); c=(ch,ca)[c_]; t=(h,a)[c_]; j=s.J.get(p)
                 if j is None: j=s.J[p]={"c":[0.,0.,0.,0.,None,1.,0.],"n":0,"D":D,"t":t,"d":"","s":[0,0,0,0,0],"nom":nom,"h":[]}

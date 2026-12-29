@@ -703,7 +703,6 @@ em.mk2{font-style:normal;color:#5b2bb0}
 .pr-tbv.up b{color:var(--ok)}
 .pr-tbv.dn b{color:var(--bad)}
 .pr-tbr small{text-align:right;font-size:16px;color:var(--muted)}
-.pr-tbr .pr-tbm{font-size:16px;white-space:nowrap}
 .pr-tbr .pr-tbn{white-space:nowrap}
 .pr-bg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .pr-bg>div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:var(--r2);background:var(--panel2);text-align:center}
