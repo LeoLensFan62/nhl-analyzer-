@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-#  MES JOUEURS ET LES ALERTES SUR LE TELEPHONE  -  hockey et foot
+#  MES JOUEURS ET LES ALERTES SUR LE TELEPHONE  -  hockey, basket et foot
 #
 #  - une etoile sur la fiche d'un joueur : il va dans « Mes joueurs » ;
-#  - alertes (si la personne les active) : « il a marque », « il ne joue pas ».
+#  - alertes (si la personne les active) : « il a marque », « il ne joue pas »,
+#    et ses tickets, suivis jusqu'au bout (voir veille.py).
 #  Rien a installer sur le serveur : la signature demandee par Google,
 #  Mozilla et Apple est faite ici, en Python pur. Le message lui-meme ne passe
 #  pas par eux : ils reveillent seulement le telephone, qui vient le lire ici.
 #  Aucun nom, aucune adresse e-mail, aucune adresse IP n'est garde : juste
-#  l'adresse de reveil donnee par le navigateur et la liste des joueurs suivis.
+#  l'adresse de reveil donnee par le navigateur, la liste des joueurs suivis et
+#  les paris des tickets en cours.
 # =====================================================================
 import base64, hashlib, hmac, json, os, re, secrets, threading, time, urllib.parse
 from datetime import datetime, timedelta, timezone
+import veille
 
 MAX_FAV = 30; MAX_TEL = 400
 NUIT = (0, 8)          # de minuit a 8 h : silence (sauf si la personne veut etre reveillee), puis un resume le matin
@@ -147,37 +150,39 @@ def api(h, b):
     """Toutes les demandes de la page : la cle, s'abonner, changer ses joueurs, se desabonner, lire ses messages."""
     q = b.get("q")
     if q == "cle": return {"ok": True, "cle": cle()["pub"], "ios": 1 if CONTACT else 0}
+    if q == "qui": return {"ok": True, "r": _qui(b.get("L"))}
     ep = b.get("ep")
     if not adresse_ok(ep): return {"ok": False, "err": "Ce navigateur ne permet pas les alertes."}
     if q == "lire":
         with _lk:
-            L = _MSG.pop(ep, None)
+            L = _MSG.pop(ep, None); L = L and ([m for m in L[:-1] if time.time() - m["q"] < 6 * 3600] + L[-1:])      # telephone eteint longtemps : pas les vieux messages
             if L: _DER[ep] = L[-1]
             elif _DER.get(ep): L = [dict(_DER[ep], re=1)]
         return {"ok": True, "m": L or []}
     if q == "fin": _oublier(ep); return {"ok": True}
-    if q == "etat": T = _tel().get(ep); return {"ok": True, "on": bool(T), "opt": (T or {}).get("opt") or {}}
+    if q == "etat": T = _tel().get(ep) or {}; return {"ok": True, "on": bool(T), "opt": T.get("opt") or {}, "tk": [t["i"] for t in T.get("tk") or []], "tf": T.get("tf") or []}
     if q != "abo": return {"ok": False, "err": "Demande inconnue."}
     if _apple(ep) and not CONTACT: return {"ok": False, "err": "Les alertes sur iPhone ne sont pas encore ouvertes."}
     o = b.get("opt") if isinstance(b.get("opt"), dict) else {}
+    tk = veille.recoit(_tel().get(ep) or {}, b["tk"]) if "tk" in b else None
     with _lk:
         T = _tel(); neuf = ep not in T
         if neuf and len(T) >= MAX_TEL: return {"ok": False, "err": "Trop de téléphones abonnés pour le moment."}
         v = T.get(ep) or {}; F = _favs(b.get("fav")); ids = {_id(f) for f in F}
-        T[ep] = {"fav": F, "opt": {"but": 0 if o.get("but") == 0 else 1, "abs": 0 if o.get("abs") == 0 else 1, "nuit": 1 if o.get("nuit") == 1 else 0},
-                 "abs": {k: x for k, x in (v.get("abs") or {}).items() if k in ids}, "mat": v.get("mat") or [], "o": ICI}
-        _garder(ep)
+        T[ep] = {"fav": F, "opt": {"but": 0 if o.get("but") == 0 else 1, "abs": 0 if o.get("abs") == 0 else 1, "nuit": 1 if o.get("nuit") == 1 else 0, "tk": 0 if o.get("tk") == 0 else 1},
+                 "abs": {k: x for k, x in (v.get("abs") or {}).items() if k in ids}, "mat": v.get("mat") or [], "o": ICI, "tk": v.get("tk") or [] if tk is None else tk, "tf": v.get("tf") or []}
+        _garder(ep); fini = T[ep]["tf"]; suit = [t["i"] for t in T[ep]["tk"]]
     if neuf:
-        dire(ep, "Les alertes marchent", "Tu seras prévenu pour les joueurs que tu suis.", "/", "essai")
+        dire(ep, "Les alertes marchent", "Ton téléphone suit maintenant tes tickets et tes joueurs.", "/", "essai")
         r = envoyer([ep]).get(ep)
         if r != "ok":
             _oublier(ep); return {"ok": False, "err": "Le service d'alertes de ton téléphone a refusé. Réessaie dans un moment."}
-    return {"ok": True, "on": True}
+    return {"ok": True, "on": True, "tk": suit, "tf": fini}
 
 def dire(ep, titre, texte, url, tag):
     with _lk:
         L = _MSG.setdefault(ep, []); L[:] = [m for m in L if m["g"] != tag][-7:]
-        L.append({"t": titre[:80], "b": texte[:200], "u": url, "g": tag})
+        L.append({"t": titre[:80], "b": texte[:240], "u": url, "g": tag, "q": int(time.time())})
 
 def envoyer(eps):
     out = {}
@@ -214,20 +219,31 @@ def _nuit(now=None):
     return NUIT[0] <= h < NUIT[1]
 
 def tour():
-    """Un passage : les buts et les absences des joueurs suivis. Ne fait rien si personne n'a active les alertes."""
+    """Un passage : les buts et les absences des joueurs suivis, puis les tickets. Ne fait rien si personne n'a active les alertes."""
     ST["tour"] = time.time(); T = _tel()
-    with _lk: tels = {ep: v for ep, v in T.items() if v.get("fav")}
+    with _lk: tels = {ep: v for ep, v in T.items() if v.get("fav") or v.get("tk")}
     if not tels: return 0
     SUIVIS = {}; BUT = {}
     for ep, v in tels.items():
         for f in v["fav"]: SUIVIS.setdefault(_id(f), (f, []))[1].append(ep)
     for f, eps in SUIVIS.values(): BUT.setdefault(("f", f["id"]) if f["s"] == "f" else (f["lg"], f["id"]), []).append((f, eps))      # au foot, un joueur a le meme numero dans toutes les competitions
-    lgs = {f["lg"] for f, _ in SUIVIS.values() if f["s"] == "h"}; foot = any(f["s"] == "f" for f, _ in SUIVIS.values()); M = []
+    P = {x["lg"] for x in veille.lignes(tels)}; M = []
+    lgs = {f["lg"] for f, _ in SUIVIS.values() if f["s"] == "h"} | (P & LIGUES); foot = any(f["s"] == "f" for f, _ in SUIVIS.values()) or bool(P - LIGUES)
     for fn, oui in ((lambda: H["buts_hockey"](lgs), lgs), (H["buts_foot"], foot)):
         if not oui: continue
         try: M += fn() or []
         except Exception as e: ST["err"] = "buts " + type(e).__name__; print("alertes buts KO", type(e).__name__, e)
-    nuit = _nuit(); a_env = set(); a_gard = set(); ici = set()
+    nuit = _nuit(); ici = set(); AB = {}
+    def absent(f):          # un joueur suivi et dans un ticket : une seule recherche
+        i = _id(f)
+        if i not in AB: AB[i] = H["absent_foot" if f["s"] == "f" else "absent_hockey"](f)
+        return AB[i]
+    try: a_env, a_gard, finis, dits, dabs = veille.passage(tels, M, absent, dire, lambda v: nuit and not v["opt"].get("nuit"))
+    except Exception as e: a_env, a_gard, finis, dits, dabs = set(), set(), {}, set(), set(); ST["err"] = "tickets " + type(e).__name__; print("alertes tickets KO", type(e).__name__, e)
+    with _lk:
+        for ep, L in finis.items():          # finis : on ne les suit plus, et on s'en souvient (le telephone peut les renvoyer)
+            w = _tel().get(ep)
+            if w: w["tk"] = [t for t in w.get("tk") or [] if t["i"] not in L]; w["tf"] = ((w.get("tf") or []) + L)[-30:]
     for m, p, n, non in buts_neufs(M):
         for f, eps in BUT.get(("f" if m["s"] == "f" else m["lg"], p), ()):
             cle_ = m["cle"] + ":" + p
@@ -235,6 +251,7 @@ def tour():
                 v = tels[ep]
                 if not v["opt"].get("but") or (ep, cle_) in ici: continue
                 ici.add((ep, cle_))
+                if (ep, "foot" if m["s"] == "f" else m["lg"], p) in dits: continue          # deja dit, avec son ticket
                 if nuit and not v["opt"].get("nuit"):
                     v["mat"] = [x for x in v.get("mat") or [] if x[0] != cle_][-19:] + ([[cle_, f["n"], n] + (["p"] if m.get("mots") else [])] if n > 0 else [])
                     a_gard.add(ep); continue
@@ -242,7 +259,7 @@ def tour():
                     if non: continue
                     dire(ep, "%s a atteint %d points" % (f["n"], 10 * n), m["txt"], _lien(f), "but:" + cle_); a_env.add(ep); continue
                 dire(ep, f["n"] + (" : but refusé" if non else (" a marqué !" if n == 1 else " : %d buts !" % n)), m["txt"], _lien(f), "but:" + cle_); a_env.add(ep)
-    try: A = absents([f for f, _ in SUIVIS.values()])
+    try: A = {_id(f): r for f, r in ((f, absent(f)) for f, _ in SUIVIS.values()) if r}
     except Exception as e: A = {}; ST["err"] = "absences " + type(e).__name__; print("alertes absences KO", type(e).__name__, e)
     for i, (etat, txt) in A.items():
         f, eps = SUIVIS[i]
@@ -251,6 +268,7 @@ def tour():
             if etat == "joue":
                 if av: v["abs"].pop(i, None); a_gard.add(ep)
                 continue
+            if (ep, i) in dabs: v.setdefault("abs", {})[i] = etat; a_gard.add(ep); continue          # deja dit, avec son ticket
             if av == etat or not v["opt"].get("abs") or (nuit and not v["opt"].get("nuit")): continue      # deja dit : on ne le repete pas tant qu'il n'a pas rejoue
             v.setdefault("abs", {})[i] = etat; a_gard.add(ep)
             dire(ep, f["n"] + {"banc": " est remplaçant", "susp": " est sans doute suspendu"}.get(etat, " ne joue pas"), txt, _lien(f), "abs:" + i); a_env.add(ep)
@@ -269,11 +287,17 @@ def tour():
 
 def _lien(f): return ("/foot/" if f["s"] == "f" else "/") + "#j=" + f["lg"] + "-" + f["id"]
 
-def absents(F):
+def _qui(L):
+    """Pour « Mon ticket » : parmi ces joueurs, qui ne joue pas ? L : [[ligue, joueur, equipe, nom]] -> {ligue|joueur: [etat, raison]}. Rien n'est garde."""
     out = {}
-    for f in F:
-        r = H["absent_foot" if f["s"] == "f" else "absent_hockey"](f)
-        if r: out[_id(f)] = r
+    for z in (L if isinstance(L, list) else [])[:60]:
+        if not isinstance(z, list) or len(z) != 4: continue
+        lg, i, eq, n = (str(q)[:50] for q in z)
+        if not lg.isalnum() or not i.isalnum() or not i.isascii(): continue
+        s = "h" if lg in LIGUES else "f"
+        try: r = H["absent_foot" if s == "f" else "absent_hockey"]({"s": s, "lg": lg, "id": i, "n": n, "eq": eq})
+        except Exception as e: print("alertes qui KO", type(e).__name__); r = None
+        if r and r[0] != "joue": out[lg + "|" + i] = [r[0], r[1]]
     return out
 
 def pas():
@@ -286,7 +310,7 @@ def init(**k): H.update(k)
 
 def diag():
     T = TEL or {}
-    return {"telephones": len(T), "joueurs": len({_id(f) for v in T.values() for f in v.get("fav") or []}), "envoyees": ST["env"], "ratees": ST["ko"], "erreur": ST["err"], "iphone": bool(CONTACT)}
+    return {"telephones": len(T), "joueurs": len({_id(f) for v in T.values() for f in v.get("fav") or []}), "tickets": sum(len(v.get("tk") or []) for v in T.values()), "envoyees": ST["env"], "ratees": ST["ko"], "erreur": ST["err"], "iphone": bool(CONTACT)}
 
 # ---------------- petit programme du telephone (recoit le reveil, affiche le message) ----------------
 SW = r'''self.addEventListener('install',function(){self.skipWaiting();});
@@ -316,11 +340,11 @@ def fichier(chemin):
 # ---------------- cote page (hockey et foot) ----------------
 JS = r'''
 /* ===== mes joueurs (etoile) et les alertes sur le telephone : une seule liste pour le hockey et le foot ===== */
-var FA={L:[],opt:{but:1,abs:1,nuit:0},on:0,run:0,msg:'',ok:0,aide:0},FAS=location.pathname.indexOf('/foot')===0?'f':'h',FAJ={},FAT=null,
+var FA={L:[],opt:{but:1,abs:1,nuit:0,tk:1},on:0,run:0,msg:'',ok:0,aide:0,tk:[],tf:[],sig:''},FAS=location.pathname.indexOf('/foot')===0?'f':'h',FAJ={},FAT=null,
 FASV='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg>';
 function faGet(k,d){try{var v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(e){return d;}}
 function faSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
-function faLit(){var L=faGet('favoris',[]);FA.L=Array.isArray(L)?L.filter(function(f){return f&&f.id&&f.lg&&f.n;}):[];var o=faGet('alertes_opt',null);if(o)FA.opt={but:o.but===0?0:1,abs:o.abs===0?0:1,nuit:o.nuit===1?1:0};}
+function faLit(){var L=faGet('favoris',[]);FA.L=Array.isArray(L)?L.filter(function(f){return f&&f.id&&f.lg&&f.n;}):[];var o=faGet('alertes_opt',null);if(o)FA.opt={but:o.but===0?0:1,abs:o.abs===0?0:1,nuit:o.nuit===1?1:0,tk:o.tk===0?0:1};}
 function faK(f){return f.s+':'+f.lg+':'+f.id;}
 function faIdx(k){for(var i=0;i<FA.L.length;i++)if(faK(FA.L[i])===k||(k.charAt(0)==='f'&&FA.L[i].s==='f'&&String(FA.L[i].id)===k.split(':')[2]))return i;return -1;}
 function faBtn(id,n,eq,lg){if(!id||!n)return '';var f={s:FAS,lg:String(lg),id:String(id),n:String(n),eq:String(eq||'')},k=faK(f),on=faIdx(k)>=0;FAJ[k]=f;
@@ -328,7 +352,7 @@ return '<button class="fa-b'+(on?' on':'')+'" data-fa="'+esc(k)+'" aria-pressed=
 function faEq(f){if(f.s!==FAS)return f.s==='f'?'foot':f.eq;return FAS==='f'?(typeof tn==='function'?tn(f.eq):''):f.eq;}
 function faInfo(f){if(f.s!=='h'||FAS!=='h'||f.lg!==LG)return '';var r=null;try{r=chFind(LG==='nhl'?S:K,f.id);}catch(e){}if(!r)return '';var j=r.jour?dlabel(r.jour):'ce soir';return j+' '+(r.a.heure||'')+' contre '+r.opp+(LG==='nba'?(r.p.sl&&r.p.point!=null?' : '+r.p.point+' % '+VKP['p'+r.p.sl[2]]:''):(r.p.but!=null?' : '+r.p.but+' % de marquer':''));}
 function faLg(f){return f.s==='f'?'Foot':({nhl:'NHL',khl:'KHL',liiga:'Liiga',nba:'NBA'}[f.lg]||'Hockey');}
-function faRe(){if(NV.v==='mes')prRe();}
+function faRe(){if(NV.v==='mes'||NV.v==='ticket')prRe();}
 /* la carte de l'accueil */
 function faAcc(h){return FA.L.length?faHtml()+h:h+faHtml();}
 function faHtml(){var h='<h2>Mes joueurs</h2><div class="card fa-c">';
@@ -336,28 +360,38 @@ if(!FA.L.length)return h+'<div class="fa-v"><b>Suis tes joueurs</b><span>Ouvre l
 h+=FA.L.map(function(f){var i=faInfo(f);return '<div class="fa-l"><button class="fa-g" data-fag="'+esc(faK(f))+'"><b>'+esc(f.n)+'</b><small>'+esc(faLg(f)+(faEq(f)&&faEq(f)!=='foot'?' · '+faEq(f):'')+(i?' · '+i:''))+'</small></button><button class="fa-x" data-fa="'+esc(faK(f))+'" aria-label="Ne plus suivre '+esc(f.n)+'">'+FASV+'</button></div>';}).join('');
 return h+'<div class="fa-a">'+faAl()+'</div></div>';}
 function faTg(k,t){return '<label class="fa-o"><input type="checkbox" data-fao="'+k+'"'+(FA.opt[k]?' checked':'')+'><span>'+t+'</span></label>';}
-function faAl(){var m=FA.msg?'<div class="fa-m'+(FA.ok?' ok':'')+'" role="status">'+esc(FA.msg)+'</div>':'';
+/* q = 1 : sur la page Mes tickets */
+function faAl(q){var m=FA.msg?'<div class="fa-m'+(FA.ok?' ok':'')+'" role="status">'+esc(FA.msg)+'</div>':'';
 if(FA.aide==='ios')return '<b class="fa-t">Sur iPhone, encore une étape</b><ol class="fa-ol"><li>Dans Safari, touche le bouton Partager (le carré avec une flèche vers le haut).</li><li>Choisis « Sur l’écran d’accueil », puis « Ajouter ».</li><li>Ouvre le site avec la nouvelle icône, remets tes joueurs et active les alertes.</li></ol>'+m;
 if(FA.aide==='non')return '<b class="fa-t">Alertes bloquées</b><div class="small">Ton navigateur bloque les notifications de ce site. Ouvre les réglages du site (le cadenas à côté de l’adresse), autorise les notifications, puis recharge la page.</div>'+m;
-if(!FA.on)return m+'<button class="fa-go" data-fac="on"'+(FA.run?' disabled':'')+'>'+(FA.run?'Un instant…':'Me prévenir sur ce téléphone')+'</button><div class="small">Une alerte quand un de tes joueurs marque ou ne joue pas. Tu peux les couper quand tu veux.</div>';
-return m+'<details class="fa-d"'+(FA.pli?' open':'')+'><summary>Alertes activées sur ce téléphone</summary>'+faTg('but','Il a marqué (basket : tous les 10 points)')+faTg('abs','Il ne joue pas (NHL, NBA et foot)')+faTg('nuit','Me réveiller aussi la nuit, de minuit à 8 h')+'<div class="small">'+(FA.opt.nuit?'Tu seras prévenu tout de suite, même la nuit.':'La nuit, ton téléphone reste silencieux : tu reçois un résumé le matin.')+' Une alerte peut arriver avec une ou deux minutes de retard.</div><button class="fa-s" data-fac="off">Couper les alertes</button></details>';}
+if(!FA.on)return m+'<button class="fa-go" data-fac="on"'+(FA.run?' disabled':'')+'>'+(FA.run?'Un instant…':'Me prévenir sur ce téléphone')+'</button><div class="small">'+(q?'Un joueur absent, un pari passé, ton ticket gagné ou raté : ton téléphone te le dit, même site fermé.':'Une alerte quand un de tes joueurs marque ou ne joue pas, et pour tes tickets en cours.')+' Tu peux couper quand tu veux.</div>';
+return m+'<details class="fa-d"'+(FA.pli?' open':'')+'><summary>Alertes activées sur ce téléphone</summary>'+faTg('tk','Mes tickets : joueur absent (NHL, NBA, foot), pari passé, ticket gagné ou raté')+faTg('but','Mes joueurs : il a marqué (basket : tous les 10 points)')+faTg('abs','Mes joueurs : il ne joue pas (NHL, NBA, foot)')+faTg('nuit','Me réveiller aussi la nuit, de minuit à 8 h')+'<div class="small">'+(FA.opt.nuit?'Les alertes arrivent tout de suite, même la nuit.':'La nuit, ton téléphone reste silencieux : tu reçois un résumé le matin.')+' Une alerte peut arriver avec une ou deux minutes de retard.</div><button class="fa-s" data-fac="off">Couper les alertes</button></details>';}
 /* l'abonnement du telephone */
 function faU8(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
 function faPeut(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;}
 function faIos(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);}
-function faEnv(ep){return api('/api/alertes',{q:'abo',ep:ep,fav:FA.L.slice(0,30),opt:FA.opt});}
+/* les tickets a suivre : les 8 derniers, 120 paris au plus (comme le serveur). Un ticket fini reste dans la liste tant que le site n'a pas annonce son resultat */
+function faTks(){var O=[],n=0,now=Date.now();if(!FA.opt.tk)return O;PNT.forEach(function(T){var fini=T.L.some(function(x){return x.r==='p';})||T.L.every(function(x){return x.r;}),f=Math.max.apply(null,T.L.map(function(x){return Date.parse(x.u||'')||0;}));
+if(O.length>=8||n+T.L.length>120||T.L.length>60||now-f>432e6||FA.tf.indexOf(T.i)>=0||(fini&&FA.tk.indexOf(T.i)<0))return;n+=T.L.length;O.push({i:T.i,m:T.m,c:T.c,L:T.L.map(function(x){return [x.lg,x.d,String(x.mid),x.pid,x.k];})});});return O;}
+function faSig(L){return L.map(function(t){return t.i||t;}).sort().join();}
+function faEnv(ep){var K=faTks();return api('/api/alertes',{q:'abo',ep:ep,fav:FA.L.slice(0,30),opt:FA.opt,tk:K}).then(function(d){if(d&&d.ok){FA.tk=d.tk||[];FA.tf=d.tf||[];FA.sig=faSig(K);}return d;});}
+/* un ticket ajoute, change ou supprime (panier.py) */
+function faTk(){if(FA.on&&FA.opt.tk&&faSig(faTks())!==FA.sig)faMaj();}
 function faFin(msg,ok){FA.run=0;FA.msg=msg||'';FA.ok=ok?1:0;faRe();}
 function faOn(){FA.msg='';if(!faPeut()){if(faIos()){FA.run=1;faRe();return api('/api/alertes',{q:'cle'}).then(function(d){if(d&&d.ok&&d.ios){FA.aide='ios';faFin('');}else faFin('Les alertes ne sont pas encore ouvertes sur iPhone.');}).catch(function(){faFin('Le serveur ne répond pas. Réessaie dans un moment.');});}
 return faFin('Ce navigateur ne permet pas les alertes. Essaie avec Chrome ou Firefox.');}
 var P=Notification.requestPermission();FA.run=1;faRe();P.then(function(p){if(p==='denied'){FA.aide='non';return faFin('');}if(p!=='granted')return faFin('Il faut autoriser les notifications pour recevoir les alertes.');
 return api('/api/alertes',{q:'cle'}).then(function(d){if(!d||!d.ok)throw new Error((d&&d.err)||'');if(faIos()&&!d.ios)throw new Error('Les alertes ne sont pas encore ouvertes sur iPhone.');
 return navigator.serviceWorker.register('/sw.js',{scope:'/'}).then(function(){return navigator.serviceWorker.ready;}).then(function(r){var o={userVisibleOnly:true,applicationServerKey:faU8(d.cle)};return r.pushManager.subscribe(o).catch(function(e){return r.pushManager.getSubscription().then(function(s){if(!s)throw e;return s.unsubscribe().then(function(){return r.pushManager.subscribe(o);});});});});})
-.then(function(s){return faEnv(s.endpoint);}).then(function(d){if(!d||!d.ok)throw new Error((d&&d.err)||'');FA.on=1;faSet('alertes_on',1);faFin('C’est fait : tu vas recevoir une première alerte pour vérifier.',1);});})
+.then(function(s){return faEnv(s.endpoint);}).then(function(d){if(!d||!d.ok)throw new Error((d&&d.err)||'');FA.on=1;faSet('alertes_on',1);faFin('C’est fait : une première alerte arrive pour vérifier.',1);});})
 .catch(function(e){var t=e&&e.message||'';faFin(/^(Les alertes|Le service|Trop|Ce navigateur)/.test(t)?t:'Impossible d’activer les alertes sur ce téléphone. Réessaie dans un moment.');});}
 function faSub(){return navigator.serviceWorker.getRegistration('/').then(function(r){return r?r.pushManager.getSubscription():null;});}
 function faOff(){FA.run=0;FA.on=0;faSet('alertes_on',0);faSub().then(function(s){if(!s)return;var ep=s.endpoint;return s.unsubscribe().then(function(){return api('/api/alertes',{q:'fin',ep:ep});});}).catch(function(){});faFin('Alertes coupées.',1);}
-function faMaj(){if(!FA.on||!faPeut())return;clearTimeout(FAT);FAT=setTimeout(function(){faSub().then(function(s){if(s)return faEnv(s.endpoint).then(function(d){if(!d||!d.ok)faFin((d&&d.err)||'Le changement n’est pas passé. Réessaie.');});}).catch(function(){faFin('Le changement n’est pas passé. Vérifie ta connexion.');});},1200);}
-function faDeb(){faLit();if(!faGet('alertes_on',0)||!faPeut())return;FA.on=1;setTimeout(function(){faSub().then(function(s){if(!s||Notification.permission!=='granted'){FA.on=0;faSet('alertes_on',0);faRe();return;}return api('/api/alertes',{q:'etat',ep:s.endpoint}).then(function(d){if(d&&d.ok&&!d.on)faEnv(s.endpoint);});}).catch(function(){});},4000);}
+function faMaj(){if(!FA.on||!faPeut())return;clearTimeout(FAT);FAT=setTimeout(faPart,1200);}
+function faPart(){clearTimeout(FAT);FAT=null;return faSub().then(function(s){if(s)return faEnv(s.endpoint).then(function(d){if(!d||!d.ok)faFin((d&&d.err)||'Le changement n’est pas passé. Réessaie.');});}).catch(function(){faFin('Le changement n’est pas passé. Vérifie ta connexion.');});}
+/* le telephone change d'application : on envoie tout de suite */
+document.addEventListener('visibilitychange',function(){if(document.hidden&&FAT)faPart();});
+function faDeb(){faLit();if(!faGet('alertes_on',0)||!faPeut())return;FA.on=1;setTimeout(function(){faSub().then(function(s){if(!s||Notification.permission!=='granted'){FA.on=0;faSet('alertes_on',0);faRe();return;}return api('/api/alertes',{q:'etat',ep:s.endpoint}).then(function(d){if(!d||!d.ok)return;FA.tk=d.tk||[];FA.tf=d.tf||[];FA.sig=faSig(faTks());if(!d.on||FA.sig!==faSig(FA.tk))return faEnv(s.endpoint);});}).catch(function(){});},4000);}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;var x;
 if((x=t.closest('[data-fa]'))){e.preventDefault();e.stopPropagation();var k=x.getAttribute('data-fa'),i=faIdx(k);if(i>=0){FAJ[k]=FAJ[k]||FA.L[i];FA.L.splice(i,1);}else{if(!FAJ[k])return;if(FA.L.length>=30){x.querySelector('span')&&(x.querySelector('span').textContent='30 joueurs au maximum');return;}FA.L.push(FAJ[k]);}
 faSet('favoris',FA.L);var on=i<0;[].forEach.call(document.querySelectorAll('.fa-b'),function(b){if(b.getAttribute('data-fa')!==k)return;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');b.querySelector('span').textContent=on?'Dans mes joueurs':'Suivre ce joueur';});faRe();faMaj();return;}
@@ -368,7 +402,8 @@ document.addEventListener('toggle',function(e){if(e.target&&e.target.className==
 window.addEventListener('storage',function(e){if(e.key==='favoris'||e.key==='alertes_opt'){faLit();faRe();}});
 /* aller sur la fiche d'un joueur (accueil, ou en touchant une alerte) */
 function faVa(s,lg,id){if(s!==FAS){location.href=(s==='f'?'/foot/':'/')+'#j='+lg+'-'+id;return;}navGo(lg,s==='h'&&lg==='nhl'?'fiches':'joueurs','p',id);}
-function faHash(){var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{history.replaceState(history.state,'',location.pathname);}catch(e){}if(FAS==='h'&&['nhl','khl','liiga','nba'].indexOf(m[1])<0)return;faVa(FAS,m[1],m[2]);}
+function faHash(){var t=/^#t=([\w-]{0,24})$/.exec(location.hash);if(t){try{history.replaceState(history.state,'',location.pathname);}catch(e){}pnMontre(t[1]);return;}
+var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{history.replaceState(history.state,'',location.pathname);}catch(e){}if(FAS==='h'&&['nhl','khl','liiga','nba'].indexOf(m[1])<0)return;faVa(FAS,m[1],m[2]);}
 window.addEventListener('hashchange',faHash);window.addEventListener('load',function(){setTimeout(faHash,60);});
 faDeb();
 '''

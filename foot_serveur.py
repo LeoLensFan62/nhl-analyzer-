@@ -38,6 +38,7 @@ except ImportError: cartes = None
 import rapide               # la vitesse : reponse immediate aux visiteurs, photos legeres (commun avec le hockey)
 import tickets              # les tickets securite et fun, 3 par cote (commun avec le hockey)
 import envoi                # envoyer un ticket a un pote (commun avec le hockey)
+import veille               # les tickets suivis par les alertes (commun avec le hockey)
 LIGUES = OrderedDict([
     ("l1",   {"espn": "fra.1", "nom": "Ligue 1", "court": "L1", "pays": "France", "q": 0.85,
               "zones": [(1, 3, "ldc", "Ligue des champions"), (4, 4, "ldcq", "Ligue des champions (qualif.)"), (5, 5, "lde", "Ligue Europa"),
@@ -5124,28 +5125,42 @@ def al_buts():
     for lg in LG_IDS:
         for m in list(E[lg].m.values()):
             if not d0 <= str(m.get("date") or "") <= d1 or m.get("st") not in ("pre", "in", "post"): continue
-            n = {}
-            for e in m.get("ev") or m.get("evd") or []:
-                if e.get("k") in ("but", "pen") and e.get("p"): n[str(e["p"])] = n.get(str(e["p"]), 0) + 1
-            out.append({"cle": "foot:" + str(m["eid"]), "s": "f", "lg": lg, "buts": n, "txt": _al_txt(lg, m)})
+            n = {}; pas = {}; fait = {}; fin = m.get("st") == "post"
+            for e in m.get("evd") or []:          # les passes sont dans la feuille detaillee (relue toutes les minutes)
+                if e.get("k") in ("but", "pen") and e.get("ap"): pas[str(e["ap"])] = pas.get(str(e["ap"]), 0) + 1; fait[str(e["ap"])] = veille.but_de(str(e.get("n") or "").split(" ", 1)[-1])
+            for e in m.get("ev") or m.get("evd") or []:          # les buts, dans le direct (relu toutes les 10 secondes)
+                if e.get("k") in ("but", "pen") and e.get("p"): n[str(e["p"])] = n.get(str(e["p"]), 0) + 1; fait[str(e["p"])] = "But"
+            # le resultat se juge apres 90 minutes : en cas de prolongation, on attend le controle officiel (« Mes tickets »)
+            net = fin and not m.get("ap") and not m.get("tab") and m.get("bh") is not None and m.get("ba") is not None
+            out.append({"cle": "foot:" + str(m["eid"]), "s": "f", "lg": lg, "buts": n, "txt": _al_txt(lg, m), "pas": pas, "fait": fait, "mid": str(m["eid"]), "fin": fin,
+                        "gagne": (str(m["h"]) if m["bh"] > m["ba"] else str(m["a"]) if m["bh"] < m["ba"] else "N") if net else None})
     return out
 def al_en_cours(): return any(m.get("st") == "in" for lg in LG_IDS for m in list(E[lg].m.values()))
+_ALP = {"t": 0.0, "L": []}
+def _al_proches():
+    """Les matchs qui commencent dans les 12 heures (liste refaite toutes les 30 secondes)."""
+    if time.time() - _ALP["t"] > 30:
+        now = maintenant(); L = []
+        for lg in LG_IDS:
+            for i, m in list(E[lg].m.items()):
+                u = iso_utc(m.get("utc")) if m.get("st") in ("pre", "in") else None
+                if u and -300 < (u - now).total_seconds() < 12 * 3600: L.append((lg, i, u))
+        _ALP["L"], _ALP["t"] = L, time.time()
+    return _ALP["L"]
 def al_absent(f):
     """Ce joueur est-il titulaire, remplacant, hors du groupe ou suspendu pour son match du jour ? None si on ne sait pas encore."""
     now = maintenant()
-    for lg in LG_IDS:
-        for m in list(E[lg].m.values()):
-            if m.get("st") not in ("pre", "in") or f["eq"] not in (m.get("h"), m.get("a")): continue
-            u = iso_utc(m.get("utc")); dt = (u - now).total_seconds() if u else None
-            if dt is None or not -300 < dt < 12 * 3600: continue
-            qui = _al_txt(lg, {"h": m["h"], "a": m["a"]}).replace(" 0 - 0 ", " - ") + " à " + heure_paris(u); X = (m.get("xi") or {}).get(f["eq"])
-            if X and X.get("xi"):
-                if f["id"] in {str(p[0]) for p in X["xi"]}: return ("joue", "")
-                if f["id"] in {str(p[0]) for p in X.get("banc") or []}: return ("banc", "Il commence sur le banc (" + qui + ").")
-                return ("abs", "Il n'est pas dans le groupe officiel (" + qui + ").") if X.get("banc") else None
-            S = ((safe(effectif, lg, f["eq"], m["date"]) or {}).get("j") or {}).get(f["id"])
-            if S and S.get("flag") == "susp": return ("susp", "Il a pris un carton rouge (" + qui + ").")
-            return None
+    for lg, i, u in _al_proches():
+        m = E[lg].m.get(i) or {}
+        if m.get("st") not in ("pre", "in") or f["eq"] not in (m.get("h"), m.get("a")) or not -300 < (u - now).total_seconds() < 12 * 3600: continue
+        qui = _al_txt(lg, {"h": m["h"], "a": m["a"]}).replace(" 0 - 0 ", " - ") + " à " + heure_paris(u); X = (m.get("xi") or {}).get(f["eq"])
+        if X and X.get("xi"):
+            if f["id"] in {str(p[0]) for p in X["xi"]}: return ("joue", "")
+            if f["id"] in {str(p[0]) for p in X.get("banc") or []}: return ("banc", "Il commence sur le banc (" + qui + ").")
+            return ("abs", "Il n'est pas dans le groupe officiel (" + qui + ").") if X.get("banc") else None
+        S = ((safe(effectif, lg, f["eq"], m["date"]) or {}).get("j") or {}).get(f["id"])
+        if S and S.get("flag") == "susp": return ("susp", "Il a pris un carton rouge (" + qui + ").")
+        return None
     return None
 # ---- envoyer un ticket a un pote (envoi.py) ----
 def _ev_coul(c):

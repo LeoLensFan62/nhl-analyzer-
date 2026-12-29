@@ -275,7 +275,7 @@ def fichier(chemin):
 
 
 def octets(t, i, attendre=0.0):
-    """La petite photo elle-meme (pour l'image d'un ticket envoye), en l'attendant un peu. None si elle manque."""
+    """La petite photo elle-meme (pour l'image d'un ticket envoye), en l'attendant un peu. None si elle n'existe pas, b"" si elle n'est pas encore prete."""
     if t not in SRC or not re.fullmatch(SRC[t][0], i):
         return None
     fin = time.time() + attendre
@@ -285,9 +285,11 @@ def octets(t, i, attendre=0.0):
                 return h.read()
         except OSError:
             pass
-        if (t, i) in _abs or Image is None or not ACTIF or time.time() >= fin:
+        if (t, i) in _abs or Image is None or not ACTIF:
             return None
         demande(t, i)
+        if time.time() >= fin:
+            return b""
         time.sleep(0.1)
 
 

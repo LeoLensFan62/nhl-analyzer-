@@ -131,7 +131,7 @@ def _api_admin(q, b, now):
             A = H.get("alertes"); ep = b.get("ep")
             if A is None or not A.adresse_ok(ep): return _err("Ce navigateur ne permet pas les alertes.")
             _tel_admin(ep, bool(b.get("on")))
-            if b.get("on"): _prevenir([ep], "Les alertes marchent", "Tu seras prévenu à chaque nouvelle demande.", "dm:essai", parti=lambda e: _tel_admin(e, False))
+            if b.get("on"): _prevenir([ep], "Les alertes marchent", "Une alerte arrivera à chaque nouvelle demande.", "dm:essai", parti=lambda e: _tel_admin(e, False))
             return {"ok": True}
         c = _un("id=?", str(b.get("id") or "")[:32])
         if q == "a-efface":
@@ -214,7 +214,7 @@ function visiteur(d){montre('vis');MOI=d.moi;if(d.tk)set('dm_tk',d.tk);NB=d.m.le
 $('neuf').hidden=NB>0;$('lnom').hidden=!!MOI;$('eff').hidden=!NB;$('cpt').hidden=!!MOI;set('dm',NB?'1':'');
 var der=NB?d.m[NB-1]:null;dit('lu',der&&der.a===0?(d.lu?'Vu par l’admin':'Envoyé, pas encore lu'):'');
 $('garde').textContent=MOI?'Tu écris avec ton compte '+MOI+'. Tu retrouveras la réponse ici sur tous tes appareils.':'Sans compte, la conversation reste sur ce téléphone, dans ce navigateur.';
-tel('tel',NB>0,d.tel,'Me prévenir de la réponse','Tu seras prévenu de la réponse sur ce téléphone.');}
+tel('tel',NB>0,d.tel,'Me prévenir de la réponse','Une alerte arrivera sur ce téléphone avec la réponse.');}
 /* ---- l'admin ---- */
 function liste(d){montre('adm');var z=$('liste');z.textContent='';if(!d.l.length){var p=document.createElement('p');p.className='m';p.textContent='Aucune demande pour le moment.';z.appendChild(p);}
 d.l.forEach(function(c){var b=document.createElement('button');b.className='cv'+(c.n?' neuf':'');var t=document.createElement('b');t.textContent=c.nom+' ';b.appendChild(t);if(c.n){var n=document.createElement('i');n.className='nb';n.textContent=c.n;n.setAttribute('aria-label',c.n+' non lu'+(c.n>1?'s':''));b.appendChild(n);}

@@ -1003,7 +1003,7 @@ def get_scores(jour="now"):
             for a in go.get("assists",[]) or []:
                 an=txt(a.get("name")) if a.get("name") else (txt(a.get("firstName"),"")+" "+txt(a.get("lastName"),"")).strip()
                 if an and an!="?": pa.append(an); pid.append(a.get("playerId"))
-            buts.append({"eq":txt(go.get("teamAbbrev"),""),"j":nm,"a":pa,"per":go.get("period",""),"t":go.get("timeInPeriod",""),"id":go.get("playerId"),"aid":pid})
+            buts.append({"eq":txt(go.get("teamAbbrev"),""),"j":nm,"a":pa,"per":go.get("period",""),"t":go.get("timeInPeriod",""),"id":go.get("playerId"),"aid":pid,**({"so":1} if str((go.get("periodDescriptor") or {}).get("periodType") or "").upper()=="SO" else {})})      # so : tir au but, il ne compte pour aucun joueur
         out.append({"id":m.get("id"),"ext":txt(at.get("abbrev"),"?"),"dom":txt(ht.get("abbrev"),"?"),"se":at.get("score",0),"sd":ht.get("score",0),"etat":m.get("gameState",""),"per":m.get("period",0),"clock":((m.get("clock") or {}).get("timeRemaining","")),**_clk_info(m),"goals":buts,**gt_info(m)})
     return out
 def _nhl_eq_ligne(e):
@@ -1824,7 +1824,7 @@ def k_live():
         for g in evs:
             dg=digs.get(g["id"])
             out.append({"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":{"in_progress":"LIVE","finished":"FINAL"}.get(g["st"],"FUT"),"per":g["per"] if (g["per"] or 0)>0 else 0,"clock":"","fin":g["fin"],
-                        "goals":[{"eq":x["eq"],"j":x["j"],"a":x["a"],"per":x["per"],"t":x["t"],"id":x.get("id"),"aid":x.get("aid") or []} for x in (dg["goals"] if dg else [])]})
+                        "goals":[{"eq":x["eq"],"j":x["j"],"a":x["a"],"per":x["per"],"t":x["t"],"id":x.get("id"),"aid":x.get("aid") or [],**({"so":1} if x.get("str")=="so" else {})} for x in (dg["goals"] if dg else [])]})
         _klv["d"]=out; _klv["t"]=time.time(); return out
 def k_last_games(kc,code,n=10):
     return [g for g in kc["games"] if g["st"]=="finished" and code in (g["dom"],g["ext"])][-n:]
@@ -1861,7 +1861,7 @@ def k_player_detail(pid):
     for g,dg in zip(games,digs):
         if not dg or pid not in dg["players"]: continue
         me=dg["players"][pid]; sd=me["s"]; no=me["no"] if me["no"] is not None else P["no"]; ms=me["ms"]
-        gl=sum(1 for x in dg["goals"] if x["side"]==sd and ((no is not None and x["no"]==no) or (no is None and x["j"]==P["n"])))
+        gl=sum(1 for x in dg["goals"] if x["side"]==sd and x.get("str")!="so" and ((no is not None and x["no"]==no) or (no is None and x["j"]==P["n"])))
         asg=sum(1 for x in dg["goals"] if x["side"]==sd and ((no is not None and no in x["ano"]) or P["n"] in x["a"]))
         home=g["dom"]==code; ts,os_=(g["sd"],g["se"]) if home else (g["se"],g["sd"])
         rows.append({"d":kday(g["t"]),"o":g["ext"] if home else g["dom"],"h":home,"g":gl,"a":asg,"p":gl+asg,"s":ms.get("shots"),"toi":ktoi(ms.get("toi")),"res":"V" if ts>os_ else "D","sc":"%d-%d"%(ts,os_),"fin":g["fin"]})
@@ -2280,7 +2280,7 @@ def _hier_matchs(lg,cour):
         if not L: return "",[]
         j=max(kday(g["t"]) for g in L); L=[g for g in L if kday(g["t"])==j]
         return j,[{"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":"FINAL","per":g["per"] if (g["per"] or 0)>0 else 0,"fin":g["fin"],
-                   "goals":[{"eq":x["eq"],"j":x["j"],"a":x["a"],"per":x["per"],"t":x["t"],"id":x.get("id"),"aid":x.get("aid") or []} for x in (d["goals"] if d else [])]} for g,d in zip(L,k_details(L,kc["codes"]))]
+                   "goals":[{"eq":x["eq"],"j":x["j"],"a":x["a"],"per":x["per"],"t":x["t"],"id":x.get("id"),"aid":x.get("aid") or [],**({"so":1} if x.get("str")=="so" else {})} for x in (d["goals"] if d else [])]} for g,d in zip(L,k_details(L,kc["codes"]))]
     c=liiga.cached() or {}; S_=c.get("S"); cod=c.get("codes") or {}; L=[(liiga._match(g,cod),g) for g in liiga.tous(S_) or []]
     L=[(m,g) for m,g in L if m["etat"]=="FINAL" and min_<=str(m["jour"] or "")<cour]
     if not L: return "",[]
@@ -2418,6 +2418,7 @@ def pj_resultat(lg,mid):
         dg=k_detail(str(mid),kc.get("codes") or {},True)
         out={k:[0,0] for k in (dg.get("players") or {})}
         for b in dg.get("goals") or []:
+            if b.get("str")=="so": continue          # le tir au but gagnant ne compte pour aucun joueur
             if b.get("id") in out: out[b["id"]][0]+=1
             for x in b.get("aid") or []:
                 if x in out: out[x][1]+=1
@@ -5081,9 +5082,9 @@ def api_regle(h,u,qs,b):
     return ({"ok":True,"r":carnet.regle(k,_nuit_prono,_pr_jambes,_res_pari) if carnet is not None else {}},200)
 def api_alertes(h,u,qs,b):
     if alertes is None: return ({"ok":False,"err":"Alertes indisponibles."},200)
-    if b.get("q")=="abo":
-        k="al:"+client_ip(h)
-        if rl_count(k,3600)>=80: return ({"ok":False,"err":"Trop de changements d'un coup. Réessaie plus tard."},200)
+    if b.get("q") in ("abo","qui"):
+        k=("al:" if b.get("q")=="abo" else "alq:")+client_ip(h)
+        if rl_count(k,3600)>=(80 if b.get("q")=="abo" else 150): return ({"ok":False,"err":"Trop de changements d'un coup. Réessaie plus tard."},200)
         rl_add(k)
     return (alertes.api(h,b),200)
 def api_demande(h,u,qs,b):
@@ -5601,7 +5602,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()!="application/json": return self._send_json({"ok":False,"err":"Format invalide."},415)
             try: n=int(self.headers.get("Content-Length") or 0)
             except Exception: n=0
-            if n>(16384 if path=="/api/envoi" else 8192): return self._send_json({"ok":False,"err":"Requête trop grosse."},413)
+            if n>(16384 if path in ("/api/envoi","/api/alertes") else 8192): return self._send_json({"ok":False,"err":"Requête trop grosse."},413)
             try: b=json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n>0 else {}
             except Exception: return self._send_json({"ok":False,"err":"Requête illisible."},400)
             if not isinstance(b,dict): return self._send_json({"ok":False,"err":"Requête illisible."},400)
@@ -5631,8 +5632,8 @@ class H(http.server.BaseHTTPRequestHandler):
         """/t/<lien> : le ticket envoye par un pote, dans la page du site ; /t/<lien>.jpg : son image pour WhatsApp, les SMS..."""
         p=self.path.split("?",1)[0]; img=p.endswith(".jpg"); i=(p[3:-4] if img else p[3:])[:12]
         if img:
-            b=envoi.image("" if p=="/apercu.jpg" else i)
-            return self._out(b or "",("image/jpeg" if b else "text/plain"),200 if b else 404,"public, max-age=86400" if b else "no-store",gz_ok=False)
+            b,s=envoi.image("" if p=="/apercu.jpg" else i)
+            return self._out(b or "",("image/jpeg" if b else "text/plain"),200 if b else 404,"public, max-age=%d"%s if b else "no-store",gz_ok=False)
         if envoi.du_foot(envoi.ticket(i)) and FOOT is not None and FOOT.page_html is not None:
             html=FOOT.page_html(FOOT.premiere_page()).replace('href="app.css','href="/foot/app.css').replace('src="app.js','src="/foot/app.js')
         else: html=page_texte(avec_carte("nhl",get_data_cached()),rapide.vieux(_cache["t"],180)).decode("utf-8")
@@ -5867,11 +5868,15 @@ def _nba_live(): return nba is not None and any(isinstance(g,dict) and g.get("et
 # ---- alertes : ce que le site sait deja sur les buts et les absences ----
 _AL_PER={1:"1re période",2:"2e période",3:"3e période"}
 def _al_match(lg,g):
-    n={}
+    n={}; pas={}; fait={}
     for x in g.get("goals") or []:
-        if x.get("id"): n[str(x["id"])]=n.get(str(x["id"]),0)+1
-    p=g.get("per") or 0; fin=g.get("etat") in ("FINAL","OFF")
-    return {"cle":lg+":"+str(g.get("id") or (str(g.get("ext"))+"@"+str(g.get("dom")))),"s":"h","lg":lg,"buts":n,
+        if x.get("so"): continue
+        nom=str(x.get("j") or ""); nom=(nom.split() or [""])[0] if lg=="khl" else nom.split(" ",1)[-1]
+        for i in x.get("aid") or []:
+            if i: pas[str(i)]=pas.get(str(i),0)+1; fait[str(i)]=alertes.veille.but_de(nom)
+        if x.get("id"): n[str(x["id"])]=n.get(str(x["id"]),0)+1; fait[str(x["id"])]="But"
+    p=g.get("per") or 0; fin=g.get("etat") in ("FINAL","OFF"); se,sd=int(g.get("se") or 0),int(g.get("sd") or 0)
+    return {"cle":lg+":"+str(g.get("id") or (str(g.get("ext"))+"@"+str(g.get("dom")))),"s":"h","lg":lg,"buts":n,"pas":pas,"fait":fait,"mid":str(g.get("id") or ""),"fin":fin,"gagne":(g.get("dom") if sd>se else g.get("ext")) if fin and sd!=se else None,
             "txt":str(g.get("ext"))+" "+str(g.get("se") or 0)+" - "+str(g.get("sd") or 0)+" "+str(g.get("dom"))+(" · match terminé" if fin else (" · "+_AL_PER.get(p,"prolongation") if p else ""))}
 def al_buts_hockey(lgs):
     out=[]
@@ -5881,9 +5886,15 @@ def al_buts_hockey(lgs):
         for g in nba.live() or []:
             p_=g.get("per") or 0; fin=g.get("etat")=="FINAL"
             out.append({"cle":"nba:"+str(g["id"]),"s":"h","lg":"nba","buts":{i:z[1]//10 for i,z in (g.get("j") or {}).items() if z[1]>=10},"mots":"points",
+                        "mid":str(g["id"]),"fin":fin,"gagne":(g["dom"] if g["sd"]>g["se"] else g["ext"]) if fin and g["sd"]!=g["se"] else None,"J":{i:(z[2],z[3],z[1],z[4]) for i,z in (g.get("j") or {}).items()},      # J : rebonds, passes, points, 3 points
                         "txt":"%s %d - %d %s"%(g["ext"],g["se"],g["sd"],g["dom"])+(" · match terminé" if fin else " · mi-temps" if g.get("mi") else " · "+("%de quart-temps"%p_ if 1<p_<5 else "1er quart-temps" if p_==1 else "prolongation") if p_ else "")})
     return out
 def al_buts_foot(): return FOOT.al_buts() if FOOT is not None else []
+def al_nba(k,z):
+    """Un pari de basket est-il deja passe ? (oui ou non, « 21 points »)"""
+    q=nba_pronos.lit_k(k) if nba is not None else None
+    if not q or not z: return False,""
+    v=int(z[nba_pronos.Q[q[0]]] or 0); m=nba_pronos.MOT[q[0]]; return v>=q[1],"%d %s"%(v,m[1] if v>1 else m[0])
 def al_absent(f):
     """Ce joueur NHL ou NBA joue-t-il ce soir ? (« joue », «») / (« abs », raison) / None si on ne sait pas encore."""
     if f["lg"]=="nba": return nba.al_absent(f) if nba is not None else None
@@ -5928,13 +5939,13 @@ def ev_connu(lg,d,mid,pid):
         return m[-1] if lg=="nba" else " ".join(m if lg!="nhl" else m[-2:] if len(m)>1 and m[-2] in ("Maple","Blue","Red","Golden") else m[-1:])
     ph="" if pid[:3]=="eq:" else CJ_VISAGE%pid if lg=="nhl" else "https://a.espncdn.com/i/headshots/nba/players/full/%s.png"%pid if lg=="nba" else str((fiches_ligue(lg).get(pid) or {}).get("ph") or "")
     return {"n":nom or E_(eq).get("nom") or eq,"eq":eq,"sg":eq,"A":court(ext),"B":court(dom),"m":d+"|"+ext+"@"+dom,"h":h,"u":u,"lo":E_(eq).get("logo") or "","co":((cartes.COUL if cartes is not None else {}).get(lg) or {}).get(eq) or "#2b2a55","ph":ph if ph.startswith("https://") else ""}
-def ev_tete(x):
-    """La photo (ou le logo d'un club de foot) pour l'image d'un ticket : seulement les petites images que le site sert deja."""
+def ev_tete(x,s=0.0):
+    """La photo (ou le logo d'un club de foot) pour l'image d'un ticket, attendue s secondes au plus : seulement les petites images que le site sert deja."""
     lg,pid=x["lg"],x["pid"]; foot=lg not in ("nhl","khl","liiga","nba")
-    if pid[:3]=="eq:": return rapide.octets("espn.fc",pid[3:],2.5) if foot and pid!="eq:N" else None
+    if pid[:3]=="eq:": return rapide.octets("espn.fc",pid[3:],s) if foot and pid!="eq:N" else None
     if foot: return FOOT.ev_photo(pid) if FOOT is not None else None
-    if lg=="liiga": m=re.search(r"/(\d{4,12})\.png$",x["ph"]); return rapide.octets("liiga",m.group(1),2.5) if m else None
-    return rapide.octets({"nhl":"nhle.com","nba":"espn.nba"}[lg],pid,2.5) if lg in ("nhl","nba") else None
+    if lg=="liiga": m=re.search(r"/(\d{4,12})\.png$",x["ph"]); return rapide.octets("liiga",m.group(1),s) if m else None
+    return rapide.octets({"nhl":"nhle.com","nba":"espn.nba"}[lg],pid,s) if lg in ("nhl","nba") else None
 def ev_res(L):
     """Les paris d'un ticket envoye : g (passe), p (rate), r (rembourse) ou None. Le meme controle que le carnet."""
     if carnet is None: return []
@@ -5945,6 +5956,7 @@ def ev_res(L):
 if envoi is not None: envoi.init(db=DB,connu=ev_connu,tete=ev_tete,res=ev_res,limite=rl_count,ajoute=rl_add,ip=client_ip)
 def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or _nba_live() or (FOOT is not None and FOOT.al_en_cours())
 if alertes is not None:
+    alertes.veille.init(pari=envoi._pari if envoi is not None else (lambda z: None),res=ev_res,nba=al_nba,sec=envoi._sec if envoi is not None else (lambda u: 0))
     alertes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,post=lambda *a,**k: requests.post(*a,**k),fuseau=FUSEAU,buts_hockey=al_buts_hockey,buts_foot=al_buts_foot,absent_hockey=al_absent,absent_foot=lambda f: FOOT.al_absent(f) if FOOT is not None else None,en_cours=al_en_cours)
 if demandes is not None:
     demandes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,alertes=alertes,admin=is_admin,limite=rl_count,ajoute=rl_add,ip=client_ip)

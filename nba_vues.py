@@ -47,7 +47,7 @@ NB.vTopT=function(){return [['p','Points','poi'],['b','Rebonds','but'],['a','Pas
 NB.vTopS=function(){return 'Moyenne par match cette saison.';};
 NB.vTopD=function(p){return p.n?p.n+' matchs':'';};
 NB.butVu=function(){return 0;};
-NB.vMotJ=function(){return ['Meilleurs marqueurs, rebondeurs et passeurs','Être prévenu quand il marque 10 points, 20 points…','Points, rebonds, passes et 3 points : annoncé et arrivé'];};
+NB.vMotJ=function(){return ['Meilleurs marqueurs, rebondeurs et passeurs','Une alerte quand il marque 10 points, 20 points…','Points, rebonds, passes et 3 points : annoncé et arrivé'];};
 NB.smSec=function(k){return {surs:'Les plus grosses chances de passer. Petite cote, donc petit gain.',pts:'Le nombre de points qu’il marque dans le match.',reb:'Le nombre de rebonds pris, ou de passes décisives.',tro:'Le nombre de paniers réussis de loin.',serie:'Ils ont réussi ce pari à leurs 5 derniers matchs. C’est déjà compté dans leur %.',
 var:'Des paris plus souples : l’un des deux marque assez, une équipe gagne, ou un nombre plus petit.'}[k]||SMS[k];};
 NB.smFx=function(k,v){var t={role:['Joue plus de minutes que d’habitude','Joue moins de minutes que d’habitude'],rate:['En grande forme','Un peu moins bon en ce moment'],def:['La défense en face est fragile','L’équipe en face défend bien'],ryt:['Match rapide : plus de ballons','Match lent : moins de ballons'],dom:['Joue à domicile','Joue chez l’adversaire'],

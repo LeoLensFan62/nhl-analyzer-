@@ -183,13 +183,13 @@ var VTY='point',VTOUT=0,VMK='';
 var VTYPH=[['but','But','b'],['passe','Passe','a'],['point','Point','p'],['p2','2 pts +','2']];
 Object.defineProperty(window,'VTYP',{get:function(){return LG==='nba'?VTYN:VTYPH;}});
 function vTrouve(k){k=String(k||'');var n=k.split('|')[0],c=k.split('|')[1]||'',r=null,r0=null;vJours().forEach(function(j){(j.g||[]).forEach(function(a){if(a.ext+'@'+a.dom!==c)return;var o={a:a,j:j.k,n:j.n,m:vLv(a,j.k)};if(j.n===n)r=r||o;else r0=r0||o;});});return r||r0;}
-function vCompte(a,m,j){var C={};if(j!=='h'&&m)(m.goals||[]).forEach(function(g){var p=function(id,k){if(id==null||id==='')return;var z=C[id]||(C[id]=[0,0]);z[k]++;};p(g.id,0);(g.aid||[]).forEach(function(i){p(i,1);});});return function(p){if(j==='h')return [+p.g||0,+p.a||0];return C[p.id]||[0,0];};}
+function vCompte(a,m,j){var C={};if(j!=='h'&&m)(m.goals||[]).forEach(function(g){if(g.so)return;var p=function(id,k){if(id==null||id==='')return;var z=C[id]||(C[id]=[0,0]);z[k]++;};p(g.id,0);(g.aid||[]).forEach(function(i){p(i,1);});});return function(p){if(j==='h')return [+p.g||0,+p.a||0];return C[p.id]||[0,0];};}
 function vOk(t,c){return t==='but'?c[0]>0:(t==='passe'?c[1]>0:(t==='point'?c[0]+c[1]>0:c[0]+c[1]>1));}
 function vFait(c){return [c[0]?c[0]+' but'+(c[0]>1?'s':''):'',c[1]?c[1]+' passe'+(c[1]>1?'s':''):''].filter(Boolean).join(', ');}
 function vPos(p){return /^d/i.test(p.poste||'')?'Défenseur':(p.poste?'Attaquant':'');}
 function vGar(g){return g?esc(g.nom)+(g.arret?' <span class="mg">'+(g.arret<=1?svf(g.arret):esc(g.arret))+'</span>':'')+(g.p!=null&&g.p<80?' <span class="mg">(à confirmer)</span>':''):'?';}
 function vButs(a,X){var m=X.m,G=m&&m.goals||[];if(!X.e)return '';if(!G.length)return '<p class="x-sub">'+(X.e==='L'?'Pas encore de but.':'Le détail des buts n’est pas disponible.')+'</p>';
-return '<h2>Les buts</h2><ul class="mul">'+G.map(function(g){var P=(g.a||[]).filter(Boolean),t=vPer(g.per,vSerie(a));return '<li><button class="mli"'+(g.id!=null&&g.id!==''?' data-pid="'+esc(String(g.id))+'"':'')+'>'+(g.id!=null&&g.id!==''?vTete2(g.id,g.eq):vCar(g.eq))+'<span class="mtx"><b>'+esc(g.j)+'</b><small>'+(t||'Période '+esc(g.per))+(g.t&&t!=='Tirs au but'?', '+esc(g.t):'')+(P.length?'<br>Passe'+(P.length>1?'s':'')+' : '+P.map(esc).join(', '):'')+'</small></span></button></li>';}).join('')+'</ul>';}
+return '<h2>Les buts</h2><ul class="mul">'+G.map(function(g){var P=(g.a||[]).filter(Boolean),t=g.so?'Tirs au but':vPer(g.per,vSerie(a));return '<li><button class="mli"'+(g.id!=null&&g.id!==''?' data-pid="'+esc(String(g.id))+'"':'')+'>'+(g.id!=null&&g.id!==''?vTete2(g.id,g.eq):vCar(g.eq))+'<span class="mtx"><b>'+esc(g.j)+'</b><small>'+(t||'Période '+esc(g.per))+(g.t&&t!=='Tirs au but'?', '+esc(g.t):'')+(P.length?'<br>Passe'+(P.length>1?'s':'')+' : '+P.map(esc).join(', '):'')+'</small></span></button></li>';}).join('')+'</ul>';}
 function vMatch(a,X){var h='<h2>Le match</h2>',e=X.e,E=S.eq[a.ext]||{},D=S.eq[a.dom]||{},R=[],s=a.sc&&a.sc[0],n1=function(v){return fjN((+v).toFixed(1));};
 if(s&&!e)R.push(['Score le plus probable',s.e+' - '+s.d+' <span class="mg">('+fjN(vPc(s.p))+')</span>']);
 if(a.xe!=null&&a.xd!=null)R.push(['Buts prévus',n1(a.xe)+' et '+n1(a.xd)]);
@@ -290,7 +290,7 @@ var VBT={p:'Pronos du site',g:'Pépites',f:'Favoris',ts:'Tickets',tf:'Tickets',t
 /* ---------- Plus ---------- */
 function vClT(){return 'Classement';}
 function rMes(){return '<h1>Mes joueurs et alertes</h1>'+(typeof FA!=='undefined'&&FA?faHtml().replace('<h2>Mes joueurs</h2>',''):'')+'<button class="mbt" data-vv="joueurs">Chercher un joueur</button>';}
-function vMotJ(){return ['Meilleurs pointeurs, buteurs et passeurs','Être prévenu quand il marque','Buteur, passeur, point : annoncé et arrivé'];}
+function vMotJ(){return ['Meilleurs pointeurs, buteurs et passeurs','Une alerte quand il marque','Buteur, passeur, point : annoncé et arrivé'];}
 function rPlus(){var c=document.body.classList.contains('calme'),n=typeof DMN!=='undefined'?DMN:0,ad=typeof ME!=='undefined'&&ME&&ME.admin,L=function(v,b,s){return vLi('data-vv="'+v+'"','',b,s);};
 return '<h1>Plus</h1><ul class="mul">'+L('ticket','Mon ticket','Compose un pari pour de faux')+L('mes','Mes joueurs et alertes',vMotJ()[1])+L('paris','Pronos entre amis',ME?'Connecté : '+esc(ME.name):'Avec un compte gratuit')+'</ul>'+
 '<h2>Chercher</h2><ul class="mul">'+L('joueurs','Joueurs',XF?'':vMotJ()[0])+L('equipes','Équipes')+L('class',vClT())+'</ul>'+

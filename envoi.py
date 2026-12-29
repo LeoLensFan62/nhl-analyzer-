@@ -235,14 +235,17 @@ def _fond(c1, c2):
     for j, y in enumerate(range(24, HAUT, 48)):
         for x in range(24 + (j % 2) * 24, LARG, 48): V.ellipse([x - 7, y - 7, x + 7, y + 7], fill=26)
     im.paste("#ffffff", (0, 0), v); return im
-def _tuile(x, larg, haut):
+ATTENTE = 6.0       # secondes : le temps laisse aux 3 photos pour arriver (juste apres un redemarrage, elles ne sont pas encore pretes)
+def _photo(x, sec):
+    """La photo d'un pari. b"" : elle existe mais n'est pas encore prete."""
+    try: return H["tete"](x, max(0.0, sec)) if H.get("tete") else None
+    except Exception as e: print("apercu : photo KO", type(e).__name__)
+def _tuile(x, larg, haut, b):
     """La carte d'un pari : le joueur sur la couleur de son equipe, son nom et son %. Et vrai si c'est une photo de Wikimedia (a crediter)."""
     from PIL import Image, ImageDraw
     q = _rgb(x["co"]); im = Image.new("RGB", (larg, haut), q); D = ImageDraw.Draw(im); bas = 116; nom = x["n"]
     D.polygon([(larg * .62, 0), (larg, 0), (larg, haut), (larg * .3, haut)], fill=tuple(int(v * .82) for v in q))
-    h = haut - bas; b = None; ok = 0
-    try: b = H["tete"](x) if H.get("tete") else None
-    except Exception as e: print("apercu : photo KO", type(e).__name__)
+    h = haut - bas; ok = 0
     if b:
         try:
             t = Image.open(io.BytesIO(b)).convert("RGBA")
@@ -262,6 +265,7 @@ def _tuile(x, larg, haut):
 def _court(x): return x["A"] if x["A"] and x["A"] in x["n"] else (x["B"] if x["B"] and x["B"] in x["n"] else x["n"])
 
 def _dessine(T, ok):
+    """L'image d'un ticket, et vrai s'il y manque une photo pas encore prete."""
     from PIL import Image, ImageDraw
     L = T["L"]; n = len(L); Q = [x for x in L if x["k"] != "n"] or L; c1 = _rgb(Q[0]["co"]); c2 = next((_rgb(x["co"]) for x in Q if _rgb(x["co"]) != c1), None)
     if _clair(c1): c1, c2 = (c2, c1) if c2 and not _clair(c2) else ((12, 43, 97), c1)      # le texte est blanc : il lui faut un fond fonce
@@ -274,15 +278,16 @@ def _dessine(T, ok):
     s, t = _tient("COTE " + _co(T["c"]), "t", 104, larg, 56); _ecrit(D, 56, 512, s, "t", t, "#ffe08a"); _ecrit(D, 60, 574, "%d paris" % n if n > 1 else "1 pari", 700, 44, "#ffffff")
     ms = Image.new("L", (tl * 3, th * 3), 0); ImageDraw.Draw(ms).rounded_rectangle([0, 0, tl * 3 - 1, th * 3 - 1], 66, fill=255); ms = ms.resize((tl, th), Image.LANCZOS)
     bo = Image.new("L", ((tl + 12) * 3, (th + 12) * 3), 0); ImageDraw.Draw(bo).rounded_rectangle([0, 0, (tl + 12) * 3 - 1, (th + 12) * 3 - 1], 82, fill=255); bo = bo.resize((tl + 12, th + 12), Image.LANCZOS)
-    y0 = (HAUT - th) // 2 + 6; libre = False
+    y0 = (HAUT - th) // 2 + 6; libre = False; fin = time.time() + ATTENTE
+    P = [_photo(x, 0) for x in L[:3]]; P = [_photo(x, fin - time.time()) if b == b"" else b for x, b in zip(L, P)]       # les 3 sont demandees d'abord, puis attendues
     for j, x in enumerate(L[:3]):
-        a = x0 + j * (tl + ec); t, w = _tuile(x, tl, th); libre = libre or w; im.paste("#ffffff", (a - 6, y0 - 6), bo); im.paste(t, (a, y0), ms)
+        a = x0 + j * (tl + ec); t, w = _tuile(x, tl, th, P[j]); libre = libre or w; im.paste("#ffffff", (a - 6, y0 - 6), bo); im.paste(t, (a, y0), ms)
     D = ImageDraw.Draw(im)
     if n > 3:
         s = "+ %d" % (n - 3); l = _larg(s, "t", 76) + 48; a = LARG - 40 - l
         D.rounded_rectangle([a, y0 - 44, a + l, y0 + 44], 44, fill="#f7c62f"); _ecrit(D, a + l / 2, y0 + 26, s, "t", 76, "#0f1b2d", "m")
     if libre: _ecrit(D, LARG - 50, HAUT - 34, "Photos : Wikimedia Commons, auteurs sur " + (ADR.replace("https://", "") or "le site") + "/foot/photos", 600, 22, "#0f1b2d" if _clair(c2 or c1) else "#ffffff", "r")
-    return _jpeg(im)
+    return _jpeg(im), b"" in P
 def _jpeg(im):
     o = io.BytesIO(); im.save(o, "JPEG", quality=86, optimize=False); return o.getvalue()
 def _dessine_marque():
@@ -291,22 +296,26 @@ def _dessine_marque():
     im = _fond((12, 43, 97), (221, 74, 16)); D = ImageDraw.Draw(im); _pepite(D, 70, 90, 300)
     _ecrit(D, 370, 300, "PépiStat", "t", 220, "#ffffff"); _ecrit(D, 96, 430, "La chance de chaque joueur", 800, 66, "#ffffff"); _ecrit(D, 96, 512, "Hockey, basket et foot", 800, 66, "#ffe08a")
     return _jpeg(im)
+def _prete(k):
+    z = _im.get(k); s = z[1] - time.time() if z else 0
+    return (z[0], min(86400, int(s))) if s > 0 else None
 def image(i):
-    """L'image d'un ticket ('' : celle du site). None si le ticket n'existe pas."""
+    """L'image d'un ticket ('' : celle du site) et le temps, en secondes, pendant lequel on peut la garder. (None, 0) si le ticket n'existe pas."""
     T = ticket(i) if i else None
-    if i and not T: return None
-    ok = bool(T) and passe(T); k = (i, ok); b = _im.get(k)
-    if b: return b
-    with _sem:
-        b = _im.get(k)
-        if b: return b
-        try: b = _dessine(T, ok) if i else _dessine_marque()
+    if i and not T: return None, 0
+    ok = bool(T) and passe(T); k = (i, ok); z = _prete(k)
+    if z: return z
+    with _sem:          # une seule image dessinee a la fois : la 2e demande attend la 1re
+        z = _prete(k)
+        if z: return z
+        try: b, manque = _dessine(T, ok) if i else (_dessine_marque(), False)
         except Exception as e:
             print("apercu KO", type(e).__name__, str(e)[:120])
-            if not i: return None
-            return image("")
-        _garde(_im, k, b, 12)
-    return b
+            if not i: return None, 0
+            b, manque = _dessine_marque(), True
+        s = 60 if manque else 30 * 86400        # une photo manque encore : l'image sera refaite dans une minute
+        _garde(_im, k, (b, time.time() + s), 12)
+        return b, min(86400, s)
 
 # ---------------- cote page (hockey et foot) ----------------
 # tout au debut du script : /t/xxxxxxx devient /?t=xxxxxxx (ou /foot/?t=xxxxxxx), pour que la page retrouve ses fichiers, et qu'on puisse la recharger
