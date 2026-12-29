@@ -20,8 +20,12 @@ SPORTS = ("nhl", "nba", "foot", "khl", "liiga")
 JOURS = ("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
 _J = {"d": None, "t": 0.0, "lu": 0, "ecrit": 0.0, "tk": ""}
 _lk = threading.Lock()
+_T0 = time.time()
 
 def init(**k): H.update(k)
+def _debut():
+    """Le site vient de demarrer : les sports arrivent un par un."""
+    return time.time() - _T0 < 420
 
 # ---------------- 1. la page ----------------
 def _jour(t):
@@ -96,11 +100,12 @@ def calcule():
     """Met ensemble les pronos deja prets de chaque sport. Un sport pas encore lu (serveur qui vient de demarrer) garde son dernier pari connu."""
     if not _lk.acquire(blocking=False): return _J["d"]
     try:
-        rapide.visite(); now = time.time(); a = _jour(now); avant = {x["s"]: x for x in (_vieux() or {}).get("p") or []}; P = []; Z = []; T = []; B = []
+        rapide.visite(); now = time.time(); a = _jour(now); avant = {x["s"]: x for x in (_vieux() or {}).get("p") or []}; P = []; Z = []; T = []; B = []; lus = set()
         for s in SPORTS:
             x = None
             try:
                 for D in H["pronos"](s) or []:
+                    lus.add(s)
                     x = _plus_sur(s, D, now)
                     if x: T.append((s, D)); break
             except Exception as e: print("aujourd'hui KO", s, type(e).__name__, e)
@@ -116,10 +121,10 @@ def calcule():
         except Exception as e: print("ticket du jour KO", type(e).__name__, e)
         try: hi = _hier(B, now)
         except Exception as e: print("bilan d'hier KO", type(e).__name__, e)
-        V = _vieux() or {}
-        if tk is None and V.get("tk") and all(H["sec"](x["u"]) > now + 60 for x in V["tk"]["L"]) and not T: tk = V["tk"]
+        V = _vieux() or {}; v = V.get("tk")      # le ticket d'un sport pas encore relu reste, s'il est meilleur
+        if v and v["s"] not in [s for s, D in T] and all(H["sec"](x["u"]) > now + 60 for x in v["L"]) and (tk is None or v["p"] > tk["p"]): tk = v
         P.sort(key=lambda x: (x["u"], SPORTS.index(x["s"])))
-        d = {"ok": True, "j": str(a), "t": int(now), "p": P, "z": Z, "tk": tk, "hi": hi or (V.get("hi") if V.get("j") == str(a) else None)}
+        d = {"ok": True, "j": str(a), "t": int(now), "lus": len(lus), "p": P, "z": Z, "tk": tk, "hi": hi or (V.get("hi") if V.get("j") == str(a) else None)}
         if not (P or Z or tk or d["hi"]):      # rien de lu : la version du jour reste, celle d'hier s'en va
             if V.get("j") != str(a): _J["d"] = None
             return _J["d"]
@@ -136,20 +141,26 @@ def _vieux():
         if isinstance(d, dict) and d.get("ok") and time.time() - (d.get("t") or 0) < 86400: _J["d"] = d
     return _J["d"]
 
+def _manque(d): return _debut() and (d or {}).get("lus", 0) < len(SPORTS)
+def _vide(d):
+    """Rien a montrer pour le moment (des sports ne sont pas encore lus) : surtout ne pas dire « pas de match »."""
+    return not d or (not d["p"] and _manque(d))
+
 def tour():
     """Pour le robot : la page est toujours prete."""
     rapide.a_cote("aujourd'hui", calcule)
+def pas(): return 20 if _manque(_J["d"]) else 150
 
 def payload():
     d = _vieux(); a = time.time() - _J["t"]
-    if a > 45: rapide.a_cote("aujourd'hui", calcule, 0 if d else 2.5); d = _J["d"]
-    if not d: return {"ok": False}
-    return dict(d, vieux=1) if a > 150 else d
+    if a > (8 if _manque(d) else 45): rapide.a_cote("aujourd'hui", calcule, 2.5 if _vide(d) else 0); d = _J["d"]
+    if _vide(d): return {"ok": False}
+    return dict(d, vieux=1) if a > 150 or _manque(d) else d
 
 def bloc():
     """Les memes donnees, glissees dans la page : elle s'affiche tout de suite."""
     d = _vieux()
-    if not d: return ""
+    if _vide(d): return ""
     t = json.dumps(d, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return '<script id="j0" type="application/json">' + t + "</script>"
 
@@ -167,15 +178,15 @@ def _liste():
     for z in H["liste"]():
         n = nu(z[4])
         if n: L.append((" " + n + " ",) + tuple(z))
-    if L: _I["L"] = L; _I["n"] = len({z[1] for z in L})
+    if L: _I["L"] = L; _I["n"] = len({z[1] for z in L if z[3] == "p"})      # combien de sports ont leurs joueurs
     _I["t"] = t
 
 def cherche(q, sauf=""):
     """Les joueurs et les equipes dont le nom correspond, dans tous les sports sauf un (celui que la page montre deja)."""
     M = nu(str(q or "")[:60]).split()[:5]
     if len("".join(M)) < 2: return {"ok": True, "r": [], "n": 0}
-    if time.time() - _I["t"] > (1800 if _I["n"] == len(SPORTS) else 90): rapide.a_cote("recherche partout", _liste, 0 if _I["L"] else 2.5)
-    if not _I["L"]: return {"ok": True, "r": [], "n": 0, "att": 1}
+    if time.time() - _I["t"] > (600 if _I["n"] == len(SPORTS) else (6 if _debut() else 90)): rapide.a_cote("recherche partout", _liste, 0 if _I["L"] else 2.5)
+    att = {"att": 1} if not _I["L"] or (_debut() and _I["n"] < len(SPORTS)) else {}      # il manque des sports : la page montre ce qu'elle a, et redemande
     R = []
     for z in _I["L"]:
         if z[1] == sauf: continue
@@ -190,7 +201,7 @@ def cherche(q, sauf=""):
     R.sort(key=lambda r: r[:2]); n = len(R); R = [r[2] for r in R[:MAX_R]]
     try: ph = H["photos"]([z for z in R if z[3] == "p"])
     except Exception as e: print("recherche photos KO", type(e).__name__); ph = {}
-    return {"ok": True, "n": n, "r": [{"s": z[1], "lg": z[2], "t": z[3], "id": z[4], "n": z[5], "m": z[6], "ph": ph.get((z[2], z[4])) or z[7], "lo": z[8], "co": z[9]} for z in R]}
+    return {"ok": True, **att, "n": n, "r": [{"s": z[1], "lg": z[2], "t": z[3], "id": z[4], "n": z[5], "m": z[6], "ph": ph.get((z[2], z[4])) or z[7], "lo": z[8], "co": z[9]} for z in R]}
 
 # ---------------- dans les pages ----------------
 JS = r'''
@@ -202,7 +213,7 @@ var JRL='<svg class="jr-s" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11
 function jrDebut(){if(XF)return false;if(location.hash==='#tous')return true;try{return localStorage.getItem('tous')!=='0';}catch(e){return true;}}
 function jrChoix(v){try{localStorage.setItem('tous',v?'1':'0');}catch(e){}}
 function jrTous(){jrChoix(1);if(XF)location.href='/#tous';else navTo('jour');}
-function jrLit(f){if(XF||JRB||(!f&&Date.now()-JRT<55000))return;JRB=1;jget('/jour.json?t='+Date.now(),30000).then(function(d){JRB=0;JRT=Date.now();if(!d||!d.ok){JRT-=50000;return;}JR=d;if(NV.v==='jour')prRe();if(d.vieux)bientot('jour',function(){jrLit(1);});},function(){JRB=0;JRT=Date.now()-45000;});}
+function jrLit(f){if(XF||JRB||(!f&&Date.now()-JRT<55000))return;JRB=1;jget('/jour.json?t='+Date.now(),30000).then(function(d){JRB=0;JRT=Date.now();var o=d&&d.ok;if(o){JR=d;if(NV.v==='jour')prRe();}if(!o||d.vieux)setTimeout(function(){if(NV.v==='jour'&&!document.hidden)jrLit(1);},o?9000:3500);},function(){JRB=0;JRT=Date.now()-45000;});}
 setInterval(function(){if(!document.hidden&&NV.v==='jour')jrLit();},15000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&NV.v==='jour')jrLit();});
 
@@ -258,8 +269,10 @@ else return;e.preventDefault();});
 
 /* ---------- la recherche partout ---------- */
 /* les resultats du serveur pour ce mot, ou null tant qu'ils ne sont pas la (la recherche se redessine toute seule) */
-function jrCh(q,sauf){q=q.trim().toLowerCase();if(q.replace(/\s/g,'').length<2)return {r:[],n:0};var k=sauf+'|'+q,o=JRQ[k];if(o&&o.r)return o;if(o)return null;clearTimeout(JRW);
-JRW=setTimeout(function(){if(JRQ[k])return;JRQ[k]={};var fin=function(d){if(d&&d.ok&&!d.att)JRQ[k]=d;else{delete JRQ[k];if(d&&!d.att)JRQ[k]={r:[],n:0};}sxRefresh();};jget('/cherche.json?q='+encodeURIComponent(q)+'&sauf='+sauf,15000).then(fin,function(){JRQ[k]={r:[],n:0,ko:1};sxRefresh();setTimeout(function(){delete JRQ[k];},4000);});},220);return null;}
+function jrCh(q,sauf){q=q.trim().toLowerCase();if(q.replace(/\s/g,'').length<2)return {r:[],n:0};var k=sauf+'|'+q,o=JRQ[k];if(o)return o.r?o:null;clearTimeout(JRW);JRW=setTimeout(function(){if(!JRQ[k])jrDem(k,q,sauf,0);},220);return null;}
+/* le site vient de demarrer (att) : on montre ce qu'il a deja, et on redemande toutes les 3 s tant que ce mot est a l'ecran */
+function jrDem(k,q,sauf,n){JRQ[k]=JRQ[k]||{};jget('/cherche.json?q='+encodeURIComponent(q)+'&sauf='+sauf,15000).then(function(d){var att=d&&d.att&&n<10;JRQ[k]=d&&d.ok?(att&&!d.r.length?{}:d):{r:[],n:0};
+if(att)setTimeout(function(){var i=document.getElementById('q'),b=document.getElementById('sx');if(i&&b&&!b.hidden&&i.value.trim().toLowerCase()===q)jrDem(k,q,sauf,n+1);else delete JRQ[k];},3000);sxRefresh();},function(){JRQ[k]={r:[],n:0,ko:1};sxRefresh();setTimeout(function(){delete JRQ[k];},4000);});}
 function jrCle(x){return x.t+'|'+x.lg+'|'+x.id;}
 function jrSx(x,q){return '<button class="sx-i" data-sx="j" data-v="'+esc(jrCle(x))+'">'+xAv(x.ph?[x.ph]:[],x.lo,x.co)+'<span class="sx-tx"><span class="sx-n">'+(q?jrGras(x.n,q):esc(x.n))+'</span><span class="sx-m">'+esc(x.m)+'</span></span><span class="sx-go">&#8250;</span></button>';}
 /* le debut du mot cherche, en gras */
@@ -272,7 +285,7 @@ function jrNote(v){var z=null,k;for(k in JRQ)(JRQ[k].r||[]).forEach(function(x){
 /* la recherche de la page « Aujourd'hui » : tous les sports a la fois */
 function jrRes(q){var V=jrVu(),d,h;if(jrNu(q).replace(/[^a-z0-9]/g,'').length<2)return V.length?'<div class="sx-h">Récemment consultés</div>'+V.map(function(x){return jrSx(x);}).join(''):'<div class="sx-e">Tape un nom : hockey, basket ou foot, le site cherche partout.</div>';
 d=jrCh(q,'');if(!d)return jrRes.h||'<div class="sx-e ld">Je cherche dans tous les sports…</div>';
-h=d.r.length?'<div class="sx-res">'+d.r.map(function(x){return jrSx(x,q);}).join('')+(d.n>d.r.length?'<div class="sx-e">Continue à taper pour affiner…</div>':'')+'</div>':'<div class="sx-e">'+(d.ko?'Le site ne répond pas pour le moment.':'Aucun joueur ni aucune équipe ne correspond à « '+esc(q)+' ».')+'</div>';return jrRes.h=h;}
+h=d.r.length?'<div class="sx-res">'+d.r.map(function(x){return jrSx(x,q);}).join('')+(d.n>d.r.length?'<div class="sx-e">Continue à taper pour affiner…</div>':'')+'</div>':'<div class="sx-e">'+(d.ko?'Le site ne répond pas pour le moment.':d.att?'Rien trouvé pour le moment. Le site vient de redémarrer : réessaie dans une minute.':'Aucun joueur ni aucune équipe ne correspond à « '+esc(q)+' ».')+'</div>';return jrRes.h=h;}
 /* un resultat touche : « p|pl|253989 » */
 function jrPick(v){jrNote(v);var z=String(v).split('|');jrOuvre(z[0],z[1],z[2]);}
 /* les liens d'une page a l'autre : #tous, #tips, #bilan-nba, #e=nhl-CAR */

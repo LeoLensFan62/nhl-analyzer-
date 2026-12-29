@@ -6138,7 +6138,7 @@ try:
         ("Photos légères",photos_legeres,600,35),
         ("Pages foot prêtes",lambda: FOOT.pages_pretes(),lambda: FOOT.pages_pretes_pas(),40),
         ("Carte du jour",(lambda: [cartes.carte(x) for x in ("nhl","khl","liiga","nba")] if cartes is not None else None),240,170),
-        ("Page Aujourd'hui (tous les sports)",(jour.tour if jour is not None else (lambda: None)),150,50),
+        ("Page Aujourd'hui (tous les sports)",(jour.tour if jour is not None else (lambda: None)),(jour.pas if jour is not None else 3600),30),
         ("Alertes des joueurs suivis",(alertes.tour if alertes is not None else (lambda: None)),(alertes.pas if alertes is not None else 3600),110),
     ])
 except ImportError:
