@@ -511,6 +511,8 @@ import rapide as _rp        # les photos legeres (rapide.py)
 JS=_rp.JS+JS
 import jour as _jr         # la recherche dans tous les sports, et le lien vers « Aujourd'hui » (jour.py)
 CSS=CSS+_jr.CSS; JS=_jr.JS+JS
+import barre as _ba        # la barre « Pose ta question », et l'ecran qui repond (barre.py)
+CSS=CSS+_ba.CSS; JS=JS+_ba.JS; HTML=_ba.avec_barre(HTML)
 import envoi as _ev        # envoyer un ticket a un pote (envoi.py)
 CSS=CSS+_ev.CSS; JS=_ev.DEBUT+JS+_ev.JS+_pn.FIN; HTML=HTML.replace("</title>","</title>"+_ev.TETE,1)
 VCSS=version(CSS); VJS=version(JS)

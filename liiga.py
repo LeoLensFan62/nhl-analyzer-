@@ -481,6 +481,7 @@ def build():
     an = [ana(g, False) for g in jours.get(auj, []) if ok(g)]
     av = [{"date": j, "games": [ana(g, True) for g in jours[j] if ok(g)]}
           for j in sorted(x for x in jours if x > auj)[:2]]
+    SEM[:] = [(g["dom"], g["ext"], _dt(g["t"]).astimezone(timezone.utc).isoformat()) for j in sorted(x for x in jours if x > auj)[2:12] for g in jours[j] if ok(g) and _dt(g["t"])]
     live = [{"id": g["id"], "ext": g["ext"], "dom": g["dom"], "se": g["se"], "sd": g["sd"],
              "etat": g["etat"], "per": g["per"], "clock": g["clock"], "goals": [], **({"gt": 3, "gtl": g.get("gtl") or "Séries", "gts": g.get("gts") or ""} if g.get("gt") else {})} for g in jours.get(auj, [])]
     sk = [p for L in cl.values() for p in L["sk"]]
@@ -659,6 +660,7 @@ def joueurs():
 
 
 _jd = {}
+SEM = []          # les matchs plus lointains, sans calcul : [(domicile, exterieur, heure)]
 
 
 def joueur(pid):

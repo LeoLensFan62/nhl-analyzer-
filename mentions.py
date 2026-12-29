@@ -10,7 +10,7 @@ try: import demandes as _dm
 except ImportError: _dm = None
 
 DEBUT = 2026                      # annee de mise en ligne
-MAJ = "29 décembre 2026"          # a changer quand le texte change
+MAJ = "30 décembre 2026"          # a changer quand le texte change
 AUTEUR = "xLeo62"
 
 def annees():
@@ -64,7 +64,7 @@ p{margin:0 0 10px}ul{margin:0 0 10px;padding-left:20px}li{margin:0 0 6px}address
 section>:last-child{margin-bottom:0}
 '''
 
-def page(foot=False):
+def page(foot=False, ia=False):
     h = '''<section id="mentions"><h2>Mentions légales</h2>
 <h3>Qui fait ce site</h3><p>PépiStat est un site personnel, créé et géré par <b>@A</b>, à titre non professionnel. Comme la loi le permet à un particulier (article 1-1, II, de la loi n° 2004-575 du 21 juin 2004), son identité n’est pas affichée ici.</p>
 <p>Responsable de la publication : @A.</p>
@@ -84,6 +84,7 @@ def page(foot=False):
 <h3>Si tu écris à l’admin</h3><p>Le site garde ton message, le prénom ou le pseudo que tu donnes et les réponses. Seuls toi et l’admin pouvez les lire. Sans compte, la conversation est liée à ton téléphone par un code secret. Tu peux l’effacer quand tu veux ; sinon elle disparaît après un an sans nouveau message.</p>
 <h3>Si tu actives les alertes</h3><p>Le site garde une adresse technique donnée par ton navigateur, la liste des joueurs que tu suis, les paris de tes tickets en cours et tes réglages. Un ticket terminé est effacé. Elle sert aussi à te prévenir d’une réponse de l’admin, si tu le demandes. Le réveil de ton téléphone passe par Google, Mozilla, Apple ou Microsoft, selon ton navigateur ; il ne contient pas le texte de l’alerte.</p>
 <h3>Pour tout le monde</h3><ul><li>Le site compte les visites par jour, sans savoir qui vient.</li><li>Ton adresse IP sert quelques instants à bloquer les abus. Le site ne l’enregistre pas ; l’hébergeur peut garder ses propres journaux techniques.</li><li>Les photos et les logos viennent directement de la NHL, de la KHL, de la Liiga, d’ESPN (NBA et foot) et de Wikimedia : ces sites voient donc ton adresse IP, comme si tu les visitais.</li></ul>
+<h3>Si tu poses une question au site</h3><p>@I Tes dernières questions restent dans ton navigateur, le temps de ta visite. Si tu demandes quand jouent « mes joueurs », la liste de ceux que tu suis part avec la question, seulement pour y répondre.</p>
 <h3>Si tu envoies un ticket à un pote</h3><p>Le site garde les paris de ce ticket (joueurs, matchs, cotes et mise), sans ton nom. Toute personne qui a le lien peut le voir. Le message, lui, passe par l’application que tu choisis : WhatsApp, SMS ou une autre.</p>
 <h3>Pourquoi, où et combien de temps</h3><p>Ces données servent seulement à faire marcher ton compte, tes pronos, ton carnet, tes alertes et tes envois, parce que tu l’as demandé. Elles sont gardées chez Render et Neon, deux entreprises américaines.</p>
 <ul><li>Le compte, les pronos et le carnet : jusqu’à la suppression du compte.</li><li>Les alertes : jusqu’à ce que tu les coupes.</li><li>Les tickets envoyés : 60 jours.</li><li>Les copies de sauvegarde sont remplacées par les suivantes. Une donnée effacée peut donc y rester un moment.</li></ul>
@@ -100,6 +101,8 @@ def page(foot=False):
 <ul><li>Données de hockey : NHL, KHL et Liiga.</li><li>Données de basket (NBA) : ESPN.</li><li>Données de foot : ESPN.</li><li>Photos de foot : Wikipédia et Wikimedia Commons, recadrées, chacune sous sa licence. <a href="/foot/photos">Voir les auteurs</a>.</li><li>Certaines cotes : pages publiques d’Unibet.</li><li>Police de caractères : <a href="/police-licence.txt">Sofia Sans</a>, licence libre SIL OFL.</li></ul>
 <p>Le site est indépendant : il n’est ni créé, ni approuvé, ni payé par ces ligues, ces clubs ou ces entreprises.</p>
 <p>Une photo ou un contenu t’appartient et tu veux le faire retirer ? Voici le contact : @C.</p></section>'''
+    h = h.replace("@I", "Le site lit ta question et te répond avec ses propres chiffres. Quand il ne sait pas répondre, une IA l’aide : Claude, de la société Anthropic, aux États-Unis. Elle reçoit ta question, les deux précédentes et les chiffres du site, mais ni ton pseudo, ni ton adresse IP. N’écris donc rien de personnel. Le site ne garde pas tes questions ; Anthropic peut les garder un temps, selon ses propres règles." if ia
+                  else "Le site lit ta question, te répond, puis l’oublie : il ne la garde pas et ne l’envoie à personne.")
     h = h.replace("@A", AUTEUR).replace("@Y", annees()).replace("@C", contact().replace('"/demande"', '"/demande?foot"') if foot else contact())
     r = '<a class="r" href="%s">← Retour au %s</a>' % (("/foot/", "foot") if foot else ("/", "hockey"))
     return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'

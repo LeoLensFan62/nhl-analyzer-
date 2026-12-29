@@ -4656,6 +4656,16 @@ def fpr_payload():
         for x in _fpr_jambes(res): tids.add(str(x.get("eq"))); tids.add(str(x.get("opp")))
         out["eq"] = eq_multi(sorted(t for t in tids if t and t != "None"))
     return out
+def identite(pid):
+    """Age, taille, poids, pays et numero d'un joueur (ESPN) : lu seulement quand on le demande dans la barre de recherche."""
+    a = (getj(_EB + "/apis/common/v3/sports/soccer/athletes/%d" % int(pid), tries=1, timeout=4, quiet=True) or {}).get("athlete") or {}
+    b = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", str(a.get("displayDOB") or "")); h = re.match(r"^(\d)' (\d{1,2})", str(a.get("displayHeight") or "")); k = re.match(r"^(\d{2,3}) lbs", str(a.get("displayWeight") or ""))
+    return {"age": a.get("age"), "bd": "%s-%02d-%02d" % (b.group(3), int(b.group(2)), int(b.group(1))) if b else "", "cm": round((int(h.group(1)) * 12 + int(h.group(2))) * 2.54) if h else None,
+            "kg": round(int(k.group(1)) * .4536) if k else None, "c": a.get("citizenship") or "", "no": a.get("jersey") or ""} if a else None
+def rp_uo():
+    """Les vraies cotes du jour, pour la barre de recherche (reponses.py) : les memes que dans les pages."""
+    r = fpr_du_jour() if FUB_ON else None
+    return _fubt["d"] if r and _fubt["j"] == r.get("night") and time.time() - _fubt["t"] < 12 * 3600 else {}
 def fpr_fond():
     """Tache de fond (cycle de collecte) : pronos du jour (pour les figer a l'heure) et verification des jours passes."""
     if _fpr_pret(): safe(fpr_du_jour)
@@ -5230,19 +5240,19 @@ def jr_pronos():
     if not all(E[lg].sync.get("init") or len(E[lg].m) >= 30 for lg in LG_IDS): return []
     return [d for d in (_jl(r[0]) for r in DB.q("SELECT data FROM ft_prono WHERE lg=? AND night>=? ORDER BY night LIMIT 2", (FPR_LG, aujourdhui()), "all") or []) if d]
 def jr_liste():
-    """Tous les clubs et tous les joueurs, une seule fois chacun (leur championnat d'abord, sinon leur coupe), pour la recherche partout."""
+    """Tous les clubs et tous les joueurs, une seule fois chacun (leur championnat d'abord, sinon leur coupe), pour la recherche partout. En dernier : le numero du club."""
     vu = set(); J = {}
     for lg in LG_DOM + LG_EU:
         for t in index(lg)["teams"] or E[lg].eq:
             e = E[lg].eq.get(t)
             if not e or t in vu: continue
-            vu.add(t); yield ("foot", lg, "t", str(t), e.get("nom") or e.get("court") or "?", "Club, " + LIGUES[lg]["nom"], "", e.get("logo") or "", _ev_coul(e.get("coul")), 0.95 if lg in ("l1", "liga", "pl", "bl", "sa") else 0.5)
+            vu.add(t); yield ("foot", lg, "t", str(t), e.get("nom") or e.get("court") or "?", "Club, " + LIGUES[lg]["nom"], "", e.get("logo") or "", _ev_coul(e.get("coul")), 0.95 if lg in ("l1", "liga", "pl", "bl", "sa") else 0.5, str(t))
     for r in joueurs_index():
         a = J.get(r[0]); c = (0 if r[2] in LG_DOM else 1, -r[8])
         if a is None or c < a[0]: J[r[0]] = (c, r)
     for c, r in J.values():
         e = E[r[2]].eq.get(r[3]) or {}
-        yield ("foot", r[2], "p", str(r[0]), r[1], (e.get("nom") or r[4] or "?") + ", " + LIGUES[r[2]]["nom"], "", e.get("logo") or "", _ev_coul(e.get("coul")), min(0.9, (r[6] + r[7]) / 20.0))
+        yield ("foot", r[2], "p", str(r[0]), r[1], (e.get("nom") or r[4] or "?") + ", " + LIGUES[r[2]]["nom"], "", e.get("logo") or "", _ev_coul(e.get("coul")), min(0.9, (r[6] + r[7]) / 20.0), str(r[3]))
 # ---- envoyer un ticket a un pote (envoi.py) ----
 def _ev_coul(c):
     """La couleur du club, comme dans les pages (fonction doux de cartes.py)."""

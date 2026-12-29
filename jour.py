@@ -165,7 +165,7 @@ def bloc():
     return '<script id="j0" type="application/json">' + t + "</script>"
 
 # ---------------- 2. la recherche partout ----------------
-_I = {"L": [], "t": 0.0, "n": 0}          # [(nom sans accents, sport, ligue, p ou t, numero, nom, ligne du dessous, photo, logo, couleur, importance)]
+_I = {"L": [], "t": 0.0, "n": 0}          # [(nom sans accents, sport, ligue, p ou t, numero, nom, ligne du dessous, photo, logo, couleur, importance, equipe)]
 MAX_R = 12
 _SPE = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ð": "d", "ß": "ss", "æ": "ae", "œ": "oe", "ı": "i", "þ": "th"})
 def nu(s):
@@ -181,11 +181,16 @@ def _liste():
     if L: _I["L"] = L; _I["n"] = len({z[1] for z in L if z[3] == "p"} & {z[1] for z in L if z[3] == "t"})      # combien de sports ont leurs joueurs ET leurs equipes (lues un peu apres)
     _I["t"] = t
 
+def liste_prete(s=2.5):
+    """La liste des noms est-elle lue ? Elle se refait toute seule, a cote."""
+    if time.time() - _I["t"] > (600 if _I["n"] == len(SPORTS) else (6 if _debut() else 90)): rapide.a_cote("recherche partout", _liste, 0 if _I["L"] else s)
+    return bool(_I["L"])
+
 def cherche(q, sauf=""):
     """Les joueurs et les equipes dont le nom correspond, dans tous les sports sauf un (celui que la page montre deja)."""
     M = nu(str(q or "")[:60]).split()[:5]
     if len("".join(M)) < 2: return {"ok": True, "r": [], "n": 0}
-    if time.time() - _I["t"] > (600 if _I["n"] == len(SPORTS) else (6 if _debut() else 90)): rapide.a_cote("recherche partout", _liste, 0 if _I["L"] else 2.5)
+    liste_prete()
     att = {"att": 1} if not _I["L"] or (_debut() and _I["n"] < len(SPORTS)) else {}      # il manque des sports : la page montre ce qu'elle a, et redemande
     R = []
     for z in _I["L"]:
@@ -229,7 +234,7 @@ function jrMq(r){return '<i class="tk-r '+r+'">'+(r==='g'?'&#10003;':(r==='p'?'&
 function jrLi(x,i){jrId(x);return '<li><button class="mli" data-jri="'+i+'">'+xAv(x.ph?[x.ph]:[],x.lo,x.co)+'<span class="mtx"><em>'+JRN[x.s]+', '+(x.r?'terminé':(jrParti(x)?'en cours':(x.q?x.q+' ':'')+esc(x.h)))+'</em><b>'+esc(x.n)+'</b><small>'+esc(x.w)+(pnA(x.id)?', <span class="mok">dans ton ticket</span>':'')+'</small></span>'+(x.r?jrMq(x.r):'<span class="jr-p">'+jrPc(x.pe)+'</span>')+'</button></li>';}
 function jrTk(T){return '<button class="jr-k'+(T.r?' res-'+T.r:'')+'" data-jrk="1"><span class="jr-c"><small>cote</small><b>'+pnC(T.c)+'</b></span><span class="jr-d">'+T.L.map(function(x){jrId(x);return '<b>'+esc(jrNom(x)+' '+x.w)+(x.r?' '+jrMq(x.r):'')+'</b>';}).join('')+'<small>'+(T.r?(T.r==='g'?'Ticket passé !':(T.r==='r'?'Remboursé':'Ticket raté')):pnPh(T.p)+'&nbsp;% de chances'+(T.L.some(jrParti)?', en cours':''))+'</small></span></button>';}
 function jrJour(d){var j=dlong(d);return j?j+' '+(+d.slice(0,4)===new Date().getFullYear()?'':d.slice(0,4)):'';}
-function rJour(){jrLit();var h='<h1>Aujourd’hui</h1><p class="x-sub">'+jrJour((JR&&JR.j)||caJour())+'</p><button class="jr-q" data-jrq="1">'+JRL+'Un joueur, tous sports</button>';
+function rJour(){jrLit();var h='<h1>Aujourd’hui</h1><p class="x-sub">'+jrJour((JR&&JR.j)||caJour())+'</p>';
 if(!JR||!PNX)return h+'<p class="mvide">Je rassemble tous les sports… Ça arrive tout seul.</p>';
 var P=JR.p||[],T=JR.tk,I=JR.hi;
 h+=P.length?'<h2 class="jr-t">Le joueur le plus sûr de chaque sport</h2><ul class="mul">'+P.map(jrLi).join('')+'</ul>':'<p class="mvide">Pas de match aujourd’hui ni demain.</p>';
@@ -288,9 +293,9 @@ d=jrCh(q,'');if(!d)return jrRes.h||'<div class="sx-e ld">Je cherche dans tous le
 h=d.r.length?'<div class="sx-res">'+d.r.map(function(x){return jrSx(x,q);}).join('')+(d.n>d.r.length?'<div class="sx-e">Continue à taper pour affiner…</div>':'')+'</div>':'<div class="sx-e">'+(d.ko?'Le site ne répond pas pour le moment.':d.att?'Rien trouvé pour le moment. Le site vient de redémarrer : réessaie dans une minute.':'Aucun joueur ni aucune équipe ne correspond à « '+esc(q)+' ».')+'</div>';return jrRes.h=h;}
 /* un resultat touche : « p|pl|253989 » */
 function jrPick(v){jrNote(v);var z=String(v).split('|');jrOuvre(z[0],z[1],z[2]);}
-/* les liens d'une page a l'autre : #tous, #tips, #bilan-nba, #e=nhl-CAR */
-function jrLien(){var h=location.hash,m=/^#(tous|(?:tips|bilan)(?:-(nhl|khl|liiga|nba))?)$/.exec(h),e=/^#e=([a-z0-9]{2,8})-(\w{1,12})$/.exec(h);if(!m&&!e)return false;try{history.replaceState(history.state,'',location.pathname);}catch(er){}
-if(e){if(/^(nhl|khl|liiga|nba)$/.test(e[1])!==!!XF)jrOuvre('t',e[1],e[2]);}else if(m[1]==='tous')jrTous();else navTo(m[1].split('-')[0],null,!XF&&m[2]||null);return true;}
+/* les liens d'une page a l'autre : #tous, #tips, #bilan-nba, #class-pl, #e=nhl-CAR, #m=nhl~2026-12-29|SJS@CGY */
+function jrLien(){var h=location.hash,m=/^#(tous|(?:matchs|tips|bilan|class|fiab|joueurs|equipes)(?:-([a-z0-9]{2,8}))?)$/.exec(h),e=/^#e=([a-z0-9]{2,8})-(\w{1,12})$/.exec(h),x=/^#m=([a-z0-9]{2,8})~([\w|@%-]{5,60})$/.exec(h),ici=function(l){return XF?!!LGN[l]:/^(nhl|khl|liiga|nba)$/.test(l);};if(!m&&!e&&!x)return false;try{history.replaceState(history.state,'',location.pathname);}catch(er){}
+if(e){if(ici(e[1]))jrOuvre('t',e[1],e[2]);}else if(x){if(ici(x[1]))navTo('match',{m:decodeURIComponent(x[2])},x[1]);}else if(m[1]==='tous')jrTous();else navTo(m[1].split('-')[0],null,m[2]&&ici(m[2])?m[2]:null);return true;}
 '''
 CSS = r'''
 /* ---------- aujourd'hui, tous les sports ---------- */

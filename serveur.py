@@ -940,6 +940,7 @@ def _soirees(sc,now=None):
         if h<fin or not all(g.get("gameState") in ("FINAL","OFF") or g.get("gameScheduleState") in ("PPD","CNCL") for g in days[0]["games"]): break
         days=days[1:]
     return days
+SEM={}          # les matchs plus lointains, sans calcul : {ligue: [(domicile, exterieur, heure)]} (« quand joue le Wild ? »)
 def avenir_data():
     sc=getj(NHL+"/schedule/now").get("gameWeek",[]) or []
     days=_soirees(sc)
@@ -951,6 +952,7 @@ def avenir_data():
                 if d.get("games") and d.get("date") not in seen: days.append(d)
         except Exception as e:
             print("semaine suivante KO",e)
+    SEM["nhl"]=[(pname((g.get("homeTeam") or {}).get("abbrev")),pname((g.get("awayTeam") or {}).get("abbrev")),g.get("startTimeUTC") or "") for d in days[3:] for g in d.get("games") or [] if g.get("gameScheduleState") not in ("PPD","CNCL")]
     eq=(get_data_cached() or {}).get("eq") or {}
     if not eq: return None
     plan=[]
@@ -1025,6 +1027,7 @@ def _nhl_eq_ligne(e):
     logo=(e.get("teamLogo","") or ("https://assets.nhle.com/logos/nhl/svg/"+ab+"_light.svg"))      # version pour fond clair (la page prend « _dark » sur une couleur foncee)
     t={"nom":txt(e.get("teamName"),ab),"logo":logo,"gp":gp,"v":e.get("wins",0),"d":e.get("losses",0),"dp":e.get("otLosses",0),"pts":e.get("points",0),"bpm":(e.get("goalFor",0)/gp) if gp>0 else 0,"bcm":(e.get("goalAgainst",0)/gp) if gp>0 else 0,"l10v":e.get("l10Wins",0),"l10d":e.get("l10Losses",0),"l10dp":e.get("l10OtLosses",0),"serie":(e.get("streakCode","") or "")+str(e.get("streakCount","")),"last5":[],"hgp":_sv(e,"homeGamesPlayed","homeGP"),"hgf":_sv(e,"homeGoalsFor","homeGoalFor"),"hga":_sv(e,"homeGoalsAgainst","homeGoalAgainst"),"agp":_sv(e,"roadGamesPlayed","awayGamesPlayed","roadGP"),"agf":_sv(e,"roadGoalsFor","roadGoalFor","awayGoalsFor"),"aga":_sv(e,"roadGoalsAgainst","roadGoalAgainst","awayGoalsAgainst")}
     t["conf"]=str(txt(e.get("conferenceAbbrev"),"") or ""); t["div"]=str(txt(e.get("divisionAbbrev"),"") or "")
+    if e.get("homeWins") is not None and e.get("roadWins") is not None: t["hv"]=[int(e["homeWins"]),int(e.get("homeLosses") or 0)+int(e.get("homeOtLosses") or 0)]; t["av"]=[int(e["roadWins"]),int(e.get("roadLosses") or 0)+int(e.get("roadOtLosses") or 0)]      # [victoires, defaites] a domicile, puis a l'exterieur
     return t
 def get_data():
     st=requests.get("https://api-web.nhle.com/v1/standings/now",timeout=30).json().get("standings",[])
@@ -1710,6 +1713,7 @@ def k_build(core):
         return analyse_match(g["dom"],g["ext"],dt.strftime("%H:%M"),eq,cl,ex,{"rd":rmk.get((g["dom"],j_)),"re":rmk.get((g["ext"],j_))},lg="khl")
     an=[ana(g,False) for g in days.get(today,[]) if g["dom"] in eq and g["ext"] in eq]
     av=[{"date":d_,"games":[ana(g,True) for g in days[d_] if g["dom"] in eq and g["ext"] in eq]} for d_ in sorted(x for x in days if x>today)[:2]]
+    SEM["khl"]=[(g["dom"],g["ext"],datetime.fromtimestamp(g["t"],timezone.utc).isoformat()) for d_ in sorted(x for x in days if x>today)[2:12] for g in days[d_]]
     live=[{"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":{"in_progress":"LIVE","finished":"FINAL"}.get(g["st"],"FUT"),"per":g["per"] if (g["per"] or 0)>0 else 0,"clock":"","goals":[]} for g in days.get(today,[])]
     sk_all=[p for p in players.values() if p["pos"]!="G"]
     def lead(k): return [{"prenom":"","nom":p["n"],"eq":p["t"],"val":int(knum(p.get(k))),"photo":p["ph"],"id":p["id"]} for p in sorted(sk_all,key=lambda p:-knum(p.get(k)))[:10]]
@@ -1905,6 +1909,9 @@ except Exception as _e:
     jour=None; print("Page Aujourd'hui indisponible (jour.py) :",_e)
 try: import envoi           # envoyer un ticket a un pote : lien court, apercu, page du pote
 except ImportError: envoi=None
+try: import reponses        # la barre de recherche qui repond aux questions (avec questions.py et lexique.py)
+except Exception as _e:
+    reponses=None; print("Recherche intelligente indisponible (reponses.py) :",_e)
 try: import cartes          # le style « les cartes » : polices, couleurs des equipes, carte du jour
 except ImportError: cartes=None
 import tickets         # les tickets securite et fun, 3 par cote (hockey, NBA et foot)
@@ -5153,7 +5160,10 @@ def api_demande(h,u,qs,b):
 def api_envoi(h,u,qs,b):
     if envoi is None: return ({"ok":False,"err":"L'envoi est indisponible."},200)
     return (envoi.api(h,b),200)
-API={("POST","/api/envoi"):(api_envoi,0),("POST","/api/alertes"):(api_alertes,0),("POST","/api/demande"):(api_demande,0),("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
+def api_question(h,u,qs,b):
+    if reponses is None: return ({"ok":False,"err":"La recherche est indisponible."},200)
+    return (reponses.api(h,b),200)
+API={("POST","/api/question"):(api_question,0),("POST","/api/envoi"):(api_envoi,0),("POST","/api/alertes"):(api_alertes,0),("POST","/api/demande"):(api_demande,0),("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
      ("POST","/api/signup"):(api_signup,0),("POST","/api/login"):(api_login,0),("POST","/api/logout"):(api_logout,0),("GET","/api/me"):(api_me,0),
      ("GET","/api/paris"):(api_paris,1),("POST","/api/pick"):(api_pick,1),("GET","/api/mes"):(api_mes,1),("GET","/api/board"):(api_board,1),("POST","/api/password"):(api_password,1),
      ("GET","/api/admin"):(api_admin,2),("POST","/api/admin/reset"):(api_admin_reset,2),("POST","/api/admin/delete"):(api_admin_delete,2)}
@@ -5719,7 +5729,7 @@ class H(http.server.BaseHTTPRequestHandler):
             return self._out(f_[0],f_[1],cache=f_[2])
         if mentions is not None and self.path.split("?",1)[0].rstrip("/")=="/mentions":
             self._csp=CSP_PAGE
-            return self._out(mentions.page(foot=self.path.endswith("?foot")),"text/html; charset=utf-8",cache="public, max-age=600")
+            return self._out(mentions.page(foot=self.path.endswith("?foot"),ia=reponses is not None and reponses.ia is not None and reponses.ia.voulu()),"text/html; charset=utf-8",cache="public, max-age=600")
         _t=self._sid()
         if _t: touch_tok(_t)
         if self.path.startswith("/liiga/") and not self.path.startswith("/liiga/diag"):
@@ -5800,6 +5810,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/nhl/diag.json"):
             d_=nhl_diag_cached("force=1" in self.path and force_ok("nhl"))
             if isinstance(d_,dict) and alertes is not None: d_=dict(d_,alertes=alertes.diag())      # seulement des nombres : ni adresse de telephone, ni nom
+            if isinstance(d_,dict) and reponses is not None and reponses.ia is not None: d_=dict(d_,ia=reponses.ia.etat())
             dd=json.dumps(d_, ensure_ascii=False, indent=1).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.split("?",1)[0]=="/liiga/diag":
@@ -6039,17 +6050,28 @@ def jr_bilan(lg):
     v=_jrb.get(lg)
     if v and time.time()-v[0]<900: return v[1]
     d=FOOT.fpr_bilan() if lg=="foot" else pr_bilan(lg); _jrb[lg]=(time.time(),d); return d
+def jr_poids(lg,D):
+    """Les joueurs qui comptent le plus dans leur equipe (0 a 0,85) : ils passent en premier dans la recherche."""
+    P=[p for v in list(_clc.values()) for z in ("sk","sx") for p in v[1].get(z) or []] if lg=="nhl" else [p for a in list(D.get("an") or [])+[g for d_ in D.get("av") or [] for g in d_.get("games") or []] for z in ("jd","je","jxd","jxe") for p in a.get(z) or []]
+    if lg=="nba":          # la moyenne de points de la saison (un joueur blesse compte aussi)
+        for i,x in list(getattr(nba._mem("9999"),"J",{}).items()):
+            v=((x["s"][2]/float(x["n"])-8)/28.0) if x.get("n") else 0
+            if v>0: yield str(i),round(min(0.85,v),2)
+    for p in P:
+        v=((p["mu"][2]-8)/28.0 if p.get("mu") else ((p.get("point") or 0)-20)/70.0) if p.get("id") else 0
+        if v>0: yield str(p["id"]),round(min(0.85,v),2)
 def jr_liste():
-    """Toutes les equipes et tous les joueurs deja connus du site : (sport, ligue, p ou t, numero, nom, ligne du dessous, photo, logo, couleur, importance)."""
+    """Toutes les equipes et tous les joueurs deja connus du site : (sport, ligue, p ou t, numero, nom, ligne du dessous, photo, logo, couleur, importance, equipe)."""
     for lg,nom in (("nhl","NHL"),("khl","KHL"),("liiga","Liiga"),("nba","NBA")):
         D={"nhl":lambda: _cache["d"],"khl":lambda: (_kc["d"] or {}).get("K"),"liiga":lambda: liiga._lc["d"] if liiga is not None else None,"nba":lambda: nba._lc["d"] if nba is not None else None}[lg]() or {}
         E=D.get("eq") or {}; C=(cartes.COUL if cartes is not None else {}).get(lg) or {}; top={}
         for k in ("poi","but","pas"):
             for i,p in enumerate((D.get(k) or [])[:20]): top[str(p.get("id"))]=max(top.get(str(p.get("id")),0),0.9-i*0.02)
-        for c,t in E.items(): yield (lg,lg,"t",str(c),t.get("nom") or str(c),"Équipe de "+nom,"",t.get("logo") or "",C.get(c) or "#2b2a55",0.95)
+        for i,v in jr_poids(lg,D): top[i]=max(top.get(i,0),v)
+        for c,t in E.items(): yield (lg,lg,"t",str(c),t.get("nom") or str(c),"Équipe de "+nom,"",t.get("logo") or "",C.get(c) or "#2b2a55",0.95,str(c))
         for p in ([p for v in list(_ros.values()) for p in v[1]] if lg=="nhl" else list(fiches_ligue(lg).values())):
             i=str(p.get("id") or ""); c=p.get("t"); t=E.get(c) or {}
-            if i and p.get("n"): yield (lg,lg,"p",i,p["n"],(t.get("nom") or str(c or ""))+", "+nom,CJ_VISAGE%i if lg=="nhl" else str(p.get("ph") or ""),t.get("logo") or "",C.get(c) or "#2b2a55",top.get(i,0))
+            if i and p.get("n"): yield (lg,lg,"p",i,p["n"],(t.get("nom") or str(c or ""))+", "+nom,CJ_VISAGE%i if lg=="nhl" else str(p.get("ph") or ""),t.get("logo") or "",C.get(c) or "#2b2a55",top.get(i,0),str(c or ""))
     if FOOT is not None: yield from FOOT.jr_liste()
 def jr_photos(L):
     """Les photos des joueurs de foot trouves (les autres sont deja dans la liste)."""
@@ -6058,6 +6080,66 @@ def jr_photos(L):
     P=FOOT.photos_pour([z[4] for z in F]); return {(z[2],z[4]):("/foot/"+P[z[4]] if P[z[4]].startswith("ph/") else P[z[4]]) for z in F if P.get(z[4])}
 if jour is not None: jour.init(pronos=jr_pronos,bilan=jr_bilan,pari=envoi._pari if envoi is not None else (lambda z: None),sec=envoi._sec if envoi is not None else (lambda u: 0),fuseau=FUSEAU,liste=jr_liste,photos=jr_photos,kv_get=lambda k:(_kv_get(k) or (None,))[0],kv_set=_kv_set)
 gardiens.init(club=club_cached,journal=lambda i: _glog(i,_saison_nhl(),2)[0],effectif=lambda c: (_ros.get(c) or (0,[]))[1],khl=k_cached,equipes=lambda lg: ((_cache["d"] if lg=="nhl" else (_kc["d"] or {}).get("K")) or {}).get("eq"))
+# ---- la barre de recherche qui repond (reponses.py) : les memes donnees que les pages, rien de plus ----
+def rp_pret(s):
+    """Ce sport est-il deja lu ? (apres un demarrage, ils arrivent un par un)"""
+    return {"nhl":lambda: _cache["d"],"khl":lambda: _kc["d"],"liiga":lambda: liiga is not None and liiga._lc["d"],"nba":lambda: nba is not None and nba._lc["d"],"foot":lambda: FOOT is not None and any(FOOT.E[x].m for x in FOOT.LG_DOM)}[s]() not in (None,False)
+def rp_donnees(s): return _pr_donnees(s) if s!="foot" and rp_pret(s) else {}
+def rp_avenir(s):
+    if s!="nhl": return rp_donnees(s).get("av") or []
+    if _av["d"] is None: rapide.a_cote("avenir",avenir_cached)
+    return _av["d"] or []
+def rp_loin(s):
+    """Les matchs d'apres les journees calculees : [(domicile, exterieur, heure)], du plus tot au plus tard."""
+    return (SEM.get(s) if s in ("nhl","khl") else {"liiga":liiga,"nba":nba}[s].SEM if {"liiga":liiga,"nba":nba}.get(s) is not None else None) or []
+def rp_live(s):
+    f={"nhl":get_scores_cached,"khl":k_live,"liiga":liiga.live if liiga is not None else None,"nba":nba.live if nba is not None else None}.get(s)
+    return (f() or []) if f and rp_pret(s) else []
+def rp_uo(s):
+    """Les vraies cotes lues ce jour-la : {match: {joueur ou equipe: [cotes]}}"""
+    if s=="nhl": return ub_table(_pr_soiree("nhl")) or {}
+    if s!="foot" or FOOT is None: return {}
+    return FOOT.rp_uo() or {}
+def rp_fiche(s,lg,pid):
+    if s=="foot": return FOOT.joueur(lg,pid) if FOOT is not None else None
+    f={"nhl":player_cached,"khl":k_player_detail,"liiga":liiga.joueur if liiga is not None else None,"nba":nba.joueur if nba is not None else None}[s]
+    return f(pid) if f else None
+def rp_coach(s,eq,mid=""):
+    """L'entraineur d'une equipe : NHL (la page de son match) et NBA (l'effectif). Au foot, la source n'est pas a jour : on ne le donne pas."""
+    if s=="nba": return (nba.effectif(eq,attendre=False) or {}).get("coach") if nba is not None else None
+    if s!="nhl" or not re.match(r"^20\d{8}$",str(mid)): return None
+    g=(getj(NHL+"/gamecenter/"+str(mid)+"/right-rail",tries=1,timeout=4) or {}).get("gameInfo") or {}; L=[M for M in reponses.matchs("nhl") if M["id"]==str(mid)]
+    return pname((g.get("awayTeam" if L[0]["A"]["c"]==eq else "homeTeam") or {}).get("headCoach")) if L else None
+def rp_tops_gardiens(s):
+    """Les meilleurs gardiens au % d'arrets : [{id,n,c,pa,ph}]. NHL : le classement officiel (seulement ceux qui jouent assez) ; KHL : les effectifs deja lus."""
+    if s=="nhl":
+        j=getj(NHL+"/goalie-stats-leaders/current?categories=savePctg&limit=5",tries=1,timeout=5) or {}
+        return [{"id":x["id"],"n":(pname(x.get("firstName"))+" "+pname(x.get("lastName"))).strip(),"c":x.get("teamAbbrev") or "","pa":round(100*float(x["value"]),1),"ph":x.get("headshot") or ""} for x in j.get("savePctg") or [] if x.get("id") and x.get("value")]
+    if s!="khl" or not _kc["d"]: return []
+    L=[g for c in (_pr_donnees("khl").get("eq") or {}) for g in [dict(g,c=c) for g in gardiens.equipe("khl",c) or []] if g.get("pa")]; m=max([g["mj"] for g in L] or [0])
+    return sorted((g for g in L if g["mj"]>=m*0.4),key=lambda g:-g["pa"])[:5]
+def rp_tops_club(s,lg,c,k):
+    """Les meilleurs d'une equipe depuis le debut de la saison : [(numero, nom, total, matchs)], k : b buts, a passes, p points."""
+    if s=="nhl": i={"b":"_g","a":"_a"}.get(k,"pts"); L=[(p["id"],p.get("nom") or "?",int(p.get(i) or 0),int(p.get("_gp") or 0)) for p in (club_cached(c) or {}).get("sk") or [] if p.get("id")]
+    elif s=="foot": F=FOOT; i=7 if k=="a" else 6; L=[(r[0],r[1],r[i] if k!="p" else r[6]+r[7],r[8]) for r in F.joueurs_index() if r[2]==lg and str(r[3])==c]
+    elif s=="liiga": n={v:x for x,v in {t.split(":")[0]:v for t,v in (liiga.cached() or {}).get("codes",{}).items()}.items()}.get(c); L=[(p.get("playerId"),liiga._nom(p),int(p.get("goals") or 0) if k=="b" else int(p.get("assists") or 0) if k=="a" else int(p.get("goals") or 0)+int(p.get("assists") or 0),int(p.get("playedGames") or p.get("games") or 0)) for p in liiga.stats_joueurs(liiga.cached()["S"]) if n and str(p.get("teamId"))==n and not p.get("goalkeeper")]
+    elif s=="nba": i={"r":3,"a":4,"3":5}.get(k,2); L=[(q,x["nm"],round(x["s"][i]/float(x["n"]),1),x["n"]) for q,x in list(getattr(nba._mem("9999"),"J",{}).items()) if nba.CODE.get(x.get("eq"))==c and (x.get("n") or 0)>3]
+    elif s=="khl": L=[(p["id"],p.get("n") or "?",int(p.get("g") or 0) if k=="b" else int(p.get("a") or 0) if k=="a" else int(p.get("g") or 0)+int(p.get("a") or 0),next((int(x.get("v") or 0) for x in p.get("stats") or [] if x.get("id")=="gp"),0)) for p in ((_kc["d"] or {}).get("players") or {}).values() if p.get("t")==c and p.get("pos")!="G"]
+    else: return []
+    return sorted(((str(a),b,v,g) for a,b,v,g in L if v),key=lambda z:(-z[2],z[3]))[:5]
+def rp_blesses(s,eq):
+    if s=="nba": return nba.blesses_equipe(eq) if nba is not None else []
+    return compos.blesses_equipe(s,eq) if compos is not None and s in ("nhl","liiga") else []
+def rp_pepites():
+    if recap_pep is None: return {}
+    return {"h":recap_pep.servir("h",pepites_hockey),"f":recap_pep.servir("f",FOOT.pepites_foot) if FOOT is not None else None}
+if reponses is not None and reponses.ia is not None: reponses.ia.init(kv_get=_kv_get,kv_set=_kv_set,limite=rl_count,ajoute=rl_add)      # le bot IA : eteint sans cle
+if reponses is not None and jour is not None and envoi is not None:
+    reponses.init(coach=rp_coach,tops_gardiens=rp_tops_gardiens if gardiens is not None else None,tops_club=rp_tops_club,identite=lambda pid: FOOT.identite(pid) if FOOT is not None else None,loin=rp_loin,pret=rp_pret,donnees=rp_donnees,avenir=rp_avenir,live=rp_live,uo=rp_uo,fiche=rp_fiche,blesses=rp_blesses,pepites=rp_pepites,hier=lambda s: hier(s) if s!="foot" and rp_pret(s) else None,pronos=jr_pronos,bilan=jr_bilan,
+                  absent=lambda f: FOOT.al_absent(f) if f["lg"] not in ("nhl","khl","liiga","nba") and FOOT is not None else al_absent(f),buts=lambda s: al_buts_foot() if s=="foot" else al_buts_hockey((s,)),
+                  gardiens=lambda s,lg,c: (FOOT.gardiens_de(lg,c) if FOOT is not None else []) if s=="foot" else gardiens.equipe(lg,c),foot=lambda: FOOT,photos=jr_photos,pari=envoi._pari,sec=envoi._sec,fuseau=FUSEAU,
+                  nba_pct=nba_pronos.pct if nba is not None else None,limite=rl_count,ajoute=rl_add,ip=client_ip)
+else: reponses=None
 def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or _nba_live() or (FOOT is not None and FOOT.al_en_cours())
 if alertes is not None:
     alertes.veille.init(pari=envoi._pari if envoi is not None else (lambda z: None),res=ev_res,nba=al_nba,sec=envoi._sec if envoi is not None else (lambda u: 0))

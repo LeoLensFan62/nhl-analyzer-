@@ -260,6 +260,14 @@ def equipes(E):
     return eq
 # ------------------------------------------------------------------ tout assembler
 def _mem(n): return H["memoire"](n) if H.get("memoire") else None
+SEM = []          # les matchs plus lointains, sans calcul : [(domicile, exterieur, heure)]
+def _loin(suite):
+    """Les 3 journees d'apres, lues a cote : la page ne les attend pas."""
+    try:
+        d = date.fromisoformat(suite[-1][0]); L = []
+        for k in range(1, 4): L += [(m["dom"], m["ext"], m["utc"]) for m in jour((d + timedelta(days=k)).isoformat(), 3600) or []]
+        SEM[:] = L
+    except Exception as e: print("NBA matchs lointains KO", type(e).__name__, str(e)[:80])
 def build():
     n0 = nuit(); auj = jour(n0, 60); E = _mem("9999"); eq = equipes(E); suite = []; bl = {}
     try: bl = blesses()
@@ -269,6 +277,7 @@ def build():
         j = (d + timedelta(days=k)).strftime("%Y-%m-%d"); L = jour(j, 900)
         if L: suite.append((j, L))
         if len(suite) >= 2: break
+    if suite and "NBA loin" not in {t.name for t in threading.enumerate()}: threading.Thread(target=_loin, args=(suite,), daemon=True, name="NBA loin").start()
     ana = H["analyse"]; P = datetime.now(H["FUSEAU"])
     def un(m, avec):
         t = _dt(m["utc"]); t = t.astimezone(H["FUSEAU"]) if t else None
