@@ -122,6 +122,7 @@ SRC = {
              lambda i: "https://a.espncdn.com/combiner/i?img=/i/teamlogos/soccer/500/%s.png&w=240&h=240" % i, 240),
     "espn.nba": (r"\d{1,12}", lambda i: "https://a.espncdn.com/i/headshots/nba/players/full/%s.png" % i,
                  lambda i: "https://a.espncdn.com/combiner/i?img=/i/headshots/nba/players/full/%s.png&w=350&h=254" % i, 350),
+    "espn.pays": (r"[a-z]{3}", lambda i: "https://a.espncdn.com/combiner/i?img=/i/teamlogos/countries/500/%s.png&w=240&h=240" % i, None, 240),
 }
 MAX_FICHIERS, MAX_FILE, MAX_OCTETS = 2500, 700, 4000000
 _file = deque()

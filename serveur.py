@@ -766,11 +766,15 @@ def nc_ok():
         print("nouveau calcul NHL KO",type(e).__name__,e); return False
 def _vc(lg):
     """Version du calcul en service : on n'apprend (et on ne juge) que sur les pronostics faits avec elle."""
-    return NC_V if (nc_ok() if lg=="nhl" else nba_ok() if lg=="nba" else kl_ok(lg)) else 1
+    return NC_V if (nc_ok() if lg=="nhl" else nba_ok() if lg=="nba" else ten_ok() if lg=="tennis" else kl_ok(lg)) else 1
 def nba_ok():
     """La NBA est-elle prete ? (la memoire est lue au 1er appel)"""
     try: return nba_memoire is not None and nba_memoire.charge()
     except Exception as e: print("NBA KO",type(e).__name__,e); return False
+def ten_ok():
+    """Le tennis est-il pret ? (la memoire est lue au 1er appel)"""
+    try: return tennis_memoire is not None and tennis_memoire.charge()
+    except Exception as e: print("tennis KO",type(e).__name__,e); return False
 def kl_ok(lg):
     """Le nouveau calcul KHL ou Liiga est-il pret ? (la memoire est lue au 1er appel)"""
     try: return kl_memoire is not None and lg in kl_memoire.LGS and kl_memoire.charge(lg)
@@ -842,9 +846,10 @@ def nhl_neuf(dom,ext,heure,cl,extra=None,cal=None):
 def nc_preuve(quoi=None,lg="nhl"):
     """Ce que le nouveau calcul a donne sur des matchs rejoues, jamais vus pendant l'apprentissage (tableaux de l'onglet Fiabilite)."""
     if _vc(lg)!=NC_V: return None
-    m_=nhl_memoire.M if lg=="nhl" else nba_memoire.M if lg=="nba" else kl_memoire.M[lg]; P=m_.get("P")
+    m_=nhl_memoire.M if lg=="nhl" else nba_memoire.M if lg=="nba" else tennis_memoire.M if lg=="tennis" else kl_memoire.M[lg]; P=m_.get("P")
     if not isinstance(P,dict): return None
     if quoi: return P.get(quoi)
+    if lg=="tennis": return dict(P,lg=lg,etu=m_["h"].n,jusq=tennis_memoire.jour_iso(m_["jour"]))
     return dict(P,lg=lg,etu=m_["E"].nb,jusq=nhl_memoire._iso(m_["E"].date) if lg=="nhl" else m_["E"].date)
 def _nc_tranche(k,v,lg="nhl"):
     """Ligne de la preuve (matchs rejoues) pour ce type de pari et ce % : [de, a, cas, annonce, arrive] ou None."""
@@ -1121,7 +1126,7 @@ _lvv={}
 def lv_payload(lg,lv,v=""):
     """/khl/live.json et /liiga/live.json : rien a renvoyer si la page a deja la meme version."""
     if lv is None: return {"ok":False,"live":[]}
-    x={"vieux":1} if rapide.vieux((_klv if lg=="khl" else nba._lv if lg=="nba" else liiga._lv)["t"],60) else {}
+    x={"vieux":1} if rapide.vieux((_klv if lg=="khl" else nba._lv if lg=="nba" else tennis._lv if lg=="tennis" else liiga._lv)["t"],60) else {}
     c=_lvv.get(lg)
     if not c or c[0] is not lv: c=(lv,_version(lv)); _lvv[lg]=c
     return dict({"ok":True,"v":c[1],"same":1} if (v and v==c[1]) else {"ok":True,"v":c[1],"live":lv},**x)
@@ -1206,6 +1211,12 @@ try:      # NBA : donnees (nba.py), calcul, memoire, analyse et pronos (nba_*.py
 except Exception as _e:
     nba = nba_calcul = nba_memoire = nba_match = nba_pronos = None
     print("NBA indisponible (fichiers nba*.py absents ?) :", type(_e).__name__, _e)
+try:      # tennis : donnees (tennis.py), calcul, memoire, analyse et pronos (tennis_*.py, tennis_depart.json, tennis_tournois.json)
+    import tennis, tennis_calcul, tennis_memoire, tennis_match, tennis_pronos
+except Exception as _e:
+    tennis = tennis_calcul = tennis_memoire = tennis_match = tennis_pronos = None
+    print("Tennis indisponible (fichiers tennis*.py absents ?) :", type(_e).__name__, _e)
+LGS_H=("nhl","khl","liiga","nba","tennis")      # les ligues de la page d'accueil ; toutes les autres sont celles du foot
 
 # ===================== KHL : etape 1 = test de connexion a l'API de l'appli mobile KHL =====================
 KHL_API="https://khl.api.webcaster.pro/api/khl_mobile"
@@ -2257,8 +2268,25 @@ def suivi_nhl():
         if nc_ok():
             try: nhl_match.garde()      # les pronostics d'avant match (figes au coup d'envoi) survivent a un redemarrage du site
             except Exception as e: print("pronostics figes KO",type(e).__name__,e)
+def suivi_tennis():
+    """Tennis : le % de chaque match, garde avant le 1er point, puis le gagnant. Un match peut etre reporte (pluie) : il est suivi par son numero. Forfait ou abandon : pas compte (les paris sont rembourses)."""
+    D=tennis.cached() if tennis is not None else None
+    if not D: return
+    for a in tennis._tous():
+        if not a.get("nc") or a.get("et")!="FUT" or _commence(a): continue
+        gid="t|"+str(a["id"]); pd_=tickets.ent(a["pd"]); px=_jz({"pep":a["pep"]}) if a.get("pep") else None
+        if _pv_vu.get(gid)==(pd_,px,a["night"]): continue
+        DB.q("INSERT INTO prev(lg,gid,night,dom,ext,pd,res,created,cx,vc) VALUES('tennis',?,?,?,?,?,NULL,?,?,?) ON CONFLICT DO NOTHING",(gid,a["night"],a["dom"],a["ext"],pd_,int(time.time()),px,NC_V))
+        DB.q("UPDATE prev SET pd=?,night=?,dom=?,ext=?,cx=? WHERE lg='tennis' AND gid=? AND res IS NULL",(pd_,a["night"],a["dom"],a["ext"],px,gid))
+        if len(_pv_vu)>500: _pv_vu.clear()
+        _pv_vu[gid]=(pd_,px,a["night"])
+    vieux=(datetime.now(FUSEAU)-timedelta(days=10)).strftime("%Y-%m-%d"); auj=(datetime.now(FUSEAU)+timedelta(days=1)).strftime("%Y-%m-%d")
+    for gid,night,dom,ext in DB.q("SELECT gid,night,dom,ext FROM prev WHERE lg='tennis' AND res IS NULL AND night<=?",(auj,),"all") or []:
+        z=tennis.resultat(gid[2:])
+        if z and z["st"]=="F" and {z["a"],z["b"]}=={dom,ext}: DB.q("UPDATE prev SET res=? WHERE lg='tennis' AND gid=? AND res IS NULL",("d" if (z["b"] if z["w"] else z["a"])==dom else "e",gid))
+        elif z or night<vieux: DB.q("DELETE FROM prev WHERE lg='tennis' AND gid=? AND res IS NULL",(gid,))
 def suivi():
-    """Appele regulierement par le robot, pour les trois ligues."""
+    """Appele regulierement par le robot, pour toutes les ligues."""
     suivi_nhl()
     try:
         kc=k_cached()
@@ -2282,10 +2310,12 @@ def suivi():
                 j_=(datetime.strptime(nb["night"],"%Y-%m-%d")-timedelta(days=d_)).strftime("%Y-%m-%d")
                 if DB.q("SELECT 1 FROM prev WHERE lg='nba' AND night=? AND res IS NULL LIMIT 1",(j_,),"one"): suivi_une("nba",[],nba.jour(j_,1800),j_)
     except Exception as e: print("suivi NBA KO",type(e).__name__,e)
+    try: suivi_tennis()
+    except Exception as e: print("suivi tennis KO",type(e).__name__,e)
     try: pj_regle()
     except Exception as e: print("suivi joueurs KO",e)
     for lg_ in PR_LGS:      # pronos du site : enregistres avant le 1er match, regles apres
-        if (lg_=="liiga" and liiga is None) or (lg_=="nba" and nba is None): continue
+        if (lg_=="liiga" and liiga is None) or (lg_=="nba" and nba is None) or (lg_=="tennis" and tennis is None): continue
         try: pr_du_soir(lg_); pr_regle(lg_)
         except Exception as e: print("pronostics du site KO",lg_,type(e).__name__,e)
     try: cx_rattrapage()
@@ -2353,6 +2383,7 @@ def _hier_matchs(lg,cour):
     return j,[{"id":m["id"],"ext":m["ext"],"dom":m["dom"],"se":m["se"],"sd":m["sd"],"etat":"FINAL","per":m["per"],"fin":m["fin"],"goals":liiga._buts(g,cod)} for m,g in L if m["jour"]==j]
 def hier(lg):
     """/hier.json : lu une seule fois par journee (relu plus tard seulement si des joueurs ne sont pas encore verifies)."""
+    if lg=="tennis": return tennis.hier() if tennis is not None else None
     if (lg=="liiga" and liiga is None) or (lg=="nba" and nba is None): return None
     cour=_hier_nuit(lg); c=_hier.get(lg)
     if not cour: return None
@@ -2567,8 +2598,9 @@ def pepites_hockey():
     L=DB.q("SELECT lg,night,pid,nom,eq,opp,dom,COALESCE(fb,pb),COALESCE(fa,pa),COALESCE(fp,pp),g,a,jou,pep FROM pj WHERE pep>0 AND lg<>'nba' ORDER BY night DESC LIMIT 20000",(),"all") or []
     L=[tuple(z)+(True,) for z in L]
     if nba is not None: L=sorted(L+nba_pronos.pep_lignes(DB),key=lambda z:z[1],reverse=True)
-    PV={lg_:{k:(z[0],z[2],z[3]) for k,z in (nc_preuve("pep",lg_) or {}).items() if z and z[0]} for lg_ in ("nhl","khl","liiga","nba")}; PV={k:v for k,v in PV.items() if v}; j_=datetime.now(FUSEAU)
-    return recap_pep.bilan(L,(("nhl","NHL"),("khl","KHL"),("liiga","Liiga"),("nba","NBA")),PV or None,
+    if tennis is not None: L=sorted(L+tennis_pronos.pep_lignes(DB),key=lambda z:z[1],reverse=True)
+    PV={lg_:{k:(z[0],z[2],z[3]) for k,z in (nc_preuve("pep",lg_) or {}).items() if z and z[0]} for lg_ in LGS_H}; PV={k:v for k,v in PV.items() if v}; j_=datetime.now(FUSEAU)
+    return recap_pep.bilan(L,(("nhl","NHL"),("khl","KHL"),("liiga","Liiga"),("nba","NBA"),("tennis","Tennis")),PV or None,
                          (j_-timedelta(days=recap_pep.JOURS)).strftime("%Y-%m-%d"),(j_-timedelta(days=1)).strftime("%Y-%m-%d"),sport="h")
 def fiab_joueurs(lg):
     c=_pj_cache.get(lg)
@@ -3651,7 +3683,7 @@ PR_GROUPE={"c2":"cotes","c3":"cotes","c4":"cotes"}
 PEP_ICO="\U0001F48E"
 PEP_PR_K={"b":"b","a":"a","p":"p"}      # pepite (but, passe, point) -> pari
 PEP_PR_C=2.0          # case pepites : cote d'au moins 2
-_pep_st={lg_:(0,0,0) for lg_ in ("nhl","khl","liiga","nba")}      # ce soir : pepites reperees, paris possibles, avec cote Unibet
+_pep_st={lg_:(0,0,0) for lg_ in LGS_H}      # ce soir : pepites reperees, paris possibles, avec cote Unibet
 def _mille(n): return "{:,}".format(int(n)).replace(",","\u202f")
 def _pep_mesure(lg):
     """Ce que le site a deja mesure sur toutes ses pepites (suivi des joueurs) : une phrase pour la case."""
@@ -3891,7 +3923,7 @@ def pr_regul_suivi(lg):
             _prj[lg]=(time.time()-3000,o[1]); return o[1]
     _prj[lg]=(time.time(),out); return out
 # -- ce que nos % finals de chaque tranche ont vraiment donne (par type de pari) --
-PR_LGS=("nhl","khl","liiga")+(("nba",) if nba is not None else ())
+PR_LGS=("nhl","khl","liiga")+(("nba",) if nba is not None else ())+(("tennis",) if tennis is not None else ())
 _prc={}
 def pr_calib(lg="nhl"):
     """Par type de pari et par tranche de % : [reussites, chances annoncees (somme), cas]. NHL : % final ; KHL et Liiga : % affiche."""
@@ -4646,8 +4678,8 @@ def _pr_t0(d):
         if t0 is None or dep<t0: t0=dep
     return t0
 def pr_calcul(d,lg="nhl"):
-    if lg=="nba":
-        out=nba_pronos.calcul(d); t0=_pr_t0(d); out["pu"]=1
+    if lg in ("nba","tennis"):
+        out=(nba_pronos if lg=="nba" else tennis_pronos).calcul(d); t0=_pr_t0(d); out["pu"]=1
         if t0: out["t0"]=t0.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"); out["h0"]=t0.astimezone(FUSEAU).strftime("%H:%M")
         return out
     cands,nm,att=pr_candidats(d,lg=lg)
@@ -4708,6 +4740,7 @@ def _pr_donnees(lg):
     if lg=="khl": return ((k_cached() or {}).get("K") or {})
     if lg=="liiga": return ((liiga.cached() if liiga is not None else None) or {})
     if lg=="nba": return (nba.cached() or {})
+    if lg=="tennis": return (tennis.cached() or {}) if tennis is not None else {}
     return get_data_cached() or {}
 def _pr_soiree(lg="nhl"):
     """La soiree des pronos : celle de l'onglet Matchs tant qu'un de ses matchs n'a pas commence.
@@ -4724,9 +4757,10 @@ def _pr_soiree(lg="nhl"):
             print("pronostics soiree suivante KO",e); av=[]
         _pr_av.update(t=time.time(),d=av)
     cur=d.get("night") or ""
-    for day in av:
+    for i_,day in enumerate(av):
         n=str(day.get("date") or "")
         if NIGHT_RE.match(n) and n>cur and _pr_reste(day.get("games"),now):
+            if lg=="tennis": return dict(d,night=n,an=day.get("games") or [],av=av[i_+1:],suiv=1,avant=cur)      # (les fiches des joueurs et les tournois servent aussi)
             return {"night":n,"an":day.get("games") or [],"suiv":1,"avant":cur}
     return d
 def _pr_cle(lg,night):
@@ -4734,12 +4768,13 @@ def _pr_cle(lg,night):
     if lg=="khl": return (night,_kc.get("t"))
     if lg=="liiga": return (night,liiga._lc.get("t") if liiga is not None else 0)
     if lg=="nba": return (night,nba._lc.get("t"),nba_pronos.U["tok"],nba_pronos.U["ok"])
+    if lg=="tennis": return (night,tennis._lc.get("t"),tennis_pronos.U["tok"],tennis_pronos.U["ok"])
     return (night,_cache.get("t"),_av.get("t"),_ub.get("tok"),_ub.get("ok"))
 PR_UB_ATT=900      # serveur demarre alors que le 1er match NHL a commence : on attend la 1re lecture Unibet (15 min au plus) avant de figer
 _pr_dem=time.time()
 def _pr_ub_attente(lg):
     """Vrai tant que la 1re lecture Unibet depuis le demarrage n'est pas finie (15 min au plus) : on ne fige pas des pronos sans les vraies cotes."""
-    return UB_ON and ((lg=="nhl" and _ub["ok"] is None) or (lg=="nba" and nba_pronos.U["ok"] is None)) and time.time()-_pr_dem<PR_UB_ATT
+    return UB_ON and ((lg=="nhl" and _ub["ok"] is None) or (lg=="nba" and nba_pronos.U["ok"] is None) or (lg=="tennis" and tennis_pronos.U["ok"] is None)) and time.time()-_pr_dem<PR_UB_ATT
 def _pr_actuel(d,lg):
     """Le % d'un pari sur la page du match (None si le match n'y est plus)."""
     M={str(a.get("id")):(a,{str(p.get("id")):p for p in (a.get("jd") or [])+(a.get("je") or [])}) for a in (d or {}).get("an") or [] if a.get("nc")}
@@ -4748,6 +4783,7 @@ def _pr_actuel(d,lg):
         a,J=M.get(str(x.get("mid"))) or (None,None)
         if not a: return None
         k=str(x.get("k")); pid=str(x.get("pid"))
+        if lg=="tennis": return tennis_match.pct(a,pid[3:],k)
         if pid.startswith("eq:"): return None if k!="v" or a.get("pd") is None else tickets.equipe(a["pd"],pid[3:]==a.get("dom"))
         p=J.get(pid)
         if not p or p.get("ab") or (p.get("mq") and lg!="nba"): return None      # NBA : les pronos prennent aussi un joueur qui a manque le match d'avant
@@ -4817,6 +4853,7 @@ def _pr_nuit_cour(lg):
     if lg=="khl": return (((_kc.get("d") or {}).get("K") or {}).get("night")) or ""
     if lg=="liiga": return ((liiga._lc.get("d") or {}).get("night") or "") if liiga is not None else ""
     if lg=="nba": return (nba._lc.get("d") or {}).get("night") or ""
+    if lg=="tennis": return (tennis._lc.get("d") or {}).get("night") or ""
     return ((_cache.get("d") or {}).get("night")) or ""
 def pr_regle(lg="nhl"):
     """Apres les matchs : chaque prono passe (g), rate (p) ou rembourse (r : le joueur n'a pas joue). Lu dans le suivi des joueurs."""
@@ -4836,11 +4873,18 @@ def pr_regle(lg="nhl"):
         for mid in {str(x.get("mid")) for x in legs}:
             try:
                 if lg=="nba": NB[mid]=nba_pronos.lus(DB,mid); continue
+                if lg=="tennis": continue
                 for pid,g,a,jou in DB.q("SELECT pid,g,a,jou FROM pj WHERE lg=? AND mid=?",(lg,mid),"all") or []: RES[(mid,str(pid))]=(g,a,jou)
             except Exception as e: print("pronostics reglement KO",e)
         for x in legs:
             if x.get("r"): continue
             mid=str(x.get("mid"))
+            if lg=="tennis":              # tennis : tout se lit dans le score final ; match annule ou joueur remplace : rembourse
+                r=tennis_pronos.juge(x)
+                if r is None and night<=vieux and tennis.annule(mid): r="r"
+                if r is None: att+=1
+                else: x["r"]=r; change=True
+                continue
             if x.get("k")=="v":           # victoire d'une equipe : le vainqueur note par le suivi des matchs
                 w_=_var_vainqueur(lg,night,x)
                 if w_ is None: att+=1
@@ -4983,6 +5027,10 @@ def pr_payload(lg="nhl"):
     if lg=="nba" and nba is not None:
         r_=nba_pronos.paie(out.get("night"))
         if r_: out["rt"]=r_
+    if lg=="tennis" and tennis is not None:
+        r_=tennis_pronos.paie(out.get("night")); u_=tennis_pronos.table()
+        if r_: out["rt"]=r_
+        if u_: out["uo"]=u_
     return out
 # ---- rattrapage : les anciennes soirees NHL n'avaient pas de contexte -> classement de la veille ----
 _rattr={"t":0.0,"vu":set()}
@@ -5154,11 +5202,12 @@ def api_carnet(h,u,qs,b):
     with _ca_lk: n=len(carnet.ecrire(DB,u["id"],L[:60]))
     return ({"ok":True,"n":n},200)
 def _nuit_prono(lg,night):
-    if lg not in ("nhl","khl","liiga","nba"): return None
+    if lg not in LGS_H: return None
     r=DB.q("SELECT data FROM prono WHERE lg=? AND night=?",(lg,night),"one"); return _jl(r[0]) if r else None
 def _res_pari(lg,night,mid,pid,k):
     """Un pari qui n'est plus dans les pronos gardes (le site a change ses choix dans la journee) : resultat lu dans le suivi."""
-    if lg not in ("nhl","khl","liiga","nba"): return None
+    if lg not in LGS_H: return None
+    if lg=="tennis": return tennis_pronos.juge({"k":k,"pid":pid,"mid":mid}) if tennis is not None and str(mid).isdigit() else None
     if k=="v":
         eq=pid[3:]; r=DB.q("SELECT dom,res FROM prev WHERE lg=? AND night=? AND res IS NOT NULL AND (dom=? OR ext=?)",(lg,night,eq,eq),"one")
         return ("g" if (r[1]=="d")==(r[0]==eq) else "p") if r and r[1] in ("d","e") else None
@@ -5219,6 +5268,12 @@ if nba is not None:
     nba_memoire.init(kv_get=_kv_get,kv_set=_kv_set,apres=nba.perime)
     nba_pronos.init(norm=_ub_norm,evenement=_nba_evenement,ub_get=_ub_get,ub_dt=_ub_dt,ub_pause=UB_PAUSE,ub_on=UB_ON,rendre=menage.rendre if menage is not None else None,FUSEAU=FUSEAU,gamma=PR_GAMMA,cote=pr_cote,evmin=PR_EVMIN,choisir=_pr_choisir,
                     avantage=_pr_avantage,groupes=PR_GROUPE,mesure=_pep_mesure,tranche=_nc_tranche,preuve=nc_preuve,vc=NC_V,tickets=tickets,leg=_pr_leg)
+# ===================== TENNIS =====================
+if tennis is not None:
+    tennis.init(req=requests,FUSEAU=FUSEAU,JOURS=JOURS,kv_get=_kv_get,kv_set=_kv_set,analyse=tennis_match.analyse,chances=tennis_match.chances)
+    tennis_memoire.init(kv_get=_kv_get,kv_set=_kv_set,apres=tennis.perime)
+    tennis_pronos.init(norm=_ub_norm,evenement=_nba_evenement,ub_get=_ub_get,ub_dt=_ub_dt,ub_pause=UB_PAUSE,ub_on=UB_ON,rendre=menage.rendre if menage is not None else None,FUSEAU=FUSEAU,gamma=PR_GAMMA,cote=pr_cote,evmin=PR_EVMIN,
+                       avantage=_pr_avantage,groupes=PR_GROUPE,mesure=_pep_mesure,tranche=_nc_tranche,vc=NC_V,leg=_pr_leg)
 
 # ===================== DIAGNOSTIC BLESSES ET COMPOSITIONS =====================
 # Sert a preparer l'etape suivante : on regarde ce que chaque source publie vraiment.
@@ -5466,6 +5521,14 @@ def nhl_diag():
                 rep["lignes"].append(("NBA",("active : %s matchs étudiés, à jour jusqu'au %s · matchs calculés : %d sur %d · effectifs lus : %d sur 30 · Unibet : %s%s"%(_mille(z_["nb"]),z_["date"],sum(1 for a in an_ if a.get("nc")),len(an_),len(nba._ro),("%d matchs, %d paris lus"%(U_["ne"],U_["np"]) if U_["ok"] else "en attente" if U_["ok"] is None else "en panne ("+str(U_["err"])+")") if UB_ON else "coupé"," · "+z_["note"] if z_.get("note") else "")) if ok_ else "en panne ("+str(z_.get("err"))+")"))
                 if nba._lc.get("err"): rep["lignes"].append(("NBA : dernière erreur de lecture",nba._lc["err"]))
         except Exception as e: rep["lignes"].append(("NBA",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
+        try:
+            if tennis is None: rep["lignes"].append(("Tennis","absent : ajoute les fichiers tennis*.py et tennis*.json à côté de serveur.py"))
+            else:
+                ok_=ten_ok(); z_=tennis.etat() if ok_ else {}; R["calcul_tennis"]=z_; U_=tennis_pronos.U
+                rep["lignes"].append(("Tennis",("actif : %s matchs étudiés, %s joueurs, à jour jusqu'au %s · journée du %s : %d match(s), puis %d · classements ATP du %s et WTA du %s · Unibet : %s%s"%(_mille(z_["nb"]),_mille(z_["joueurs"]),z_["date"],z_.get("night") or "?",z_["an"],z_["av"],z_["cl"]["m"][0],z_["cl"]["w"][0],("%d matchs, %d paris lus"%(U_["ne"],U_["np"]) if U_["ok"] else "en attente" if U_["ok"] is None else "en panne ("+str(U_["err"])+")") if UB_ON else "coupé"," · "+z_["note"] if z_.get("note") else "")) if ok_ else "en panne ("+str(tennis_memoire.M["err"])+")"))
+                for q_ in ("err2","clerr"):
+                    if z_.get(q_): rep["lignes"].append(("Tennis : dernière erreur de lecture",z_[q_]))
+        except Exception as e: rep["lignes"].append(("Tennis",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
         AUq=fin_auto() or {}; nA=AUq.get("n",0)
         dev=max([abs(x-1) for L_ in (AUq.get("A") or []) for x in L_] or [0])
         rep["lignes"].append(("% final : correction automatique",("%d cas suivis"%nA)+(" · en apprentissage (pas encore de correction)" if dev<0.03 else " · active (jusqu'à %d %% de correction)"%int(round(dev*100)))))
@@ -5543,7 +5606,7 @@ def nhl_diag():
         rep["lignes"].append(("Pronos : résultats réels"," · ".join(z_)))
     except Exception as e:
         rep["lignes"].append(("Pronos : résultats réels",("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
-    for lg_,nom_ in (("khl","KHL"),("liiga","Liiga"))+((("nba","NBA"),) if nba is not None else ()):      # KHL et Liiga : memes pronos, cotes estimees (pas de paris joueurs sur Unibet)
+    for lg_,nom_ in (("khl","KHL"),("liiga","Liiga"))+((("nba","NBA"),) if nba is not None else ())+((("tennis","Tennis"),) if tennis is not None else ()):      # KHL et Liiga : memes pronos, cotes estimees (pas de paris joueurs sur Unibet)
         try:
             pr_=_prx[lg_].get("d") or {}; B_=_prb[lg_].get("d") or {}
             npk=sum(len(x.get("p") or []) for x in pr_.get("sec") or [])
@@ -5552,7 +5615,7 @@ def nhl_diag():
             RS_=_prj.get(lg_)
             rep["lignes"].append(("Pronostics du site (%s)"%nom_,(("%d pronos (dont %d grosses cotes) · %s%s · jour du %s"%(npk,ngc,cc," · figés" if pr_.get("fige") else "",
                                   "%s/%s"%(str(pr_.get("night"))[8:10],str(pr_.get("night"))[5:7]) if NIGHT_RE.match(str(pr_.get("night") or "")) else "?")) if pr_ else "pas encore calculés")+
-                                  " · régularité (matchs suivis) : %d joueurs"%(len(RS_[1]) if RS_ else 0)+" · bilan : %d jour(s)"%int(B_.get("nuits") or 0)+" · cotes estimées (pas de paris joueurs sur Unibet)"))
+                                  " · régularité (matchs suivis) : %d joueurs"%(len(RS_[1]) if RS_ else 0)+" · bilan : %d jour(s)"%int(B_.get("nuits") or 0)+(" · cotes estimées (pas de paris joueurs sur Unibet)" if lg_ in ("khl","liiga") else "")))
         except Exception as e:
             rep["lignes"].append(("Pronostics du site (%s)"%nom_,("vérification KO : "+type(e).__name__+" "+str(e))[:160]))
     try:      # Unibet : joueurs et cotes vraiment proposes
@@ -5604,6 +5667,7 @@ def _match_de(lg,gid):
     elif lg=="khl": d=((k_cached() or {}).get("K")) or {}; av=d.get("av") or []
     elif lg=="liiga" and liiga is not None: d=liiga.cached() or {}; av=d.get("av") or []
     elif lg=="nba" and nba is not None: d=nba.cached() or {}; av=d.get("av") or []
+    elif lg=="tennis" and tennis is not None: d=tennis.cached() or {}; av=d.get("av") or []
     else: return None
     for a in (d.get("an") or [])+[g for j in av for g in (j.get("games") or [])]:
         if str(a.get("id"))==str(gid): return a
@@ -5641,7 +5705,7 @@ def lire_et_ecrire(lg,lire):
     def go():
         r=lire()
         try:
-            D={"nhl":lambda: _cache["d"],"khl":lambda: (_kc["d"] or {}).get("K"),"liiga":lambda: liiga._lc["d"] if liiga is not None else None,"nba":lambda: nba._lc["d"] if nba is not None else None}[lg]()
+            D={"nhl":lambda: _cache["d"],"khl":lambda: (_kc["d"] or {}).get("K"),"liiga":lambda: liiga._lc["d"] if liiga is not None else None,"nba":lambda: nba._lc["d"] if nba is not None else None,"tennis":lambda: tennis._lc["d"] if tennis is not None else None}[lg]()
             if D:
                 D=avec_carte(lg,D); rapide.gz(donnees_texte(lg,D))
                 if lg=="nhl" and page_html is not None: rapide.gz(page_texte(D))
@@ -5814,6 +5878,24 @@ class H(http.server.BaseHTTPRequestHandler):
             except Exception as e:
                 print("NBA route KO",pth,type(e).__name__,e); obj={"ok":False,"err":"Erreur NBA, réessaie dans un instant."}
             self._out(json.dumps(obj,ensure_ascii=True).encode("utf-8"),"application/json; charset=utf-8"); return
+        if self.path.startswith("/tennis/"):
+            pth=self.path.split("?",1)[0]; qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
+            try:
+                if tennis is None: obj={"ok":False,"err":"Les fichiers tennis*.py sont absents du serveur."}
+                elif pth=="/tennis/data.json":
+                    lc=tennis.cached()
+                    if lc: return self._out(donnees_texte("tennis",avec_carte("tennis",lc),rapide.vieux(tennis._lc["t"],1200)),"application/json; charset=utf-8")
+                    obj={"ok":False,"K":None,"attends":1 if rapide.en_cours("donnees tennis") else 0,"err":"Données tennis indisponibles pour le moment"+(" ("+tennis._lc["err"]+")" if tennis._lc.get("err") else "")+"."}
+                elif pth=="/tennis/live.json": obj=lv_payload("tennis",tennis.live(),qs.get("v",[""])[0][:20])
+                elif pth=="/tennis/players.json": ix=tennis.joueurs(); obj={"ok":ix is not None,"p":ix or []}
+                elif pth=="/tennis/player":
+                    pid="".join(ch for ch in qs.get("id",[""])[0][:10] if ch.isdigit()); pdd=tennis.joueur(pid) if pid else None; obj={"ok":pdd is not None,"p":pdd}
+                elif pth=="/tennis/classement.json": c_=tennis.classement(); obj=dict(c_,ok=True) if c_ else {"ok":False}
+                elif pth=="/tennis/pronos.json": obj=pr_payload("tennis")
+                else: obj={"ok":False,"err":"route inconnue"}
+            except Exception as e:
+                print("tennis route KO",pth,type(e).__name__,e); obj={"ok":False,"err":"Erreur tennis, réessaie dans un instant."}
+            self._out(json.dumps(obj,ensure_ascii=True).encode("utf-8"),"application/json; charset=utf-8"); return
         if self.path.startswith("/khl/") and not self.path.startswith("/khl/diag.json"):
             pth=self.path.split("?",1)[0]; qs=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             try:
@@ -5881,7 +5963,7 @@ class H(http.server.BaseHTTPRequestHandler):
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.split("?",1)[0]=="/hier.json":
             lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha()) if "lg=" in self.path else "nhl"
-            try: obj=hier(lg) if lg in ("nhl","khl","liiga","nba") else None
+            try: obj=hier(lg) if lg in LGS_H else None
             except Exception as e: print("hier KO",lg,type(e).__name__,e); obj=None
             self._out(json.dumps(obj or {"ok":False},ensure_ascii=True).encode("utf-8"),"application/json; charset=utf-8"); return
         if self.path.startswith("/players.json"):
@@ -5920,7 +6002,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 obj=compos_json(lg,gid) if gid else {"ok":False,"err":"Match manquant."}
             else:
                 ab="".join(ch for ch in qs.get("ab",[""])[0][:6].upper() if ch.isalnum())
-                try: L=nba.blesses_equipe(ab) if lg=="nba" and nba is not None else compos.blesses_equipe(lg,ab) if compos is not None else None
+                try: L=[] if lg=="tennis" else nba.blesses_equipe(ab) if lg=="nba" and nba is not None else compos.blesses_equipe(lg,ab) if compos is not None else None
                 except Exception as e: print("blesses KO",e); L=None
                 obj={"ok":L is not None,"b":L or [],"publie":lg!="khl"}
             dd=json.dumps(obj, ensure_ascii=True).encode("utf-8")
@@ -5938,8 +6020,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/fiabj.json"):
             lg=""
             if "lg=" in self.path: lg="".join(ch for ch in self.path.split("lg=",1)[1].split("&")[0][:6] if ch.isalpha())
-            if lg not in ("nhl","khl","liiga","nba"): lg="nhl"
-            fb=fiab_joueurs(lg)
+            if lg not in LGS_H: lg="nhl"
+            fb=fiab_joueurs(lg) if lg!="tennis" else {"n":0,"types":{}}
             dd=json.dumps({"ok":fb is not None,"f":fb,"pv":nc_preuve(None,lg)}, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/fiabilite.json"):
@@ -5988,6 +6070,7 @@ def _liiga_live():
     try: return any(isinstance(g,dict) and g.get("etat")=="LIVE" for g in (liiga._lv.get("d") or []))
     except Exception: return False
 def _nba_live(): return nba is not None and any(isinstance(g,dict) and g.get("etat")=="LIVE" for g in (nba._lv.get("d") or []))
+def _ten_live(): return tennis is not None and any(isinstance(g,dict) and g.get("etat")=="LIVE" for g in (tennis._lv.get("d") or []))
 # ---- alertes : ce que le site sait deja sur les buts et les absences ----
 _AL_PER={1:"1re période",2:"2e période",3:"3e période"}
 def _al_match(lg,g):
@@ -6040,7 +6123,8 @@ FOOT=None
 # ---- envoyer un ticket a un pote (envoi.py) : les vrais noms d'un pari, et la photo du joueur pour l'image ----
 def ev_connu(lg,d,mid,pid):
     """Match, equipe, joueur d'apres les donnees du site. None s'ils sont inconnus : rien n'est cru sur parole."""
-    if lg not in ("nhl","khl","liiga","nba"): return FOOT.ev_connu(lg,d,mid,pid) if FOOT is not None else None
+    if lg not in LGS_H: return FOOT.ev_connu(lg,d,mid,pid) if FOOT is not None else None
+    if lg=="tennis": return tennis.connu(d,mid,pid) if tennis is not None else None
     D={"nhl":get_data_cached,"khl":lambda: (k_cached() or {}).get("K"),"liiga":lambda: liiga.cached() if liiga is not None else None,"nba":lambda: nba.cached() if nba is not None else None}[lg]() or {}
     a=_match_de(lg,mid); eq=nom=None; h=u=""; E_=lambda c:(D.get("eq") or {}).get(c) or {}
     if a:
@@ -6064,7 +6148,8 @@ def ev_connu(lg,d,mid,pid):
     return {"n":nom or E_(eq).get("nom") or eq,"eq":eq,"sg":eq,"A":court(ext),"B":court(dom),"m":d+"|"+ext+"@"+dom,"h":h,"u":u,"lo":E_(eq).get("logo") or "","co":((cartes.COUL if cartes is not None else {}).get(lg) or {}).get(eq) or "#2b2a55","ph":ph if ph.startswith("https://") else ""}
 def ev_tete(x,s=0.0):
     """La photo (ou le logo d'un club de foot) pour l'image d'un ticket, attendue s secondes au plus : seulement les petites images que le site sert deja."""
-    lg,pid=x["lg"],x["pid"]; foot=lg not in ("nhl","khl","liiga","nba")
+    lg,pid=x["lg"],x["pid"]; foot=lg not in LGS_H
+    if lg=="tennis": return tennis.tete(pid[3:],x.get("sg"),s) if tennis is not None else None
     if pid[:3]=="eq:": return rapide.octets("espn.fc",pid[3:],s) if foot and pid!="eq:N" else None
     if foot: return FOOT.ev_photo(pid) if FOOT is not None else None
     if lg=="liiga": m=re.search(r"/(\d{4,12})\.png$",x["ph"]); return rapide.octets("liiga",m.group(1),s) if m else None
@@ -6072,7 +6157,7 @@ def ev_tete(x,s=0.0):
 def ev_res(L):
     """Les paris d'un ticket envoye : g (passe), p (rate), r (rembourse) ou None. Le meme controle que le carnet."""
     if carnet is None: return []
-    H_=[x["lg"] in ("nhl","khl","liiga","nba") for x in L]; C=["|".join((x["lg"] if h else "foot",x["d"],x["mid"],x["pid"],x["k"])) for x,h in zip(L,H_)]
+    H_=[x["lg"] in LGS_H for x in L]; C=["|".join((x["lg"] if h else "foot",x["d"],x["mid"],x["pid"],x["k"])) for x,h in zip(L,H_)]
     R=carnet.regle([c for c,h in zip(C,H_) if h],_nuit_prono,_pr_jambes,_res_pari)
     if FOOT is not None and not all(H_): R.update(carnet.regle([c for c,h in zip(C,H_) if not h],FOOT._nuit_prono,FOOT._fpr_jambes,FOOT._res_pari))
     return [R.get(c) for c in C]
@@ -6081,7 +6166,7 @@ if envoi is not None: envoi.init(db=DB,connu=ev_connu,tete=ev_tete,res=ev_res,li
 def jr_pronos(lg):
     """Les pronos deja prets d'un sport, sans rien recalculer. Juste apres un demarrage : ceux enregistres avant l'arret."""
     if lg=="foot": return FOOT.jr_pronos() if FOOT is not None else []
-    if {"nhl":lambda: _cache["d"],"khl":lambda: _kc["d"],"liiga":lambda: liiga is not None and liiga._lc["d"],"nba":lambda: nba is not None and nba._lc["d"]}[lg]() in (None,False): return []      # donnees de la ligue pas encore lues : on ne saurait pas nommer les joueurs
+    if {"nhl":lambda: _cache["d"],"khl":lambda: _kc["d"],"liiga":lambda: liiga is not None and liiga._lc["d"],"nba":lambda: nba is not None and nba._lc["d"],"tennis":lambda: tennis is not None and tennis._lc["d"]}[lg]() in (None,False): return []      # donnees de la ligue pas encore lues : on ne saurait pas nommer les joueurs
     if _prx[lg]["d"]: return [_prx[lg]["d"]]
     j=(datetime.now(FUSEAU)-timedelta(hours=5)).strftime("%Y-%m-%d")
     return [d for d in (_jl(r[0]) for r in DB.q("SELECT data FROM prono WHERE lg=? AND night>=? ORDER BY night LIMIT 2",(lg,j),"all") or []) if d]
@@ -6114,6 +6199,7 @@ def jr_liste():
         for p in ([p for v in list(_ros.values()) for p in v[1]] if lg=="nhl" else list(fiches_ligue(lg).values())):
             i=str(p.get("id") or ""); c=p.get("t"); t=E.get(c) or {}
             if i and p.get("n"): yield (lg,lg,"p",i,p["n"],(t.get("nom") or str(c or ""))+", "+nom,CJ_VISAGE%i if lg=="nhl" else str(p.get("ph") or ""),t.get("logo") or "",C.get(c) or "#2b2a55",top.get(i,0),str(c or ""))
+    if tennis is not None and tennis._lc["d"]: yield from tennis.pour_recherche()
     if FOOT is not None: yield from FOOT.jr_liste()
 def jr_photos(L):
     """Les photos des joueurs de foot trouves (les autres sont deja dans la liste)."""
@@ -6125,7 +6211,7 @@ gardiens.init(club=club_cached,journal=lambda i: _glog(i,_saison_nhl(),2)[0],eff
 # ---- la barre de recherche qui repond (reponses.py) : les memes donnees que les pages, rien de plus ----
 def rp_pret(s):
     """Ce sport est-il deja lu ? (apres un demarrage, ils arrivent un par un)"""
-    return {"nhl":lambda: _cache["d"],"khl":lambda: _kc["d"],"liiga":lambda: liiga is not None and liiga._lc["d"],"nba":lambda: nba is not None and nba._lc["d"],"foot":lambda: FOOT is not None and any(FOOT.E[x].m for x in FOOT.LG_DOM)}[s]() not in (None,False)
+    return {"nhl":lambda: _cache["d"],"khl":lambda: _kc["d"],"liiga":lambda: liiga is not None and liiga._lc["d"],"nba":lambda: nba is not None and nba._lc["d"],"tennis":lambda: tennis is not None and tennis._lc["d"],"foot":lambda: FOOT is not None and any(FOOT.E[x].m for x in FOOT.LG_DOM)}[s]() not in (None,False)
 def rp_donnees(s): return _pr_donnees(s) if s!="foot" and rp_pret(s) else {}
 def rp_avenir(s):
     if s!="nhl": return rp_donnees(s).get("av") or []
@@ -6133,18 +6219,19 @@ def rp_avenir(s):
     return _av["d"] or []
 def rp_loin(s):
     """Les matchs d'apres les journees calculees : [(domicile, exterieur, heure)], du plus tot au plus tard."""
-    return (SEM.get(s) if s in ("nhl","khl") else {"liiga":liiga,"nba":nba}[s].SEM if {"liiga":liiga,"nba":nba}.get(s) is not None else None) or []
+    return (SEM.get(s) if s in ("nhl","khl") else {"liiga":liiga,"nba":nba}[s].SEM if {"liiga":liiga,"nba":nba}.get(s) is not None else None) or [] if s!="tennis" else []
 def rp_live(s):
-    f={"nhl":get_scores_cached,"khl":k_live,"liiga":liiga.live if liiga is not None else None,"nba":nba.live if nba is not None else None}.get(s)
+    f={"nhl":get_scores_cached,"khl":k_live,"liiga":liiga.live if liiga is not None else None,"nba":nba.live if nba is not None else None,"tennis":tennis.live if tennis is not None else None}.get(s)
     return (f() or []) if f and rp_pret(s) else []
 def rp_uo(s):
     """Les vraies cotes lues ce jour-la : {match: {joueur ou equipe: [cotes]}}"""
     if s=="nhl": return ub_table(_pr_soiree("nhl")) or {}
+    if s=="tennis": return tennis_pronos.table() if tennis is not None else {}
     if s!="foot" or FOOT is None: return {}
     return FOOT.rp_uo() or {}
 def rp_fiche(s,lg,pid):
     if s=="foot": return FOOT.joueur(lg,pid) if FOOT is not None else None
-    f={"nhl":player_cached,"khl":k_player_detail,"liiga":liiga.joueur if liiga is not None else None,"nba":nba.joueur if nba is not None else None}[s]
+    f={"nhl":player_cached,"khl":k_player_detail,"liiga":liiga.joueur if liiga is not None else None,"nba":nba.joueur if nba is not None else None,"tennis":tennis.joueur if tennis is not None else None}[s]
     return f(pid) if f else None
 def rp_coach(s,eq,mid=""):
     """L'entraineur d'une equipe : NHL (la page de son match) et NBA (l'effectif). Au foot, la source n'est pas a jour : on ne le donne pas."""
@@ -6178,12 +6265,12 @@ def rp_pepites():
 if reponses is not None and reponses.ia is not None: reponses.ia.init(kv_get=_kv_get,kv_set=_kv_set,limite=rl_count,ajoute=rl_add)      # le bot IA : eteint sans cle
 if reponses is not None and jour is not None and envoi is not None:
     reponses.init(cinq=lambda c: (club_cached(c) or {}).get("last5"),coach=rp_coach,tops_gardiens=rp_tops_gardiens if gardiens is not None else None,tops_club=rp_tops_club,identite=lambda pid: FOOT.identite(pid) if FOOT is not None else None,loin=rp_loin,pret=rp_pret,donnees=rp_donnees,avenir=rp_avenir,live=rp_live,uo=rp_uo,fiche=rp_fiche,blesses=rp_blesses,pepites=rp_pepites,hier=lambda s: hier(s) if s!="foot" and rp_pret(s) else None,pronos=jr_pronos,bilan=jr_bilan,
-                  absent=lambda f: FOOT.al_absent(f) if f["lg"] not in ("nhl","khl","liiga","nba") and FOOT is not None else al_absent(f),buts=lambda s: al_buts_foot() if s=="foot" else al_buts_hockey((s,)),
+                  absent=lambda f: FOOT.al_absent(f) if f["lg"] not in LGS_H and FOOT is not None else al_absent(f),buts=lambda s: al_buts_foot() if s=="foot" else al_buts_hockey((s,)),
                   gardiens=lambda s,lg,c: (FOOT.gardiens_de(lg,c) if FOOT is not None else []) if s=="foot" else gardiens.equipe(lg,c),foot=lambda: FOOT,photos=jr_photos,pari=envoi._pari,sec=envoi._sec,fuseau=FUSEAU,
                   nba_pct=nba_pronos.pct if nba is not None else None,limite=rl_count,ajoute=rl_add,ip=client_ip)
     mieux.init(reponses); arret.init(reponses)
 else: reponses=None
-def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or _nba_live() or (FOOT is not None and FOOT.al_en_cours())
+def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or _nba_live() or _ten_live() or (FOOT is not None and FOOT.al_en_cours())
 if alertes is not None:
     alertes.veille.init(pari=envoi._pari if envoi is not None else (lambda z: None),res=ev_res,nba=al_nba,sec=envoi._sec if envoi is not None else (lambda u: 0))
     alertes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,post=lambda *a,**k: requests.post(*a,**k),fuseau=FUSEAU,buts_hockey=al_buts_hockey,buts_foot=al_buts_foot,absent_hockey=al_absent,absent_foot=lambda f: FOOT.al_absent(f) if FOOT is not None else None,en_cours=al_en_cours)
@@ -6198,7 +6285,7 @@ CJ_ACT="https://assets.nhle.com/mugs/actionshots/1296x729/%s.jpg"; CJ_VISAGE="ht
 def avec_carte(lg,D):
     """Les donnees de la ligue + sa carte du jour (sans toucher aux donnees gardees en memoire)."""
     if cartes is None or not isinstance(D,dict): return D
-    c=cartes.carte(lg); p=photos_ligue(lg,D) if lg not in ("nhl","nba") else None
+    c=cartes.carte(lg); p=photos_ligue(lg,D) if lg in ("khl","liiga") else None
     if not c and not p: return D
     D=dict(D)
     if c: D["cj"]=dict(c,op=CJ_CADRE[str(c.get("id"))]) if lg=="nhl" and not c.get("op") and str(c.get("id")) in CJ_CADRE else c
@@ -6317,6 +6404,9 @@ try:
         ("Scores NBA en direct",(nba.live if nba is not None else (lambda: None)),lambda: 14 if _nba_live() else 90,85),
         ("Effectifs NBA",(nba.effectifs_tour if nba is not None else (lambda: None)),420,95),
         ("Mémoire NBA (matchs terminés)",(nba_memoire.tour if nba is not None else (lambda: None)),900,230),
+        ("Données tennis",(lire_et_ecrire("tennis",tennis.cached) if tennis is not None else (lambda: None)),300,65),
+        ("Scores tennis en direct",(tennis.live if tennis is not None else (lambda: None)),lambda: 13 if _ten_live() else 60,90),
+        ("Classements mondiaux du tennis",(tennis.robot if tennis is not None else (lambda: None)),10800,240),
         ("Compositions officielles NHL",nc_veille,nc_veille_pas,100),
         ("Blessés NHL",(compos.nhl_blesses if compos else (lambda: None)),1200,160),
         ("Fiches joueurs NHL",players_index,1800,12 if nhl_match is not None else 100),

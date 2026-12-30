@@ -52,7 +52,8 @@ def suit(D, val):
     if ch: _refait(D)
     return D
 def _cle(x): return (x.get("cp"), str(x.get("mid")))
-def _id(x): return (str(x.get("pid")), x.get("k"))
+def _pid(x): p = str(x.get("pid")); return p if p != "eq:N" else p + "@" + str(x.get("mid"))      # « eq:N » : un pari sur le match entier, donc un autre pari a chaque match
+def _id(x): return (_pid(x), x.get("k"))
 def _ticket(L, leg, T):
     L = sorted(L, key=lambda x: str(x.get("utc") or "")); c = math.prod(x["c"] for x in L); p = math.prod(x["pe"] / 100.0 for x in L)
     return {"T": round(T, 1), "legs": [leg(x) for x in L], "c": round(c, 2), "pe": round(100 * p, 2), "n": max(1, int(round(1 / p)))}
@@ -86,7 +87,7 @@ def combine(cands, T, lo, hi, minj=2, maxj=3, bonus=None):
         if best is None or z > best[0]: best = (z, ch)
     return list(best[1]) if best else None
 
-def _sans(cands, pris): return [x for x in cands if _id(x) not in pris and str(x.get("pid")) not in {p for p, _k in pris}]
+def _sans(cands, pris): return [x for x in cands if _id(x) not in pris and _pid(x) not in {p for p, _k in pris}]
 def _deja(L, faits): return frozenset(_id(x) for x in L) in faits
 def securite(cands, leg):
     out = []; pris = set(); faits = set()
@@ -173,14 +174,14 @@ def groupe(g, cands, leg, surs=()):
     def garde(T, L, nom=None):
         F[T].append({_id(x) for x in L}); t = _ticket(L, leg, T); t["T"] = T; t["i"] = len(R[T]) + 1
         if g == "f": t["t"] = nom or _nom(L)
-        R[T].append(t); return {str(x.get("pid")) for x in L}
+        R[T].append(t); return {_pid(x) for x in L}
     if g == "f":
         for _n in range(NB):          # cote 5 : une surprise avec un pari sur
-            L = _duo([x for x in cands if str(x.get("pid")) not in prisd], [x for x in surs if str(x.get("pid")) not in prisd], CIB[0], F[CIB[0]])
+            L = _duo([x for x in cands if _pid(x) not in prisd], [x for x in surs if _pid(x) not in prisd], CIB[0], F[CIB[0]])
             if not L: break
             prisd |= garde(CIB[0], L, "Une surprise et un pari sûr")
     for _n in range(NB):          # a chaque tour, sans les joueurs deja pris aux tours d'avant
-        E = _plan([x for x in cands if str(x.get("pid")) not in pris], _val(g, _n), maxj, 0.1 if g == "s" else 0.15); plans.append(E); nv = set()
+        E = _plan([x for x in cands if _pid(x) not in pris], _val(g, _n), maxj, 0.1 if g == "s" else 0.15); plans.append(E); nv = set()
         for T in CIB:
             if len(R[T]) > _n: continue
             L = _lit(E, T, M[T], F[T], 0.0)
@@ -218,7 +219,7 @@ def faire(surs, joueurs, equipes, leg):
                 k = (_cle(x), _id(x), x["c"])
                 if k not in N: N[k] = len(D["b"]); D["b"].append(leg(x))
                 t["l"].append(N[k])
-        while len(_mem) >= 6: _mem.pop(next(iter(_mem)))
+        while len(_mem) >= 8: _mem.pop(next(iter(_mem)))
         _mem[sig] = json.dumps(D)
     return json.loads(_mem[sig])
 class _Vu:
