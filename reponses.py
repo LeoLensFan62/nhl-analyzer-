@@ -283,7 +283,7 @@ def _match(M):
     g = M.get("g") or {}; tx = ""
     if M["et"] == "live":
         tx = "en cours" + ((", %se %s" % (g["per"], "quart-temps" if M["s"] == "nba" else "période") if (g.get("per") or 0) in (2, 3, 4) else ", 1er quart-temps" if M["s"] == "nba" and g.get("per") == 1 else ", 1re période" if g.get("per") == 1 else ", prolongation" if g.get("per") else "") if M["s"] != "foot" else (", " + str(M["f"].get("clk")) if M["f"].get("clk") else ""))
-        if g.get("inter") and g.get("per") in (1, 2, 3): tx = "pause après la %s période" % ("1re" if g["per"] == 1 else "%de" % g["per"])
+        if g.get("inter") and g.get("per") in (1, 2, 3): tx = "terminé" if g["per"] == 3 and g.get("se") != g.get("sd") else "pause après la %s période" % ("1re" if g["per"] == 1 else "%de" % g["per"])
     elif M["et"] == "fin": tx = "terminé"
     elif M["et"] == "rep": tx = "reporté"
     else: tx = quand(M["t"])
