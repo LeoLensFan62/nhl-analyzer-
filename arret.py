@@ -173,7 +173,7 @@ def _nba(M, pid, k, p0):
     i = "bap2".index(z.group(1)); n = int(z.group(2)) - int(((g.get("j") or {}).get(pid) or [0] * 5)[(2, 3, 1, 4)[i]] or 0)
     if n <= 0: return 100.0
     if M["et"] == "fin": return 0.0
-    mu = (p or {}).get("mu"); return max(0.0, min(99.9, R.H["nba_pct"](dict(p, mu=[x * f for x in mu]), z.group(1) + str(n)))) if mu else p0
+    mu = (p or {}).get("mu"); return max(0.0, min(99.9, R.H["nba_pct"](dict(p, mu=[x * f for x in mu], bas=.001), z.group(1) + str(n)))) if mu else p0
 
 # ---------------- ce que la page demande ----------------
 def _match(lg, mid, I):

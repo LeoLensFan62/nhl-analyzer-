@@ -28,12 +28,12 @@ def passe(k, r):
     z = lit_k(k); return bool(z and r and int(r[Q[z[0]]] or 0) >= z[1])
 def _regl():
     E = nba_memoire.M.get("E"); return E if E and E.C.get("al") else None
-def chance(q, mu, n):
-    """La chance (0 a 1) d'atteindre n quand on attend mu en moyenne."""
-    E = _regl(); return E.chance(ORD[q], max(.02, float(mu)), int(n)) if E else 0.0
+def chance(q, mu, n, bas=.02):
+    """La chance (0 a 1) d'atteindre n quand on attend mu en moyenne (bas : le plus petit mu accepte ; pendant un match, comme dans la page : 0,001)."""
+    E = _regl(); return E.chance(ORD[q], max(bas, float(mu)), int(n)) if E else 0.0
 def pct(p, k):
     """Le % d'un pari (« p20 » : 20 points ou plus) d'apres ce qu'on attend du joueur ce soir."""
-    c, n = lit_k(k); q = CLE.index(c); return 100 * chance(q, p["mu"][q], n)
+    c, n = lit_k(k); q = CLE.index(c); return 100 * chance(q, p["mu"][q], n, p.get("bas", .02))
 def _deb(a):
     try:
         d = datetime.fromisoformat(str(a.get("utc") or "").replace("Z", "+00:00")); return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
