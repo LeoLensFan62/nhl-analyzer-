@@ -239,6 +239,7 @@ if(!JR||!PNX)return h+'<p class="mvide">Je rassemble tous les sports… Ça arri
 var P=JR.p||[],T=JR.tk,I=JR.hi;
 h+=P.length?'<h2 class="jr-t">Le joueur le plus sûr de chaque sport</h2><ul class="mul">'+P.map(jrLi).join('')+'</ul>':'<p class="mvide">Pas de match aujourd’hui ni demain.</p>';
 if((JR.z||[]).length)h+='<p class="mg jr-z">'+JR.z.map(function(z){return JRN[z[0]]+' : prochain match '+jrJour(z[1])+'.';}).join('<br>')+'</p>';
+if(P.length&&!rvOn())h+='<button class="mbt jr-rv" data-vv="rdv">Les recevoir chaque soir</button>';
 if(T)h+='<h2 class="jr-t">Le ticket du jour</h2>'+jrTk(T);
 if(I)h+='<h2 class="jr-t">'+(I.h?'Hier soir':vMaj(jrJour(I.d)))+'</h2><button class="jr-h" data-jrh="1"><span><b>Paris passés</b><strong>'+I.g+' sur '+I.n+'</strong></span>'+jrBar(I)+'</button>';
 return h+VJEU;}
@@ -302,7 +303,7 @@ CSS = r'''
 .jour{--bg:#e3edf4;--gl:var(--gl0);--gls:480px 480px}.bnav.sans::after,.bnav.sans::before{opacity:0}
 button.mrq{min-height:44px;padding:0;border:0;background:none;font:inherit;text-align:left;text-decoration:none;cursor:pointer}
 .jr-q{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;margin:14px 0 0;padding:0 15px;border:0;border-radius:14px;background:#fff;color:var(--muted);font-size:17px;text-align:left}.jr-s{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round}
-h2.jr-t{margin:24px 0 10px;font:800 19px/1.2 var(--f);text-transform:none}
+.jr-rv{margin:10px 0 0}h2.jr-t{margin:24px 0 10px;font:800 19px/1.2 var(--f);text-transform:none}
 .jour .mul em{display:block;color:var(--acc2);font-size:16px;font-style:normal;font-weight:800;line-height:1.2}.jr-p{flex:none;font:900 32px/1 var(--ft)}.jr-p i{margin-left:1px;font-size:19px;font-style:normal}.jr-z{margin:12px 2px 0}
 .jr-k{display:grid;grid-template-columns:96px minmax(0,1fr);width:100%;padding:0;overflow:hidden;border:0;border-radius:16px;background:#fff;color:var(--fg);text-align:left;-webkit-mask:radial-gradient(circle 9px at 96px 0,#0000 97%,#000) 0 0/100% 51% no-repeat,radial-gradient(circle 9px at 96px 100%,#0000 97%,#000) 0 100%/100% 51% no-repeat;mask:radial-gradient(circle 9px at 96px 0,#0000 97%,#000) 0 0/100% 51% no-repeat,radial-gradient(circle 9px at 96px 100%,#0000 97%,#000) 0 100%/100% 51% no-repeat}
 .jr-c{display:grid;align-content:center;justify-items:center;gap:3px;border-right:2px dashed #fff;background:var(--c1);color:#fff}.jr-c small{font-size:17px;font-weight:700;color:inherit}.jr-c b{font:900 37px/.9 var(--ft)}.jr-k.res-g .jr-c{background:var(--ok)}.jr-k.res-p .jr-c{background:#5b6677}

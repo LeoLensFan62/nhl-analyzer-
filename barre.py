@@ -118,13 +118,26 @@ try{h=withLg(G.lg,function(){return gaTab(G.L)+gaVd(G.L);});}catch(e){}return '<
 function baBtn(a,k){var t=baTx(a[0]);return a[1]==='url'?'<a class="mbt" href="'+esc(a[2])+(XF&&a[2]==='/demande'?'?foot':'')+'">'+t+'</a>':(a[1]==='tel'?'<a class="mbt p" href="tel:'+esc(String(a[2]).replace(/\s/g,''))+'">'+t+'</a>':(a[1]==='sm'?'<button class="mbt" data-sm="1">'+t+'</button>':(a[1]==='guide'?'<button class="mbt" data-guide="1">'+t+'</button>':(a[1]==='pno'?'<button class="mbt" data-pno="1">'+t+'</button>':'<button class="mbt" data-baa="'+k+'">'+t+'</button>'))));}
 
 /* ---------- ce qui se calcule sur ce telephone ---------- */
-function baLoc(r){var o=vCopie(r),T,L,z;
+/* « j'arrete ou pas ? », « on me propose 12 euros » : le juste prix des tickets en jeu (arret.py) */
+function baArret(o){var V=PNT.filter(function(T){return axJeu(T,pnEtat(T));}),px=+o.px||0,f=function(T,e){return Math.round(100*axGain(T,e)*e.p)/100;},T,e,j,v;axLit();if(!V.length){if(PNT.length)o.d=['Aucun de tes tickets n’est en cours pour le moment.'].concat(o.d||[]);return o;}
+o.s=o.s||[];if(V.length>1){o.t='Tu as '+V.length+' tickets en cours. Voici leur juste prix.';o.d=['Au-dessus de ce prix, la proposition est bonne. En dessous, elle est trop basse.'];o.a=[['Voir mes tickets','mest']];
+o.R=V.slice(0,8).map(function(T){var e=pnEtat(T),k=axSur(T,e);return {n:'Ticket du '+baJour(T.t)+', '+pnN(T.L.length),t:k?baPh(e.p)+' de chances en ce moment':'Je regarde où il en est',v:k?baEu(f(T,e)):''};});return o;}
+T=V[0];e=pnEtat(T);o.a=[['Ouvrir ce ticket','mest',T.i]];if(!axSur(T,e)){if(axNeuf())return o;o.t='Je regarde où en est ton ticket…';o.d=[];return o;}
+j=f(T,e);if(px){v=/<b>(.*?)<\/b><p>(.*?)<\/p>/.exec(axVd(px,j,0)[1]);o.t=baEu(px)+' : '+v[1].toLowerCase()+'.';o.d=['Ton ticket a '+baPh(e.p)+' de chances de passer : le juste prix est de '+baEu(j)+'.',v[2].replace(/&nbsp;/g,' ')];}
+else{o.t='Le juste prix de ton ticket est de '+baEu(j)+' en ce moment.';o.d=['Il a '+baPh(e.p)+' de chances de passer. Au-dessus de ce prix, la proposition est bonne ; en dessous, elle est trop basse.'];}return o;}
+function baJour(t){return new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long'});}
+function baPh(p){return pnPh(p).replace(/&nbsp;/g,' ')+' %';}
+/* l'etat des matchs vient d'arriver : la reponse affichee se met a jour */
+function baAx(){var o=BA.L[0];if(o&&o.r&&o.r.loc==='arret')baRe();}
+function baLoc(r){var o=vCopie(r),T,L,z,v;
 if(r.loc==='favoris'&&(FA.L||[]).length){o.t='Je ne retrouve pas tes joueurs pour le moment.';o.d=['Réessaie dans quelques minutes.'];}
 if(r.loc==='ticket'){L=PNT.slice(0,4).map(function(T){var e=pnEtat(T),d=new Date(T.t);return {n:'Ticket du '+d.toLocaleDateString('fr-FR',{day:'numeric',month:'long'}),t:pnN(T.L.length)+', cote '+pnC(e.c),v:e.r==='g'?'Passé':(e.r==='p'?'Raté':(e.r==='r'?'Remboursé':pnPc(e.p)+' %'))};});
 if(PN.L.length){T=pnMoi();o.t=PN.L.length>1?'Ton ticket a '+pnPc(T.p)+' % de chances de passer, à la cote '+pnC(T.c)+'.':'Un seul pari dans ton ticket : '+PN.L[0].n+', '+pnPc(T.p)+' % de chances.';o.d=['Avec 10 €, tu recevrais '+pnEu(10*T.c).replace('&nbsp;',' ')+' si tout passe.'];
-if(PN.L.length>1){z=0;PN.L.forEach(function(x,i){if(T.W[i].p<T.W[z].p)z=i;});o.d.push('Le plus risqué : '+PN.L[z].n+', '+Math.round(T.W[z].p)+' %.');}o.a=[['Ouvrir mon ticket','pno']];if(L.length)o.R=L;}
-else if(L.length){z=pnAtt();o.t=z?(z>1?z+' tickets attendent leur résultat.':'Un ticket attend son résultat.'):'Tous tes tickets sont terminés.';o.d=[];o.R=L;o.a=[['Voir mes tickets','mest']];}}
-else if((r.loc==='gains'||r.loc==='budget')&&caVis().length){T=caTot(caVis());z=Math.round(T.g*100)/100;o.t=!T.n?'Aucun de tes vrais paris n’est terminé.':(z>0?'Tu as gagné '+baEu(z)+' en tout.':(z<0?'Tu as perdu '+baEu(-z)+' en tout.':'Tu es à l’équilibre : ni gain, ni perte.'));
+if(PN.L.length>1){z=0;PN.L.forEach(function(x,i){if(T.W[i].p<T.W[z].p)z=i;});v='Le plus risqué : '+PN.L[z].n+', '+Math.round(T.W[z].p)+' %.';if(r.ou==='mieux'){o.d=[o.t,'Sous tes paris, 3 noms à mettre à sa place : tu vois la nouvelle chance avant de choisir.'];o.t=v;}else o.d.push(v);}o.a=[['Ouvrir mon ticket','pno']];if(L.length&&r.ou!=='mieux')o.R=L;}
+else if(L.length&&r.ou!=='mieux'){z=pnAtt();o.t=z?(z>1?z+' tickets attendent leur résultat.':'Un ticket attend son résultat.'):'Tous tes tickets sont terminés.';o.d=[];o.R=L;o.a=[['Voir mes tickets','mest']];}}
+else if(r.loc==='budget')buLoc(o);
+else if(r.loc==='arret')baArret(o);
+else if(r.loc==='gains'&&caVis().length){T=caTot(caVis());z=Math.round(T.g*100)/100;o.t=!T.n?'Aucun de tes vrais paris n’est terminé.':(z>0?'Tu as gagné '+baEu(z)+' en tout.':(z<0?'Tu as perdu '+baEu(-z)+' en tout.':'Tu es à l’équilibre : ni gain, ni perte.'));
 o.d=[T.n?T.ok+' pari'+(T.ok>1?'s':'')+' passé'+(T.ok>1?'s':'')+' sur '+T.n+', pour '+baEu(T.m)+' misés.':'',T.att?T.att+' en attente, pour '+baEu(T.am)+'.':''].filter(Boolean);}
 return o;}
 function baEu(v){return prE(v).replace(/,00$/,'')+' €';}
@@ -141,7 +154,7 @@ else if((b=t.closest('[data-bae]'))){z=b.getAttribute('data-bae').split('|');o=b
 else if((b=t.closest('[data-bao]'))){z=b.getAttribute('data-bao').split('|');baNote(z);jrOuvre(z[0],z[1],z[2]);}
 else if((b=t.closest('[data-bam]'))){z=b.getAttribute('data-bam');baVaM(z.split('~')[0],z.slice(z.indexOf('~')+1));}
 else if((b=t.closest('[data-bat]'))){o=baO(b.getAttribute('data-bat'));if(!o)return;var L=o.r.tk.L,in0=jrDedans({L:L});L.forEach(function(x){jrId(x);if(pnA(x.id)===in0)pnTouche(x.id);});b.classList.toggle('on',jrDedans({L:L}));}
-else if((b=t.closest('[data-baa]'))){z=b.getAttribute('data-baa').split('|');o=baO(z[0]);if(!o)return;var a=(o.r.loc?baLoc(o.r):o.r).a[+z[1]];if(a[1]==='va')baVa(a[2],a[3]);else if(a[1]==='ouvre')jrOuvre(a[2],a[3],a[4]);else if(a[1]==='match')baVaM(a[2],a[3]);else if(a[1]==='nav')navTo(a[2]);else if(a[1]==='mest')pnMontre('');}
+else if((b=t.closest('[data-baa]'))){z=b.getAttribute('data-baa').split('|');o=baO(z[0]);if(!o)return;var a=(o.r.loc?baLoc(o.r):o.r).a[+z[1]];if(a[1]==='va')baVa(a[2],a[3]);else if(a[1]==='ouvre')jrOuvre(a[2],a[3],a[4]);else if(a[1]==='match')baVaM(a[2],a[3]);else if(a[1]==='nav')navTo(a[2]);else if(a[1]==='mest'){if(a[2]&&o.r.px)AXO[a[2]]={v:+o.r.px,t:Date.now()};pnMontre(a[2]||'');}}
 else if((b=t.closest('[data-bav]'))){z=b.getAttribute('data-bav').split('|');o=baO(z[0]);if(o){o['p'+z[1]]=1;baRe();}}
 else if((b=t.closest('[data-bar]'))){o=baO(b.getAttribute('data-bar'));if(o)baDit(o.q,null,o);}
 else if(t.closest('[data-bax]')){BA.L=[];BA.c=null;baE('q').placeholder='Pose ta question…';try{sessionStorage.removeItem('ba');}catch(er){}baRe(1);}

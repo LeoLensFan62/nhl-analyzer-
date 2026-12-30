@@ -4,7 +4,8 @@
 #
 #  - une etoile sur la fiche d'un joueur : il va dans « Mes joueurs » ;
 #  - alertes (si la personne les active) : « il a marque », « il ne joue pas »,
-#    et ses tickets, suivis jusqu'au bout (voir veille.py).
+#    ses tickets, suivis jusqu'au bout (voir veille.py), et le rendez-vous du
+#    soir : deux messages par jour, a l'heure choisie (voir rdv.py).
 #  Rien a installer sur le serveur : la signature demandee par Google,
 #  Mozilla et Apple est faite ici, en Python pur. Le message lui-meme ne passe
 #  pas par eux : ils reveillent seulement le telephone, qui vient le lire ici.
@@ -14,7 +15,7 @@
 # =====================================================================
 import base64, hashlib, hmac, json, os, re, secrets, threading, time, urllib.parse
 from datetime import datetime, timedelta, timezone
-import veille
+import rdv, veille
 
 MAX_FAV = 30; MAX_TEL = 400
 NUIT = (0, 8)          # de minuit a 8 h : silence (sauf si la personne veut etre reveillee), puis un resume le matin
@@ -151,6 +152,7 @@ def api(h, b):
     q = b.get("q")
     if q == "cle": return {"ok": True, "cle": cle()["pub"], "ios": 1 if CONTACT else 0}
     if q == "qui": return {"ok": True, "r": _qui(b.get("L"))}
+    if q == "rv": return rdv.exemple(b.get("rs"))
     ep = b.get("ep")
     if not adresse_ok(ep): return {"ok": False, "err": "Ce navigateur ne permet pas les alertes."}
     if q == "lire":
@@ -168,12 +170,12 @@ def api(h, b):
     with _lk:
         T = _tel(); neuf = ep not in T
         if neuf and len(T) >= MAX_TEL: return {"ok": False, "err": "Trop de téléphones abonnés pour le moment."}
-        v = T.get(ep) or {}; F = _favs(b.get("fav")); ids = {_id(f) for f in F}
-        T[ep] = {"fav": F, "opt": {"but": 0 if o.get("but") == 0 else 1, "abs": 0 if o.get("abs") == 0 else 1, "nuit": 1 if o.get("nuit") == 1 else 0, "tk": 0 if o.get("tk") == 0 else 1},
-                 "abs": {k: x for k, x in (v.get("abs") or {}).items() if k in ids}, "mat": v.get("mat") or [], "o": ICI, "tk": v.get("tk") or [] if tk is None else tk, "tf": v.get("tf") or []}
+        v = T.get(ep) or {}; F = _favs(b.get("fav")); ids = {_id(f) for f in F}; rv = rdv.propre(o)
+        T[ep] = {"fav": F, "opt": {"but": 0 if o.get("but") == 0 else 1, "abs": 0 if o.get("abs") == 0 else 1, "nuit": 1 if o.get("nuit") == 1 else 0, "tk": 0 if o.get("tk") == 0 else 1, **rv},
+                 "abs": {k: x for k, x in (v.get("abs") or {}).items() if k in ids}, "mat": v.get("mat") or [], "o": ICI, "tk": v.get("tk") or [] if tk is None else tk, "tf": v.get("tf") or [], **({"rd": rdv.reprend(v, rv)} if rv or v.get("rd") else {})}
         _garder(ep); fini = T[ep]["tf"]; suit = [t["i"] for t in T[ep]["tk"]]
     if neuf:
-        dire(ep, "Les alertes marchent", "Ton téléphone suit maintenant tes tickets et tes joueurs.", "/", "essai")
+        dire(ep, "Les alertes marchent", rdv.bienvenue(rv) or "Ton téléphone suit maintenant tes tickets et tes joueurs.", "/", "essai")
         r = envoyer([ep]).get(ep)
         if r != "ok":
             _oublier(ep); return {"ok": False, "err": "Le service d'alertes de ton téléphone a refusé. Réessaie dans un moment."}
@@ -219,9 +221,9 @@ def _nuit(now=None):
     return NUIT[0] <= h < NUIT[1]
 
 def tour():
-    """Un passage : les buts et les absences des joueurs suivis, puis les tickets. Ne fait rien si personne n'a active les alertes."""
+    """Un passage : les buts et les absences des joueurs suivis, les tickets, le rendez-vous du soir. Ne fait rien si personne n'a active les alertes."""
     ST["tour"] = time.time(); T = _tel()
-    with _lk: tels = {ep: v for ep, v in T.items() if v.get("fav") or v.get("tk")}
+    with _lk: tels = {ep: v for ep, v in T.items() if v.get("fav") or v.get("tk") or (v.get("opt") or {}).get("rv")}
     if not tels: return 0
     SUIVIS = {}; BUT = {}
     for ep, v in tels.items():
@@ -279,6 +281,7 @@ def tour():
             v["mat"] = []; a_gard.add(ep); D = {}
             for x in L: D[(x[1], len(x) > 3)] = D.get((x[1], len(x) > 3), 0) + x[2]
             dire(ep, "Cette nuit, " + (L[0][1] + " a marqué" if len(D) == 1 else "%d de tes joueurs ont marqué" % len(D)), ", ".join(k[0] + (" : %d points ou plus" % (10 * n) if k[1] else " : %d but%s" % (n, "s" if n > 1 else "")) for k, n in D.items()), "/", "nuit"); a_env.add(ep)
+    b_env, b_gard = rdv.passage(tels, dire); a_env |= b_env; a_gard |= b_gard
     for ep in a_gard:
         with _lk:
             if ep in _tel(): _garder(ep)
@@ -310,7 +313,7 @@ def init(**k): H.update(k)
 
 def diag():
     T = TEL or {}
-    return {"telephones": len(T), "joueurs": len({_id(f) for v in T.values() for f in v.get("fav") or []}), "tickets": sum(len(v.get("tk") or []) for v in T.values()), "envoyees": ST["env"], "ratees": ST["ko"], "erreur": ST["err"], "iphone": bool(CONTACT)}
+    return {"telephones": len(T), "joueurs": len({_id(f) for v in T.values() for f in v.get("fav") or []}), "tickets": sum(len(v.get("tk") or []) for v in T.values()), "rendez_vous": sum(1 for v in T.values() if (v.get("opt") or {}).get("rv")), "envoyees": ST["env"], "ratees": ST["ko"], "erreur": ST["err"], "iphone": bool(CONTACT)}
 
 # ---------------- petit programme du telephone (recoit le reveil, affiche le message) ----------------
 SW = r'''self.addEventListener('install',function(){self.skipWaiting();});
@@ -344,7 +347,9 @@ var FA={L:[],opt:{but:1,abs:1,nuit:0,tk:1},on:0,run:0,msg:'',ok:0,aide:0,tk:[],t
 FASV='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg>';
 function faGet(k,d){try{var v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(e){return d;}}
 function faSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
-function faLit(){var L=faGet('favoris',[]);FA.L=Array.isArray(L)?L.filter(function(f){return f&&f.id&&f.lg&&f.n;}):[];var o=faGet('alertes_opt',null);if(o)FA.opt={but:o.but===0?0:1,abs:o.abs===0?0:1,nuit:o.nuit===1?1:0,tk:o.tk===0?0:1};}
+function faLit(){var L=faGet('favoris',[]);FA.L=Array.isArray(L)?L.filter(function(f){return f&&f.id&&f.lg&&f.n;}):[];var o=faGet('alertes_opt',null)||{},r=rvOpt(o);FA.opt={but:o.but===0?0:1,abs:o.abs===0?0:1,nuit:o.nuit===1?1:0,tk:o.tk===0?0:1,rv:r.rv,rh:r.rh,rs:r.rs};}
+/* les alertes des joueurs et des tickets sont-elles en marche ? (le rendez-vous du soir peut l'etre tout seul) */
+function faVit(){return !!FA.on&&(FA.opt.but||FA.opt.abs||FA.opt.tk)?1:0;}
 function faK(f){return f.s+':'+f.lg+':'+f.id;}
 function faIdx(k){for(var i=0;i<FA.L.length;i++)if(faK(FA.L[i])===k||(k.charAt(0)==='f'&&FA.L[i].s==='f'&&String(FA.L[i].id)===k.split(':')[2]))return i;return -1;}
 function faBtn(id,n,eq,lg){if(!id||!n)return '';var f={s:FAS,lg:String(lg),id:String(id),n:String(n),eq:String(eq||'')},k=faK(f),on=faIdx(k)>=0;FAJ[k]=f;
@@ -352,7 +357,7 @@ return '<button class="fa-b'+(on?' on':'')+'" data-fa="'+esc(k)+'" aria-pressed=
 function faEq(f){if(f.s!==FAS)return f.s==='f'?'foot':f.eq;return FAS==='f'?(typeof tn==='function'?tn(f.eq):''):f.eq;}
 function faInfo(f){if(f.s!=='h'||FAS!=='h'||f.lg!==LG)return '';var r=null;try{r=chFind(LG==='nhl'?S:K,f.id);}catch(e){}if(!r)return '';var j=r.jour?dlabel(r.jour):'ce soir';return j+' '+(r.a.heure||'')+' contre '+r.opp+(LG==='nba'?(r.p.sl&&r.p.point!=null?' : '+r.p.point+' % '+VKP['p'+r.p.sl[2]]:''):(r.p.but!=null?' : '+r.p.but+' % de marquer':''));}
 function faLg(f){return f.s==='f'?'Foot':({nhl:'NHL',khl:'KHL',liiga:'Liiga',nba:'NBA'}[f.lg]||'Hockey');}
-function faRe(){if(NV.v==='mes'||NV.v==='ticket')prRe();}
+function faRe(){if(NV.v==='mes'||NV.v==='ticket'||NV.v==='rdv')prRe();}
 /* la carte de l'accueil */
 function faAcc(h){return FA.L.length?faHtml()+h:h+faHtml();}
 function faHtml(){var h='<h2>Mes joueurs</h2><div class="card fa-c">';
@@ -364,7 +369,7 @@ function faTg(k,t){return '<label class="fa-o"><input type="checkbox" data-fao="
 function faAl(q){var m=FA.msg?'<div class="fa-m'+(FA.ok?' ok':'')+'" role="status">'+esc(FA.msg)+'</div>':'';
 if(FA.aide==='ios')return '<b class="fa-t">Sur iPhone, encore une étape</b><ol class="fa-ol"><li>Dans Safari, touche le bouton Partager (le carré avec une flèche vers le haut).</li><li>Choisis « Sur l’écran d’accueil », puis « Ajouter ».</li><li>Ouvre le site avec la nouvelle icône, remets tes joueurs et active les alertes.</li></ol>'+m;
 if(FA.aide==='non')return '<b class="fa-t">Alertes bloquées</b><div class="small">Ton navigateur bloque les notifications de ce site. Ouvre les réglages du site (le cadenas à côté de l’adresse), autorise les notifications, puis recharge la page.</div>'+m;
-if(!FA.on)return m+'<button class="fa-go" data-fac="on"'+(FA.run?' disabled':'')+'>'+(FA.run?'Un instant…':'Me prévenir sur ce téléphone')+'</button><div class="small">'+(q?'Un joueur absent, un pari passé, ton ticket gagné ou raté : ton téléphone te le dit, même site fermé.':'Une alerte quand un de tes joueurs marque ou ne joue pas, et pour tes tickets en cours.')+' Tu peux couper quand tu veux.</div>';
+if(!faVit())return m+'<button class="fa-go" data-fac="on"'+(FA.run?' disabled':'')+'>'+(FA.run?'Un instant…':'Me prévenir sur ce téléphone')+'</button><div class="small">'+(q?'Un joueur absent, un pari passé, ton ticket gagné ou raté : ton téléphone te le dit, même site fermé.':'Une alerte quand un de tes joueurs marque ou ne joue pas, et pour tes tickets en cours.')+' Tu peux couper quand tu veux.</div>';
 return m+'<details class="fa-d"'+(FA.pli?' open':'')+'><summary>Alertes activées sur ce téléphone</summary>'+faTg('tk','Mes tickets : joueur absent (NHL, NBA, foot), pari passé, ticket gagné ou raté')+faTg('but','Mes joueurs : il a marqué (basket : tous les 10 points)')+faTg('abs','Mes joueurs : il ne joue pas (NHL, NBA, foot)')+faTg('nuit','Me réveiller aussi la nuit, de minuit à 8 h')+'<div class="small">'+(FA.opt.nuit?'Les alertes arrivent tout de suite, même la nuit.':'La nuit, ton téléphone reste silencieux : tu reçois un résumé le matin.')+' Une alerte peut arriver avec une ou deux minutes de retard.</div><button class="fa-s" data-fac="off">Couper les alertes</button></details>';}
 /* l'abonnement du telephone */
 function faU8(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
@@ -377,7 +382,7 @@ function faSig(L){return L.map(function(t){return t.i||t;}).sort().join();}
 function faEnv(ep){var K=faTks();return api('/api/alertes',{q:'abo',ep:ep,fav:FA.L.slice(0,30),opt:FA.opt,tk:K}).then(function(d){if(d&&d.ok){FA.tk=d.tk||[];FA.tf=d.tf||[];FA.sig=faSig(K);}return d;});}
 /* un ticket ajoute, change ou supprime (panier.py) */
 function faTk(){if(FA.on&&FA.opt.tk&&faSig(faTks())!==FA.sig)faMaj();}
-function faFin(msg,ok){FA.run=0;FA.msg=msg||'';FA.ok=ok?1:0;faRe();}
+function faFin(msg,ok){FA.run=0;FA.msg=msg||'';FA.ok=ok?1:0;if(!FA.on&&FA.opt.rv){FA.opt.rv=0;faSet('alertes_opt',FA.opt);}faRe();}
 function faOn(){FA.msg='';if(!faPeut()){if(faIos()){FA.run=1;faRe();return api('/api/alertes',{q:'cle'}).then(function(d){if(d&&d.ok&&d.ios){FA.aide='ios';faFin('');}else faFin('Les alertes ne sont pas encore ouvertes sur iPhone.');}).catch(function(){faFin('Le serveur ne répond pas. Réessaie dans un moment.');});}
 return faFin('Ce navigateur ne permet pas les alertes. Essaie avec Chrome ou Firefox.');}
 var P=Notification.requestPermission();FA.run=1;faRe();P.then(function(p){if(p==='denied'){FA.aide='non';return faFin('');}if(p!=='granted')return faFin('Il faut autoriser les notifications pour recevoir les alertes.');
@@ -386,17 +391,18 @@ return navigator.serviceWorker.register('/sw.js',{scope:'/'}).then(function(){re
 .then(function(s){return faEnv(s.endpoint);}).then(function(d){if(!d||!d.ok)throw new Error((d&&d.err)||'');FA.on=1;faSet('alertes_on',1);faFin('C’est fait : une première alerte arrive pour vérifier.',1);});})
 .catch(function(e){var t=e&&e.message||'';faFin(/^(Les alertes|Le service|Trop|Ce navigateur)/.test(t)?t:'Impossible d’activer les alertes sur ce téléphone. Réessaie dans un moment.');});}
 function faSub(){return navigator.serviceWorker.getRegistration('/').then(function(r){return r?r.pushManager.getSubscription():null;});}
-function faOff(){FA.run=0;FA.on=0;faSet('alertes_on',0);faSub().then(function(s){if(!s)return;var ep=s.endpoint;return s.unsubscribe().then(function(){return api('/api/alertes',{q:'fin',ep:ep});});}).catch(function(){});faFin('Alertes coupées.',1);}
+function faTous(v){FA.opt.but=FA.opt.abs=FA.opt.tk=v;faSet('alertes_opt',FA.opt);}
+function faOff(m){if(rvOn()){faTous(0);faFin('Alertes coupées. Le rendez-vous du soir continue.',1);faMaj();return;}FA.run=0;FA.on=0;faSet('alertes_on',0);faSub().then(function(s){if(!s)return;var ep=s.endpoint;return s.unsubscribe().then(function(){return api('/api/alertes',{q:'fin',ep:ep});});}).catch(function(){});faFin(m||'Alertes coupées.',1);}
 function faMaj(){if(!FA.on||!faPeut())return;clearTimeout(FAT);FAT=setTimeout(faPart,1200);}
 function faPart(){clearTimeout(FAT);FAT=null;return faSub().then(function(s){if(s)return faEnv(s.endpoint).then(function(d){if(!d||!d.ok)faFin((d&&d.err)||'Le changement n’est pas passé. Réessaie.');});}).catch(function(){faFin('Le changement n’est pas passé. Vérifie ta connexion.');});}
 /* le telephone change d'application : on envoie tout de suite */
 document.addEventListener('visibilitychange',function(){if(document.hidden&&FAT)faPart();});
-function faDeb(){faLit();if(!faGet('alertes_on',0)||!faPeut())return;FA.on=1;setTimeout(function(){faSub().then(function(s){if(!s||Notification.permission!=='granted'){FA.on=0;faSet('alertes_on',0);faRe();return;}return api('/api/alertes',{q:'etat',ep:s.endpoint}).then(function(d){if(!d||!d.ok)return;FA.tk=d.tk||[];FA.tf=d.tf||[];FA.sig=faSig(faTks());if(!d.on||FA.sig!==faSig(FA.tk))return faEnv(s.endpoint);});}).catch(function(){});},4000);}
+function faDeb(){faLit();setTimeout(faRe,0);if(!faGet('alertes_on',0)||!faPeut())return;FA.on=1;setTimeout(function(){faSub().then(function(s){if(!s||Notification.permission!=='granted'){FA.on=0;faSet('alertes_on',0);faRe();return;}return api('/api/alertes',{q:'etat',ep:s.endpoint}).then(function(d){if(!d||!d.ok)return;FA.tk=d.tk||[];FA.tf=d.tf||[];FA.sig=faSig(faTks());if(!d.on||FA.sig!==faSig(FA.tk))return faEnv(s.endpoint);});}).catch(function(){});},4000);}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;var x;
 if((x=t.closest('[data-fa]'))){e.preventDefault();e.stopPropagation();var k=x.getAttribute('data-fa'),i=faIdx(k);if(i>=0){FAJ[k]=FAJ[k]||FA.L[i];FA.L.splice(i,1);}else{if(!FAJ[k])return;if(FA.L.length>=30){x.querySelector('span')&&(x.querySelector('span').textContent='30 joueurs au maximum');return;}FA.L.push(FAJ[k]);}
 faSet('favoris',FA.L);var on=i<0;[].forEach.call(document.querySelectorAll('.fa-b'),function(b){if(b.getAttribute('data-fa')!==k)return;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');b.querySelector('span').textContent=on?'Dans mes joueurs':'Suivre ce joueur';});faRe();faMaj();return;}
 if((x=t.closest('[data-fag]'))){e.stopPropagation();var f=FA.L[faIdx(x.getAttribute('data-fag'))];if(f)faVa(f.s,f.lg,f.id);return;}
-if((x=t.closest('[data-fac]'))){e.stopPropagation();if(x.getAttribute('data-fac')==='on')faOn();else faOff();}},true);
+if((x=t.closest('[data-fac]'))){e.stopPropagation();if(x.getAttribute('data-fac')!=='on')faOff();else{if(!(FA.opt.but||FA.opt.abs||FA.opt.tk))faTous(1);if(FA.on){faFin('C’est fait.',1);faMaj();}else faOn();}}},true);
 document.addEventListener('change',function(e){var t=e.target,k=t&&t.getAttribute&&t.getAttribute('data-fao');if(!k)return;FA.opt[k]=t.checked?1:0;faSet('alertes_opt',FA.opt);FA.msg='';faRe();faMaj();});
 document.addEventListener('toggle',function(e){if(e.target&&e.target.className==='fa-d')FA.pli=e.target.open?1:0;},true);
 window.addEventListener('storage',function(e){if(e.key==='favoris'||e.key==='alertes_opt'){faLit();faRe();}});
@@ -407,6 +413,7 @@ var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{his
 window.addEventListener('hashchange',faHash);window.addEventListener('load',function(){setTimeout(faHash,60);});
 faDeb();
 '''
+JS = rdv.JS + JS
 
 CSS = r'''
 .fa-b{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0 0 12px;padding:8px 14px;border:1px solid var(--line2);border-radius:10px;background:none;color:var(--fg);font:inherit;font-size:16px;font-weight:600;cursor:pointer}
@@ -424,3 +431,4 @@ CSS = r'''
 .fa-ol{margin:8px 0;padding-left:20px;font-size:16px;line-height:1.5;color:var(--fg2)}.fa-ol li{margin-bottom:6px}
 .fa-s{min-height:44px;padding:0;border:0;background:none;color:var(--fg2);font:inherit;font-size:16px;text-decoration:underline;cursor:pointer}
 '''
+CSS += rdv.CSS

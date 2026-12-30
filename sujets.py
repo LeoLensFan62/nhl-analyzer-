@@ -198,6 +198,7 @@ def creux(R_, Q, z):
 def sans_lui(R_, Q, z):
     """« Et sans Kucherov ? » : les meilleurs de son equipe, sans lui."""
     s = z[1]; c = R_.equipe_de(z); M = R_.prochain(s, c, z[2]); k = Q["k"] if Q["k"] not in (None, "v", "n") else {"nba": "p", "foot": "b"}.get(s, "p")
+    if M and M["et"] == "live": a = "A" if M["A"]["c"] == c else "B"; return R_.joueurs_vif(M, k, (a,), Q, z[4], "Sans %s, le plus probable pour %s en ce moment" % (R_.fam(z), R_.le(M[a])))
     if not M or not R_.ouverts(M): return None
     a = "A" if M["A"]["c"] == c else "B"; L = [x for x in R_.surs_du_match(M, 6, k, (a,), Q) if x["pid"] != z[4]][:4]
     if not L: return None

@@ -51,7 +51,7 @@ function vPli(k,t,s,fn){k='v-'+k;return '<details class="mpli" data-pli="'+k+'"'
 document.addEventListener('toggle',function(e){var d=e.target,k=d&&d.getAttribute&&d.getAttribute('data-pli');if(k&&k.indexOf('v-')===0&&d.open){PRO_D[k]=1;if(k.indexOf('v-cmp|')===0){var c=k.slice(6);cmpOpen[c]=1;if(!cmpData[c]||Date.now()-(cmpT[c]||0)>60000)cmpLoad(c);}prRe();}},true);
 
 /* ---------- navigation : chaque page est une etape de l'historique du telephone ---------- */
-var VT={jour:'Aujourd’hui',matchs:'Matchs',match:'Match',tips:'Pronos',tous:'Tous les paris',ticket:'Mon ticket',recu:'Le ticket',bilan:'Bilan',plus:'Plus',mes:'Mes joueurs',equipes:'Équipes',joueurs:'Joueurs','class':'Classement',fiab:'Fiabilité',paris:'Pronos amis',diag:'Diagnostic'};
+var VT={jour:'Aujourd’hui',matchs:'Matchs',match:'Match',tips:'Pronos',tous:'Tous les paris',ticket:'Mon ticket',recu:'Le ticket',bilan:'Bilan',plus:'Plus',mes:'Mes joueurs',rdv:'Rendez-vous',equipes:'Équipes',joueurs:'Joueurs','class':'Classement',fiab:'Fiabilité',paris:'Pronos amis',diag:'Diagnostic'};
 var VRAC={jour:1,matchs:1,tips:1,bilan:1,plus:1},NV={lg:'nhl',v:'matchs',x:null,i:0,t:'matchs',d:0,p:''},YS={},NVN=0,OV=null,OVF=null;
 function vCopie(o,p){var r={};[o,p||{}].forEach(function(z){Object.keys(z).forEach(function(k){r[k]=z[k];});});return r;}
 function navKey(s){return s.lg+'|'+s.v+'|'+JSON.stringify(s.x||0);}
@@ -287,7 +287,7 @@ h+=vBl('f','Favoris gagnants',F&&F.n?Math.round(F.n*F.taux/100)+' sur '+F.n+' ma
 var T=[['ts','Tickets sécurité'],['tf','Tickets fun']],vu=0;T.forEach(function(z){var b=B[z[0]];if(b&&b.n)vu=1;});
 if(vu)T.forEach(function(z){var b=B[z[0]]||{};h+=vBl(z[0],z[1],b.n?b.g+' sur '+b.n:'Rien de terminé pour l’instant',pct(b.g,b.n),function(){return '<div class="card pr-bil"><div class="pr-bs">'+tkBil(B)+'</div></div>';});});
 else{var a=0,g=0;TKA.concat(['tpp']).forEach(function(k){var b=B[k];if(b){a+=b.n||0;g+=b.g||0;}});h+=vBl('t','Tickets',a?g+' sur '+a+' (ancienne formule)':'Rien de terminé pour l’instant',pct(g,a),function(){return a?'<div class="card pr-bil"><div class="pr-bs">'+tkBil(B)+'</div></div>':'<p class="mg">Les premiers tickets seront comptés après les prochains matchs.</p>';});}
-h+='</div>'+(typeof CA!=='undefined'&&CA?caHtml():'')+'<h2>Pour vérifier</h2><ul class="mul">'+vLi('data-vv="fiab"','','Les % sont-ils justes ?','Ce que le site annonce, et ce qui arrive');
+h+='</div>'+(typeof CA!=='undefined'&&CA?caHtml()+buHtml():'')+'<h2>Pour vérifier</h2><ul class="mul">'+vLi('data-vv="fiab"','','Les % sont-ils justes ?','Ce que le site annonce, et ce qui arrive');
 if(P&&P.ok&&P.tb)h+=vLi('data-bi="tb"','','Pari par pari',XF?'Buteur, passeur, décisif : annoncé et arrivé':vMotJ()[2]);VBI.tb=function(){return (P.tbr?'':prRr(P))+prTb(P);};
 return h+vLn('/pepites'+(XF?'?foot':'')+(x?'#'+lg:''),'Toutes les pépites passées',XF?'Jour après jour':'Soir après soir')+'</ul>';}
 /* « Pari par pari » : le % annonce et ce qui est arrive, sur des matchs rejoues sans connaitre le resultat */
@@ -299,23 +299,23 @@ var VBT={p:'Pronos du site',g:'Pépites',f:'Favoris',ts:'Tickets',tf:'Tickets',t
 
 /* ---------- Plus ---------- */
 function vClT(){return 'Classement';}
-function rMes(){return '<h1>Mes joueurs et alertes</h1>'+(typeof FA!=='undefined'&&FA?faHtml().replace('<h2>Mes joueurs</h2>',''):'')+'<button class="mbt" data-vv="joueurs">Chercher un joueur</button>';}
+function rMes(){return '<h1>Mes joueurs et alertes</h1>'+(typeof FA!=='undefined'&&FA?faHtml().replace('<h2>Mes joueurs</h2>',''):'')+'<button class="mbt" data-vv="joueurs">Chercher un joueur</button><ul class="mul">'+rvLi()+'</ul>';}
 function vMotJ(){return ['Meilleurs pointeurs, buteurs et passeurs','Une alerte quand il marque','Buteur, passeur, point : annoncé et arrivé'];}
 function rPlus(){var c=document.body.classList.contains('calme'),n=typeof DMN!=='undefined'?DMN:0,ad=typeof ME!=='undefined'&&ME&&ME.admin,L=function(v,b,s){return vLi('data-vv="'+v+'"','',b,s);};
-return '<h1>Plus</h1><ul class="mul">'+L('ticket','Mon ticket','Compose un pari pour de faux')+L('mes','Mes joueurs et alertes',vMotJ()[1])+L('paris','Pronos entre amis',ME?'Connecté : '+esc(ME.name):'Avec un compte gratuit')+'</ul>'+
+return '<h1>Plus</h1><ul class="mul">'+L('ticket','Mon ticket','Compose un pari pour de faux')+L('mes','Mes joueurs et alertes',vMotJ()[1])+rvLi()+L('paris','Pronos entre amis',ME?'Connecté : '+esc(ME.name):'Avec un compte gratuit')+'</ul>'+
 '<h2>Chercher</h2><ul class="mul">'+L('joueurs','Joueurs',XF?'':vMotJ()[0])+L('equipes','Équipes')+L('class',vClT())+'</ul>'+
 '<h2>Aide</h2><ul class="mul">'+vLi('data-sm="1"','','Comment lire un prono ?','Les mots, en simple')+vLi('data-guide="1"','','Comprendre les %','En 2 minutes')+L('fiab','Les % sont-ils justes ?')+vLn('/demande'+(XF?'?foot':''),ad?'Demandes reçues':'Demande à l’admin',n?'<span class="mok">'+n+' nouveau'+(n>1?'x':'')+' message'+(n>1?'s':'')+'</span>':'')+vLn('/mentions'+(XF?'?foot':''),'Mentions légales')+'</ul>'+
 '<h2>Réglages</h2><ul class="mul">'+vLi('data-calme="1" role="switch" aria-checked="'+c+'"','','Mode fluide','Moins d’animations, pour un téléphone lent','<span class="mint'+(c?' on':'')+'"></span>')+vLi('data-reload="1"','','Actualiser le site','','')+'</ul><p class="mg mb">'+(XF?'Hockey et basket':LG==='nba'?'Hockey et foot':'Basket et foot')+' : touche le nom de la ligue, tout en haut.</p>';}
 
 /* ---------- une seule fonction qui dessine la page demandee ---------- */
-function rVue(v){return v==='jour'?rJour():v==='matchs'?rJours():v==='match'?rMatch():v==='tips'?rTips():v==='tous'?rTous():v==='ticket'?rTicket():v==='recu'?rRecu():v==='bilan'?rBilan():v==='plus'?rPlus():v==='mes'?rMes():v==='fiab'?rFiab():null;}
-/* redessine sans bouger ce qu'on est en train de lire */
-function vPose(c,h,anim){h=typo(h);if(!anim&&c._h===h&&c._v===NV.v&&c.firstChild)return;var j=c.querySelector('.mjrs'),x=j?j.scrollLeft:0,a=document.activeElement,B=null,i=-1,n=0;
+function rVue(v){return v==='jour'?rJour():v==='matchs'?rJours():v==='match'?rMatch():v==='tips'?rTips():v==='tous'?rTous():v==='ticket'?rTicket():v==='recu'?rRecu():v==='bilan'?rBilan():v==='plus'?rPlus():v==='mes'?rMes():v==='rdv'?rRdv():v==='fiab'?rFiab():null;}
+/* redessine sans bouger ce qu'on est en train de lire ; jamais sous le clavier (data-garde : le champ ou on ecrit) */
+function vPose(c,h,anim){var ga=document.activeElement;if(!anim&&c._v===NV.v&&ga&&ga.hasAttribute&&ga.hasAttribute('data-garde')){axMaj();return;}h=typo(h);if(!anim&&c._h===h&&c._v===NV.v&&c.firstChild)return;var j=c.querySelector('.mjrs'),x=j?j.scrollLeft:0,a=document.activeElement,B=null,i=-1,n=0;
 if(!anim&&a&&a!==document.body&&c.contains(a)){B=c.querySelectorAll('button,a,input,summary');n=B.length;for(i=n-1;i>=0;i--)if(B[i]===a)break;}
 var ra=arriveFin(c);if(anim)c.innerHTML=h;else keepY(c,function(){xMaj(c,h);});c._h=h;c._v=NV.v;
 if(i>=0){B=c.querySelectorAll('button,a,input,summary');if(B.length===n&&B[i])try{B[i].focus({preventScroll:true});}catch(e){}}
 j=c.querySelector('.mjrs');if(j){if(anim){var o=j.querySelector('.on');if(o)j.scrollLeft=o.offsetLeft-(j.clientWidth-o.offsetWidth)/2;}else j.scrollLeft=x;}
-if(anim||VDI)arrive(c,anim?VAN:'anim');else if(ra)arrive(c,ra);VDI=0;}
+if(anim||VDI)arrive(c,anim?VAN:'anim');else if(ra)arrive(c,ra);VDI=0;axVal();}
 /* VDI : on vient de changer de jour ou de choix, les cartes sont redistribuees */
 var VDI=0;
 

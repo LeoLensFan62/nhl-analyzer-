@@ -22,7 +22,13 @@ def propre(b):
     try: u = int(b.get("u") or 0); m = round(float(b.get("m") or 0), 2); c = round(float(b.get("c") or 0), 2)
     except (TypeError, ValueError, OverflowError): return None
     if not (0 < u <= (time.time() + 86400) * 1000): return None
-    if b.get("x"): return {"i": i, "u": u, "x": 1}
+    if b.get("x"):
+        o = {"i": i, "u": u, "x": 1}
+        if i == "budget":          # le budget du mois (budget.py) : une ligne a part, jamais comptee comme un pari
+            try: v = round(float(b.get("bu") or 0), 2)
+            except (TypeError, ValueError, OverflowError): v = 0
+            if 0 < v <= 100000: o["bu"] = v
+        return o
     d = str(b.get("d") or "")[:10]
     if len(d) != 10 or not (0 < m <= 100000) or not (1 <= c <= 100000) or not d.replace("-", "").isdigit(): return None
     o = {"i": i, "u": u, "d": d, "n": " ".join(str(b.get("n") or "Pari").split())[:160], "m": m, "c": c, "r": b.get("r") if b.get("r") in ("g", "p", "r") else "", "s": "f" if b.get("s") == "f" else "h"}
@@ -114,7 +120,7 @@ function caNom(x){return x.n+' : '+(PRML[x.k]||x.k);}
 function caOuvre(b,neuf){caFerme();var f=document.createElement('div');f.className='ca-f';f.id='caf';var tx=neuf&&!b.ks;
 f.innerHTML='<form class="ca-w" id="cafo" role="dialog" aria-modal="true" aria-label="Mon pari"><div class="ca-t">'+(neuf?'Noter mon pari':'Mon pari')+'</div>'+
 (b.ks?'<div class="ca-n">'+esc(b.n)+'</div>':'<label>Mon pari<input id="can" maxlength="160" placeholder="Ex : victoire de Lens" value="'+esc(b.n||'')+'"></label>')+
-'<div class="ca-2"><label>Ma mise (€)<input id="cam" inputmode="decimal" autocomplete="off" placeholder="5" value="'+(b.m?String(b.m).replace('.',','):'')+'"></label><label>La cote que j’ai eue<input id="cac" inputmode="decimal" autocomplete="off" placeholder="2,10" value="'+(b.c?(+b.c).toFixed(2).replace('.',','):'')+'"></label></div>'+
+'<div class="ca-2"><label>Ma mise (€)<input id="cam" inputmode="decimal" autocomplete="off" placeholder="5" value="'+(b.m?String(b.m).replace('.',','):'')+'"></label><label>La cote que j’ai eue<input id="cac" inputmode="decimal" autocomplete="off" placeholder="2,10" value="'+(b.c?(+b.c).toFixed(2).replace('.',','):'')+'"></label></div>'+(neuf&&buE()?'<p class="bu-l" id="bul">'+buLigne(b.m||0)+'</p>':'')+
 (b.ks?'':'<label>Jour<input id="cad" type="date" value="'+esc(b.d||caJour())+'"></label>')+
 '<div class="ca-l">Résultat</div><div class="ca-r">'+[['','En attente'],['g','Gagné'],['p','Perdu'],['r','Remboursé']].map(function(z){return '<button type="button" data-car="'+z[0]+'" class="'+((b.r||'')===z[0]?'on':'')+'">'+z[1]+'</button>';}).join('')+'</div>'+
 '<div class="ca-e" id="cae"></div><div class="ca-b"><button type="button" data-cax="1">Annuler</button><button type="submit" class="ok">Enregistrer</button></div>'+(neuf?'':'<button type="button" class="ca-s" data-cad="1">Supprimer ce pari</button>')+'</form>';

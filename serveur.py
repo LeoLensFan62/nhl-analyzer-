@@ -1917,6 +1917,8 @@ except ImportError: cartes=None
 import tickets         # les tickets securite et fun, 3 par cote (hockey, NBA et foot)
 import prix            # le juste prix, et quels paris paient le mieux (hockey, NBA et foot)
 import gardiens        # les gardiens, cote a cote (NHL, KHL et foot)
+import mieux           # ameliore mon ticket : qui mettre a la place du pari le plus risque
+import arret           # j'arrete mon ticket ou pas ? la chance de chaque pari en direct, et le juste prix
 _ca_lk=threading.Lock()
 HOCKEY_TABLES=("users","sessions","picks","visits","prev","pj","kv","prono","carnet","alertes","demandes","envois")
 class Store:
@@ -4716,7 +4718,7 @@ def _pr_actuel(d,lg):
         k=str(x.get("k")); pid=str(x.get("pid"))
         if pid.startswith("eq:"): return None if k!="v" or a.get("pd") is None else tickets.equipe(a["pd"],pid[3:]==a.get("dom"))
         p=J.get(pid)
-        if not p or p.get("ab") or p.get("mq"): return None
+        if not p or p.get("ab") or (p.get("mq") and lg!="nba"): return None      # NBA : les pronos prennent aussi un joueur qui a manque le match d'avant
         if lg=="nba": return tickets.comme(nba_pronos.pct(p,k))
         if k not in I: return None
         f,i=I[k]; X=p.get("x"); n=int(p.get(f) or 0); return tickets.comme(X[i] if isinstance(X,list) and len(X)>=4 else n,n)
@@ -5149,7 +5151,7 @@ def api_regle(h,u,qs,b):
     return ({"ok":True,"r":carnet.regle(k,_nuit_prono,_pr_jambes,_res_pari) if carnet is not None else {}},200)
 def api_alertes(h,u,qs,b):
     if alertes is None: return ({"ok":False,"err":"Alertes indisponibles."},200)
-    if b.get("q") in ("abo","qui"):
+    if b.get("q") in ("abo","qui","rv"):
         k=("al:" if b.get("q")=="abo" else "alq:")+client_ip(h)
         if rl_count(k,3600)>=(80 if b.get("q")=="abo" else 150): return ({"ok":False,"err":"Trop de changements d'un coup. Réessaie plus tard."},200)
         rl_add(k)
@@ -5160,10 +5162,14 @@ def api_demande(h,u,qs,b):
 def api_envoi(h,u,qs,b):
     if envoi is None: return ({"ok":False,"err":"L'envoi est indisponible."},200)
     return (envoi.api(h,b),200)
+def api_direct(h,u,qs,b):
+    k="dir:"+client_ip(h)
+    if rl_count(k,600)>=240: return ({"ok":False},200)      # une page demande toutes les 15 secondes : 40 fois en 10 minutes
+    rl_add(k); return (arret.direct(b),200)
 def api_question(h,u,qs,b):
     if reponses is None: return ({"ok":False,"err":"La recherche est indisponible."},200)
     return (reponses.api(h,b),200)
-API={("POST","/api/question"):(api_question,0),("POST","/api/envoi"):(api_envoi,0),("POST","/api/alertes"):(api_alertes,0),("POST","/api/demande"):(api_demande,0),("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
+API={("POST","/api/question"):(api_question,0),("POST","/api/direct"):(api_direct,0),("POST","/api/envoi"):(api_envoi,0),("POST","/api/alertes"):(api_alertes,0),("POST","/api/demande"):(api_demande,0),("GET","/api/carnet"):(api_carnet,1),("POST","/api/carnet"):(api_carnet,1),("POST","/api/regle"):(api_regle,0),
      ("POST","/api/signup"):(api_signup,0),("POST","/api/login"):(api_login,0),("POST","/api/logout"):(api_logout,0),("GET","/api/me"):(api_me,0),
      ("GET","/api/paris"):(api_paris,1),("POST","/api/pick"):(api_pick,1),("GET","/api/mes"):(api_mes,1),("GET","/api/board"):(api_board,1),("POST","/api/password"):(api_password,1),
      ("GET","/api/admin"):(api_admin,2),("POST","/api/admin/reset"):(api_admin_reset,2),("POST","/api/admin/delete"):(api_admin_delete,2)}
@@ -5833,6 +5839,10 @@ class H(http.server.BaseHTTPRequestHandler):
             q_=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             r_=gardiens.payload(q_.get("lg",[""])[0],q_.get("eq",[""])[0])
             return self._out(json.dumps(r_,ensure_ascii=True,separators=(",",":")),"application/json; charset=utf-8",cache="private, max-age=300" if r_.get("ok") else "no-store")
+        if self.path.split("?",1)[0]=="/mieux.json":     # ameliore mon ticket : les meilleurs du soir pour un genre de pari
+            q_=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
+            r_=mieux.payload(*[q_.get(c_,[""])[0] for c_ in ("lg","d","k")])
+            return self._out(json.dumps(r_,ensure_ascii=True,separators=(",",":")),"application/json; charset=utf-8",cache="private, max-age=60" if r_.get("ok") else "no-store")
         if self.path.startswith("/avenir.json"):
             avd=avenir_cached(); vx=rapide.vieux(_av["t"],_av["ttl"])
             dd=rapide.pret("avenir",(avd,vx),lambda: json.dumps(dict({"ok":avd is not None,"days":avd or []},**({"vieux":1} if vx else {})), ensure_ascii=True).encode("utf-8"))
@@ -6139,11 +6149,13 @@ if reponses is not None and jour is not None and envoi is not None:
                   absent=lambda f: FOOT.al_absent(f) if f["lg"] not in ("nhl","khl","liiga","nba") and FOOT is not None else al_absent(f),buts=lambda s: al_buts_foot() if s=="foot" else al_buts_hockey((s,)),
                   gardiens=lambda s,lg,c: (FOOT.gardiens_de(lg,c) if FOOT is not None else []) if s=="foot" else gardiens.equipe(lg,c),foot=lambda: FOOT,photos=jr_photos,pari=envoi._pari,sec=envoi._sec,fuseau=FUSEAU,
                   nba_pct=nba_pronos.pct if nba is not None else None,limite=rl_count,ajoute=rl_add,ip=client_ip)
+    mieux.init(reponses); arret.init(reponses)
 else: reponses=None
 def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or _nba_live() or (FOOT is not None and FOOT.al_en_cours())
 if alertes is not None:
     alertes.veille.init(pari=envoi._pari if envoi is not None else (lambda z: None),res=ev_res,nba=al_nba,sec=envoi._sec if envoi is not None else (lambda u: 0))
     alertes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,post=lambda *a,**k: requests.post(*a,**k),fuseau=FUSEAU,buts_hockey=al_buts_hockey,buts_foot=al_buts_foot,absent_hockey=al_absent,absent_foot=lambda f: FOOT.al_absent(f) if FOOT is not None else None,en_cours=al_en_cours)
+    alertes.rdv.init(reponses,pronos=jr_pronos,garde=lambda s,d: _nuit_prono(s,d) if s!="foot" else FOOT._nuit_prono("foot",d) if FOOT is not None else None,res=ev_res,complet=jour._complet if jour is not None else (lambda s,D,x: None),sec=envoi._sec if envoi is not None else (lambda u: 0),fuseau=FUSEAU,pret=rp_pret)
 if demandes is not None:
     demandes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,alertes=alertes,admin=is_admin,limite=rl_count,ajoute=rl_add,ip=client_ip)
 # ---- la carte du jour (cartes.py) : un joueur different chaque matin, avec une vraie photo ----

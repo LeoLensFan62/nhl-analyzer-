@@ -1055,6 +1055,12 @@ import panier as _pn       # mon ticket : le panier virtuel (panier.py)
 CSS=CSS+_pn.CSS; JS=JS+_pn.JS
 import prix as _px         # le juste prix : ta cote est-elle bien payee ? (prix.py)
 CSS=CSS+_px.CSS; JS=JS+_px.JS
+import mieux as _mx        # ameliore mon ticket : qui mettre a la place du pari le plus risque (mieux.py)
+CSS=CSS+_mx.CSS; JS=JS+_mx.JS
+import arret as _ax        # j'arrete mon ticket ou pas ? le juste prix en plein match (arret.py)
+CSS=CSS+_ax.CSS; JS=JS+_ax.JS
+import budget as _bu       # mon budget du mois, et ou part l'argent (budget.py)
+CSS=CSS+_bu.CSS; JS=_bu.JS+JS          # au debut du script : « Bilan » peut etre la premiere page dessinee
 import gardiens as _ga     # les gardiens, cote a cote (gardiens.py)
 CSS=CSS+_ga.CSS; JS=JS+_ga.JS
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)

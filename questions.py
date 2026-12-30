@@ -51,7 +51,7 @@ _EXPR = _rx(r"power ?plays?|back to back|day to day|jour le jour|hat ?tricks?|ca
 # ce qui est demande : plusieurs façons de le dire (sans accent)
 RX = {k: _rx(v) for k, v in {
     "detresse": r"suicid\w*|me tuer|en finir|plus envie de vivre|envie de (?:mourir|crever)|(?:veux|vais|voudrais|voulais|prefere\w*) (?:mourir|crever)|me pendre|me faire du mal|mettre fin a mes jours|sauter (?:du|d un) (?:pont|toit|balcon)",
-    "accro": r"accros?|addict\w*|(?:peux|peut) plus (?:de |arreter|m arreter)|dependan\w*|j ai tout perdu|perdu (?:tout|beaucoup|trop|gros)|(?:me|se) refaire|(?:recuperer|rattraper) (?:mes|ses|les) pertes|(?:peux|arrive|peut) (?:plus|pas)(?: a)?(?: m| s)? arreter|endett\w*|dettes?|ruine\w*|arreter de (?:parier|jouer)|jeu excessif|probleme (?:de|avec le) jeu",
+    "accro": r"accros?|addict\w*|(?:peux|peut) plus (?:de |arreter|m arreter)|dependan\w*|j ai tout perdu|perdu (?:tout|beaucoup|trop|gros)|(?:me|se) refaire|(?:recuperer|rattraper) (?:mes|ses|les) pertes|(?:peux|arrive|peut) (?:plus|pas)(?: a)?(?: m| s)? arreter|endett\w*|dettes?|ruine\w*|arreter (?:de (?:parier|jouer|miser)|les (?:paris?|jeux?)(?! \w)|le jeu|completement)|jeu excessif|probleme (?:de|avec le) jeu",
     "mineur": r"mineurs?|j ai 1[0-7] ans|moins de 18 ans|sans avoir 18 ans",
     "def": r"c est quoi|quoi (?:un|une)|qu est ce qu (?:un|une|on)|qu est ce que(?: c est)?|que veut dire|veut dire(?: quoi)?|ca veut dire|signifi\w*|definition|definir|expliqu\w*|sens de|c est koi|ca correspond a quoi",
     "comment": r"comment|ou (?:est|sont|trouver|trouve|se trouve|voir|puis je|je|on|aller)|peut on|on peut|je peux|puis je|possible de|tuto\w*|comment on",
@@ -91,7 +91,8 @@ RX = {k: _rx(v) for k, v in {
     "chances": r"chances|pourcent",
     "cotepour": r"cote (?:de|a) [0-9v]+",
     "moi_ticket": r"mon ticket|mes tickets|mon combine|ma selection|mon panier|mon pari",
-    "moi_gains": r"mes gains|mes pertes|mon carnet|mes(?: vrais)? paris|combien (?:j ai|ai je) (?:gagne|perdu)|j ai (?:gagne|perdu) combien|mon bilan|mes resultats|mon budget",
+    "moi_gains": r"mes gains|mes pertes|mon carnet|mes(?: vrais)? paris|combien (?:j ai|ai je) (?:gagne|perdu)|j ai (?:gagne|perdu) combien|mon bilan|mes resultats",
+    "moi_budget": r"mon budget|(?:me|m) reste(?: t il)?(?: \w+){0,3} (?:combien|argent|sous|budget|ce mois(?: ci)?|euros?|a jouer|pour jouer)|combien(?: \w+){0,3} (?:me|m) reste(?: t il)?|ou (?:part|passe|va|vont|partent) (?:tout )?(?:mon|mes) (?:argent|sous|euros?)|mes depenses|combien (?:j ai|ai je) (?:depense|mise|joue)\w*|mon point faible|ce que j ai depense|limite (?:de |des )?(?:mises?|depenses?|pertes?|budget)",
     "moi_fav": r"mes favoris|mes joueurs|mes alertes|mes equipes",
     "salut": r"bonjour|bonsoir|salut",
     "merci": r"merci\w*|super|genial\w*|parfait|cool|nickel|bravo|bien joue|je t aime|trop fort|excellent|top",
@@ -232,10 +233,10 @@ _AL = """habs=nhl:MTL canadien=nhl:MTL canadiens=nhl:MTL leafs=nhl:TOR maple=nhl
 isles=nhl:NYI islanders=nhl:NYI hawks=nba:ATL blackhawks=nhl:CHI wings=nhl:DET knights=nhl:VGK vegas=nhl:VGK mammoth=nhl:UTA mammouth=nhl:UTA jackets=nhl:CBJ cbj=nhl:CBJ kraken=nhl:SEA habitants=nhl:MTL oil=nhl:EDM floride=nhl:FLA panthers=nhl:FLA bruins=nhl:BOS sabres=nhl:BUF flames=nhl:CGY ducks=nhl:ANA sharks=nhl:SJS
 canucks=nhl:VAN jets=nhl:WPG devils=nhl:NJD flyers=nhl:PHI blues=nhl:STL wild=nhl:MIN stars_de_dallas=nhl:DAL dallas_stars=nhl:DAL oilers=nhl:EDM predators=nhl:NSH hurricanes=nhl:CAR capitals=nhl:WSH senators=nhl:OTT
 sixers=nba:PHI 76ers=nba:PHI mavs=nba:DAL mavericks=nba:DAL wolves=nba:MIN timberwolves=nba:MIN cavs=nba:CLE cavaliers=nba:CLE blazers=nba:POR clips=nba:LAC clippers=nba:LAC dubs=nba:GS warriors=nba:GS okc=nba:OKC thunder=nba:OKC lakers=nba:LAL celtics=nba:BOS bulls=nba:CHI heat=nba:MIA nuggets=nba:DEN knicks=nba:NY nets=nba:BKN
-suns=nba:PHX rockets=nba:HOU grizzlies=nba:MEM pelicans=nba:NO raptors=nba:TOR pacers=nba:IND pistons=nba:DET bucks=nba:MIL hornets=nba:CHA wizards=nba:WSH jazz=nba:UTAH magic=nba:ORL spurs_de_san_antonio=nba:SA golden_state=nba:GS nouvelle_orleans=nba:NO
+suns=nba:PHX rockets=nba:HOU grizzlies=nba:MEM pelicans=nba:NO,liiga:PEL raptors=nba:TOR pacers=nba:IND pistons=nba:DET bucks=nba:MIL hornets=nba:CHA wizards=nba:WSH jazz=nba:UTAH magic=nba:ORL spurs_de_san_antonio=nba:SA golden_state=nba:GS nouvelle_orleans=nba:NO
 psg=foot:Paris_Saint-Germain paris_sg=foot:Paris_Saint-Germain paname=foot:Paris_Saint-Germain om=foot:Marseille ol=foot:Lyon losc=foot:Lille asm=foot:Monaco ogcn=foot:Nice rcl=foot:Lens srfc=foot:Stade_Rennais rennes=foot:Stade_Rennais rcsa=foot:Strasbourg tfc=foot:Toulouse sb29=foot:Brest hac=foot:Le_Havre
 barca=foot:Barcelona barcelone=foot:Barcelona fcb=foot:Barcelona real=foot:Real_Madrid real_madrid=foot:Real_Madrid atletico=foot:Atlético_Madrid atleti=foot:Atlético_Madrid atletico_madrid=foot:Atlético_Madrid seville=foot:Sevilla valence=foot:Valencia betis=foot:Real_Betis bilbao=foot:Athletic_Club sociedad=foot:Real_Sociedad majorque=foot:Mallorca
-city=foot:Manchester_City man_city=foot:Manchester_City mancity=foot:Manchester_City united=foot:Manchester_United man_united=foot:Manchester_United man_u=foot:Manchester_United manu=foot:Manchester_United man_utd=foot:Manchester_United gunners=foot:Arsenal reds=foot:Liverpool spurs=foot:Tottenham_Hotspur tottenham=foot:Tottenham_Hotspur villa=foot:Aston_Villa
+city=foot:Manchester_City man_city=foot:Manchester_City mancity=foot:Manchester_City united=foot:Manchester_United man_united=foot:Manchester_United man_u=foot:Manchester_United manu=foot:Manchester_United man_utd=foot:Manchester_United gunners=foot:Arsenal reds=foot:Liverpool spurs=foot:Tottenham_Hotspur,nba:SA tottenham=foot:Tottenham_Hotspur villa=foot:Aston_Villa
 palace=foot:Crystal_Palace forest=foot:Nottingham_Forest newcastle=foot:Newcastle_United west_ham=foot:West_Ham_United wolverhampton=foot:Wolverhampton_Wanderers leeds=foot:Leeds_United brighton=foot:Brighton_&_Hove_Albion
 juve=foot:Juventus inter=foot:Internazionale inter_milan=foot:Internazionale milan=foot:AC_Milan milan_ac=foot:AC_Milan milanac=foot:AC_Milan ac_milan=foot:AC_Milan naples=foot:Napoli rome=foot:AS_Roma roma=foot:AS_Roma bologne=foot:Bologna turin=foot:Torino come=foot:Como florence=foot:Fiorentina viola=foot:Fiorentina
 bayern=foot:Bayern_Munich munich=foot:Bayern_Munich bvb=foot:Borussia_Dortmund dortmund=foot:Borussia_Dortmund leverkusen=foot:Bayer_Leverkusen leipzig=foot:RB_Leipzig francfort=foot:Eintracht_Frankfurt cologne=foot:FC_Cologne gladbach=foot:Borussia_Mönchengladbach monchengladbach=foot:Borussia_Mönchengladbach fribourg=foot:SC_Freiburg mayence=foot:Mainz hambourg=foot:Hamburg_SV
@@ -371,12 +372,15 @@ def noms(W, pris=(), fort=False):
     return out
 
 VOC = set(w for k in RX for w in re.findall(r"[a-z]{5,}", RX[k].pattern)) - {"decisi", "inscri", "impliqu", "remport", "surprenan", "inattendu", "expliqu", "definir", "gagn", "marqu"}
-VOC |= {"marquer", "marque", "gagner", "gagne", "decisif", "decisive", "blesse", "blesses", "gagnant", "remporter", "expliquer", "calculer", "calcul"}
+VOC |= {"defense", "defenses", "attaque", "attaques", "envoie", "envoies", "envoyer", "marquer", "marque", "gagner", "gagne", "decisif", "decisive", "blesse", "blesses", "gagnant", "remporter", "expliquer", "calculer", "calcul"}
+# des mots justes, compris dans sujets.py et lexique.py : on n'y touche pas (« alerte » ne devient pas « alertes », « petites » ne devient pas « pepites »)
+SAIT = set("""absence alerte alignement appelle applis arrete bagues ballons blague blanchissage blessure calcule calcules championnats changer composition coupes connard diffuse egalites eliminatoire entrer faciles faibles
+fautes gagnent interessants manquer martingale passee passees patent perds perdus petites possibles presidents rebondeur remplacer remporte rencontre reussites riches rouges serres subite tableaux titres trios trophees""".split())
 def corrige(W):
     """« tiket » -> « ticket » : les mots courants mal ecrits (seulement ceux qui ne sont le nom de personne)."""
     X = index(); R = []
     for w in W:
-        if len(w) > 4 and w not in VOC and w not in VIDE and w not in X["m"] and w not in ALIAS and w not in SMS and w not in FR and not w[0].isdigit():
+        if len(w) > 4 and w not in VOC and w not in SAIT and w not in VIDE and w not in X["m"] and w not in ALIAS and w not in SMS and w not in FR and not w[0].isdigit():
             P = [v for v in VOC if abs(len(v) - len(w)) < 2 and v[0] == w[0] and ecart(w, v, 1) == 1]
             if P and not any(e < 2 for _x, e in proches(w)): w = sorted(P, key=lambda v: (-len(v), v))[0]
         R.append(w)
@@ -487,6 +491,8 @@ def comprends(q, lg="", auj=None, soir=None, forces=None, sauf_mots=()):
         if not S and not panier and any(z[1] != "nba" for z, e in V): V = [(z, e) for z, e in V if z[1] != "nba"]          # un gardien, un but : pas du basket
         if S and any(z[1] in S for z, e in V): V = [(z, e) for z, e in V if z[1] in S]
         elif S and not al and all(e for z, e in V): continue          # mal ecrit et pas dans ce sport : ce n'est pas un nom
+        if len(com) == 1: V = [(z, e) for z, e in V if z[1] in com] or V          # « Spurs - Arsenal » : les Spurs de Tottenham, pas ceux de San Antonio
+        elif lg and not S: V = [(z, e) for z, e in V if not e and z[3] == "t" and lg in (z[1], z[2])] or V          # sur la page du foot, « les Spurs » : l'equipe de foot
         W_ = [(z, e) for z, e in V if (z[1], z[4] if z[3] == "t" else str(z[11] if len(z) > 11 else "")) in eqs]; V = W_ or V
         R = sorted(((_note(z, e, al, C or lg, soir, dits, com), z, e) for z, e in V), key=lambda r: (-r[0], r[1][5]))
         if not R: continue

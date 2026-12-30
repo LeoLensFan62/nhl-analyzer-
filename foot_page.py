@@ -102,7 +102,9 @@ function loadPidx(cb){if(PIDX){if(cb)cb();return;}if(ldg.pidx){return;}ldg.pidx=
 function findCard(lg,id){var r=null;id=String(id);var sc=function(L){(L||[]).forEach(function(c){if(!r&&String(c.id)===id)r=c;});};
 if(D[lg])sc(D[lg].m);(AV[lg]||[]).forEach(function(d){sc(d.m);});for(var k in DJ[lg]||{})sc(DJ[lg][k].m);sc(ACC.m);if(LV)sc(LV.m);return r;}
 /* proba en direct : il reste (95 - minute) minutes, avec les buts attendus d'avant match */
-function liveP(c){if(!c.x||c.st!=='in')return null;var mn=parseInt(String(c.clk||'0'),10)||0,rem=Math.max(0,95-mn)/95,lh=c.x[0]*rem,la=c.x[1]*rem;
+/* la part du match qu'il reste a jouer (environ 5 minutes de temps additionnel, qui s'usent elles aussi) : la meme regle que _foot dans arret.py */
+function fRem(k){var z=/^(\d+)'?(?:\s*\+\s*(\d+))?/.exec(String(k||'')),m=z?+z[1]:0;return (m===90?Math.max(1,5-.75*(+z[2]||0)):Math.max(0,95-m))/95;}
+function liveP(c){if(!c.x||c.st!=='in')return null;var rem=fRem(c.clk),lh=c.x[0]*rem,la=c.x[1]*rem;
 function po(k,l){if(l<=0)return k===0?1:0;var f=1;for(var i=2;i<=k;i++)f*=i;return Math.pow(l,k)*Math.exp(-l)/f;}
 var a=0,n=0,b=0;for(var i=0;i<=8;i++)for(var j=0;j<=8;j++){var p=po(i,lh)*po(j,la),x=(c.bh||0)+i,y=(c.ba||0)+j;if(x>y)a+=p;else if(x===y)n+=p;else b+=p;}var s=a+n+b||1;
 var r=[Math.round(100*a/s),Math.round(100*n/s)];r.push(100-r[0]-r[1]);return r;}
@@ -503,6 +505,12 @@ import panier as _pn       # mon ticket : le panier virtuel (panier.py)
 CSS=CSS+_pn.CSS; JS=JS+_pn.JS
 import prix as _px         # le juste prix : ta cote est-elle bien payee ? (prix.py)
 CSS=CSS+_px.CSS; JS=JS+_px.JS
+import mieux as _mx        # ameliore mon ticket : qui mettre a la place du pari le plus risque (mieux.py)
+CSS=CSS+_mx.CSS; JS=JS+_mx.JS
+import arret as _ax        # j'arrete mon ticket ou pas ? le juste prix en plein match (arret.py)
+CSS=CSS+_ax.CSS; JS=JS+_ax.JS
+import budget as _bu       # mon budget du mois, et ou part l'argent (budget.py)
+CSS=CSS+_bu.CSS; JS=_bu.JS+JS          # au debut du script : « Bilan » peut etre la premiere page dessinee
 import gardiens as _ga     # les gardiens, cote a cote (gardiens.py)
 CSS=CSS+_ga.CSS; JS=JS+_ga.JS
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)

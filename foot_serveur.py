@@ -488,9 +488,10 @@ def _event(ev):
         if oc: m["oc"] = oc
     return m, H, A
 
+SORTIS = {}                                             # match en cours -> {joueur : la minute ou il est sorti (remplace ou exclu)}, pour les tickets en direct (arret.py)
 def _summary(js):
     """Feuille de match ESPN -> joueurs (minutes, buts, passes, tirs, cartons), stats d'equipe, compos, faits du match."""
-    out = {"j": [], "stats": {}, "form": {}, "xi": {}, "evd": [], "ok": False}
+    out = {"j": [], "stats": {}, "form": {}, "xi": {}, "evd": [], "so": {}, "ok": False}
     hdr = ((js.get("header") or {}).get("competitions") or [{}])[0] or {}
     for t in ((js.get("boxscore") or {}).get("teams") or []):
         tid = str(((t or {}).get("team") or {}).get("id") or "")
@@ -544,6 +545,7 @@ def _summary(js):
         elif "red card" in tl or "yellow card" in tl:
             evd.append({"k": "rouge" if "red" in tl else "jaune", "m": str((e.get("clock") or {}).get("displayValue") or "")[:8], "t": tid,
                         "p": str(parts[0].get("id") or "") if parts else "", "n": str(parts[0].get("displayName") or "")[:40] if parts else ""})
+            if "red" in tl and parts and mn is not None: out["so"][str(parts[0].get("id") or "")] = mn
     for e in evd:
         if e.get("ap") and not e.get("an"):
             e["an"] = next((n for n, i in noms.items() if i == e["ap"]), "").title()
@@ -577,6 +579,7 @@ def _summary(js):
                         else: mi = x
             if mi is None: mi = entre.get(pid)
             if mo is None: mo = sort_.get(pid)
+            if mo is not None: out["so"].setdefault(pid, mo)
             if pid in entre and not starter: si = True
             if pid in sort_ and starter: so = True
             if starter: mins = (mo if (so and mo is not None) else (65 if so else 90))
@@ -1049,6 +1052,8 @@ def compos_proches():
             if S["xi"]: kw["xi"] = S["xi"]
             if S["evd"]: kw["evd"] = S["evd"]
             if S["stats"]: kw["stats"] = S["stats"]
+            if len(SORTIS) > 80: SORTIS.clear()
+            SORTIS[m["eid"]] = S["so"]
             _maj_match(lg, m["eid"], **kw); n += 1
             if S["xi"]: L.ver += 1
     return n
@@ -2365,8 +2370,7 @@ def carte(lg, m, n_j=5):
     if m.get("tab"): c["tab"] = m["tab"]
     if m.get("qw"): c["qw"] = m["qw"]
     if m.get("st") in ("in", "post"):
-        evs = m.get("evd") or m.get("ev") or []
-        c["ev"] = [{k: e.get(k) for k in ("k", "m", "t", "n", "p", "ap", "an") if e.get(k)} for e in evs if e.get("k") in ("but", "pen", "csc", "rouge")][:16]
+        c["ev"] = [{k: e.get(k) for k in ("k", "m", "t", "n", "p", "ap", "an") if e.get(k)} for e in evs(m) if e.get("k") in ("but", "pen", "csc", "rouge")][:16]
     if m.get("st") == "rep": return c
     r = safe(analyse_complet, lg, m)
     if not r: return c
@@ -2575,8 +2579,7 @@ def _live_calc():
                 if est_eu(lg): c["ph"] = phase_lab(lg, m)
                 if m.get("ap"): c["ap"] = 1
                 if m.get("tab"): c["tab"] = m["tab"]
-                evs = m.get("evd") or m.get("ev") or []
-                c["ev"] = [{k: e.get(k) for k in ("k", "m", "t", "n", "p", "ap", "an") if e.get(k)} for e in evs if e.get("k") in ("but", "pen", "csc", "rouge")][:16]
+                c["ev"] = [{k: e.get(k) for k in ("k", "m", "t", "n", "p", "ap", "an") if e.get(k)} for e in evs(m) if e.get("k") in ("but", "pen", "csc", "rouge")][:16]
                 s = m.get("stats") or {}
                 if s.get(m["h"]) and s.get(m["a"]): c["sx"] = [s[m["h"]], s[m["a"]]]
                 if m.get("st") != "post" or dt > -3 * 3600:
@@ -5191,6 +5194,19 @@ def _h_prefixe():
 def _al_txt(lg, m):
     n = lambda t: (E[lg].eq.get(t) or {}).get("court") or (E[lg].eq.get(t) or {}).get("nom") or "?"
     return "%s %s - %s %s" % (n(m["h"]), m.get("bh") or 0, m.get("ba") or 0, n(m["a"])) + (" · match terminé" if m.get("st") == "post" else (" · " + str(m["clk"]) if m.get("clk") else ""))
+def evs(m):
+    """Les buts et les cartons d'un match : la feuille detaillee (avec les passes, relue toutes les minutes), plus un but tout juste marque, deja dans le direct (relu toutes les 10 secondes)."""
+    D, V = m.get("evd") or [], m.get("ev") or []; B = ("but", "pen", "csc")
+    if not D or not V: return D or V
+    n = {}; out = list(D); reste = int(m.get("bh") or 0) + int(m.get("ba") or 0) - sum(1 for e in D if e.get("k") in B)
+    for e in D:
+        if e.get("k") in B: n[str(e.get("p") or "")] = n.get(str(e.get("p") or ""), 0) + 1
+    for e in V:
+        if e.get("k") not in B: continue
+        p = str(e.get("p") or "")
+        if n.get(p, 0) > 0: n[p] -= 1
+        elif reste > 0: out.append(e); reste -= 1
+    return out
 def al_buts():
     out = []; d0 = jour_plus(aujourdhui(), -1); d1 = jour_plus(d0, 2)
     for lg in LG_IDS:
