@@ -490,14 +490,14 @@ def hier():
     c = _lc["d"]
     if not c: return None
     L = [m for m in _choisis(pages()) if m["et"] == "FINAL" and m["night"] < c["night"]]
-    if not L: return {"night": "", "games": [], "eq": {}, "to": {}}
+    if not L: return {"ok": True, "night": "", "games": [], "eq": {}, "to": {}}
     j = max(m["night"] for m in L); L = [m for m in L if m["night"] == j]; k = (c["night"], j, tuple(m["id"] for m in L))
     if _hi["k"] == k: return _hi["d"]
     eq = {}; G = []; vu = set(); TO = {}
     for m in L:
         i = tournoi(m["to"]); m["p"] = _p(m, i, m["ra"][1], m["rb"][1]); a = {x: y for x, y in _un(m, 0, eq, vu).items() if x not in ("rq", "rs")}; G.append(dict(a, lv=leger(m)))
         TO.setdefault(m["to"], dict({x: i[x] for x in ("nom", "ville", "pays", "su", "int", "m", "w", "M")}, po=max(POIDS.get(i["m"], 0), POIDS.get(i["w"], 0))))
-    _hi.update(k=k, d={"night": j, "games": G, "eq": eq, "to": TO}, ids=vu); return _hi["d"]
+    _hi.update(k=k, d={"ok": True, "night": j, "games": G, "eq": eq, "to": TO}, ids=vu); return _hi["d"]
 def resultat(mid):
     """Le resultat d'un match termine : {"s": sets, "w": gagnant 0 ou 1, "st": F, R ou W, "a", "b"}, None s'il n'est pas fini."""
     mid = str(mid); k = MEM.M["vus"].get(mid); h = MEM.M["h"]
