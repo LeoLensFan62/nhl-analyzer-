@@ -119,8 +119,8 @@ var PNMN=[0,5,10,15,20,25,30,35,40,45,50,52,54,56,58,59],PNPR=[[1,.93,.859,.813,
 [1,.911,.844,.795,.719,.62,.539,.463,.38,.331,.247,.233,.212,.179,.154,.095],
 [1,.961,.835,.752,.664,.581,.526,.444,.378,.276,.251,.24,.223,.201,.148,.078],
 [1,.933,.882,.747,.655,.553,.477,.392,.315,.271,.213,.179,.149,.109,.054,.024]],PNPO=.115;
-/* les minutes deja jouees ; sans chrono (KHL) : le milieu du tiers-temps */
-function pnMin(m){var t=String(m.clock||'').split(':'),per=Math.max(1,+m.per||1),cr=t.length===2?(+t[0]||0)+(+t[1]||0)/60:(per>3?2.5:10);return per>3?60+Math.max(0,5-cr):Math.min(60,(per-1)*20+Math.max(0,20-cr));}
+/* les minutes deja jouees ; sans chrono (KHL) : l'estimation du serveur (m.em), sinon le milieu du tiers-temps */
+function pnMin(m){if(!m.clock&&m.em!=null)return +m.em;var t=String(m.clock||'').split(':'),per=Math.max(1,+m.per||1),cr=t.length===2?(+t[0]||0)+(+t[1]||0)/60:(per>3?2.5:10);return per>3?60+Math.max(0,5-cr):Math.min(60,(per-1)*20+Math.max(0,20-cr));}
 /* dif : buts de son equipe moins ceux d'en face ; ser : match de series (la prolongation dure jusqu'au but) */
 function pnReste(m,dif,ser){var per=+m.per||1,t=pnMin(m),d=Math.max(-2,Math.min(3,Math.round(+dif||0))),L=PNPR[d+2],o=ser?.167:PNPO,i=0,n=PNMN.length-1;
 if(per>3)return ser?o:(per>4?0:o*Math.max(0,1-(t-60)/5));while(i<n&&PNMN[i+1]<=t)i++;

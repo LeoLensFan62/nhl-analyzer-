@@ -47,8 +47,9 @@ def _mmss(t):
     try: return int(z[0]) + int(z[1]) / 60.0 if len(z) == 2 else None
     except ValueError: return None
 def minute(g):
-    """(tiers-temps, minutes jouees). Sans chrono (KHL) : le milieu du tiers-temps (pnMin)."""
+    """(tiers-temps, minutes jouees). Sans chrono (KHL) : l'estimation du serveur, sinon le milieu du tiers-temps (pnMin)."""
     per = max(1, int(g.get("per") or 1)); cr = _mmss(g.get("clock"))
+    if cr is None and g.get("em") is not None: return per, float(g["em"])
     if cr is None: cr = 2.5 if per > 3 else 10.0
     return per, 60 + max(0.0, 5 - cr) if per > 3 else min(60.0, (per - 1) * 20 + max(0.0, 20 - cr))
 def _lois(l): return [math.exp(-l) * l ** k / math.factorial(k) for k in range(11)]

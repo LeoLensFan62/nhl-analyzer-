@@ -1542,9 +1542,14 @@ def kcodes(teams):
         while c in used: c=base[:3]+str(i); i+=1
         used.add(c); codes[str(t.get("id"))]=c
     return codes
+def k_per(e):
+    """(tiers-temps, pause) : pendant une pause la KHL ecrit 10 ; le dernier tiers-temps joue est celui qui a deja un score."""
+    p=e.get("period")
+    if not isinstance(p,int) or p<6: return p,0
+    s=e.get("scores") or {}; return max(1,sum(1 for k in ("first_period","second_period","third_period","overtime") if s.get(k) is not None)),1
 def k_ev(e,codes):
-    a=e.get("team_a") or {}; b=e.get("team_b") or {}; sc=kscore(e.get("score")); st=e.get("game_state_key") or ""
-    return {"id":e.get("id"),"dom":codes.get(str(a.get("id")),str(a.get("name"))),"ext":codes.get(str(b.get("id")),str(b.get("name"))),"sd":sc[0] if sc else 0,"se":sc[1] if sc else 0,"st":st,"per":e.get("period"),"t":kstart(e),"fin":kfin(e) if st=="finished" else ""}
+    a=e.get("team_a") or {}; b=e.get("team_b") or {}; sc=kscore(e.get("score")); st=e.get("game_state_key") or ""; per,pz=k_per(e)
+    return {"id":e.get("id"),"dom":codes.get(str(a.get("id")),str(a.get("name"))),"ext":codes.get(str(b.get("id")),str(b.get("name"))),"sd":sc[0] if sc else 0,"se":sc[1] if sc else 0,"st":st,"per":per,"pz":pz,"t":kstart(e),"fin":kfin(e) if st=="finished" else ""}
 def k_events(stage,t0,t1):
     out=[]; seen=set(); page=1
     def one(pg):
@@ -1771,6 +1776,33 @@ def _k_lire():
         w=threading.Timer(21,_k_suite); w.daemon=True; w.start()
 # ---- feuilles de match KHL (resume compact garde en memoire une fois le match fini) ----
 _kev={}; _lk_kev=threading.Lock()
+def k_reperes(det):
+    """Les buts et penalites dont on connait l'heure reelle et le temps de jeu : [tiers-temps, minutes jouees, heure Unix] ; et le tiers-temps dont la derniere minute est annoncee."""
+    L=[]
+    for x in (det.get("goals") or [])+(det.get("violations") or []):
+        if not isinstance(x,dict): continue
+        try: L.append([int(x.get("period")),float(knum(x.get("time")))/60.0,float(knum((x.get("quote") or {}).get("start_ts")) or 0)/1000.0])
+        except Exception: continue
+    d=0
+    for x in det.get("text_events") or []:
+        if isinstance(x,dict) and x.get("type")=="info" and "\u043e\u0441\u043b\u0435\u0434\u043d\u044f\u044f \u043c\u0438\u043d\u0443\u0442\u0430" in str(x.get("text") or ""): d=max(d,int(x.get("period") or 0))
+    return {"L":sorted(L,key=lambda z:z[1])[-8:],"d":d}
+_kmn={}; K_RYTHME=1.85      # KHL : une minute de jeu dure 1,85 minute (mesure sur 235 paires de buts et penalites, 16 matchs)
+def k_minute(g,dg,now=None):
+    """KHL : la ligue ne publie pas de chrono. Les minutes jouees sont estimees depuis le dernier repere sur (debut du tiers-temps, but, penalite)."""
+    now=now or time.time(); per=max(1,int(g.get("per") or 1)); fin=per*20.0 if per<4 else 65.0
+    if g.get("pz"): _kmn[g["id"]]=(per+.5,None); return fin
+    o=_kmn.get(g["id"])
+    if not o or o[0]!=per:
+        o=(per,now if o else None); _kmn[g["id"]]=o          # le debut du tiers-temps est connu si on suivait deja ce match
+        if len(_kmn)>60: _kmn.pop(next(iter(_kmn)),None)
+    deb=(per-1)*20.0 if per<5 else 65.0; rep=(dg or {}).get("rep") or {}; L=[z for z in rep.get("L") or [] if z[0]==per]; bas=max([deb]+[z[1] for z in L])
+    A=[(o[1],deb)] if o[1] else ([(g["t"]+60,0.0)] if per==1 and g.get("t") else [])
+    A+=[(z[2],z[1]) for z in L if z[2]>1e9 and z[2]<=now+60]; A=[z for z in A if z]
+    if A: h,m=max(A); v=m+max(0.0,now-h)/60.0/K_RYTHME
+    else: v=deb+(10.0 if per<4 else 2.5)
+    if rep.get("d")==per: bas=max(bas,fin-1)
+    return round(2*max(bas,min(v,fin-.5)))/2.0
 def k_digest(det,codes):
     a=det.get("team_a") or {}; b=det.get("team_b") or {}; ia=str(a.get("id")); ib=str(b.get("id"))
     ca=codes.get(ia,a.get("name") or "?"); cb=codes.get(ib,b.get("name") or "?")
@@ -1800,7 +1832,7 @@ def k_digest(det,codes):
         return next((k for k,v in pl.items() if v["s"]==sd and v["no"]==no),None)
     for g_ in goals:
         g_["id"]=pid_of(g_["side"],g_["no"]); g_["aid"]=[pid_of(g_["side"],n) for n in g_["ano"]]
-    return {"goals":goals,"pens":pens,"players":pl,"shots":{"a":a.get("shots"),"b":b.get("shots")},"ppg":{"a":a.get("ppg"),"b":b.get("ppg")},"ppc":{"a":a.get("ppc"),"b":b.get("ppc")}}
+    return {"goals":goals,"pens":pens,"players":pl,"rep":k_reperes(det),"shots":{"a":a.get("shots"),"b":b.get("shots")},"ppg":{"a":a.get("ppg"),"b":b.get("ppg")},"ppc":{"a":a.get("ppc"),"b":b.get("ppc")}}
 def k_detail(eid,codes,keep):
     with _lk_kev:
         if eid in _kev: return _kev[eid]
@@ -1841,7 +1873,7 @@ def k_live():
         out=[]
         for g in evs:
             dg=digs.get(g["id"])
-            out.append({"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":{"in_progress":"LIVE","finished":"FINAL"}.get(g["st"],"FUT"),"per":g["per"] if (g["per"] or 0)>0 else 0,"clock":"","fin":g["fin"],
+            out.append({"id":g["id"],"ext":g["ext"],"dom":g["dom"],"se":g["se"],"sd":g["sd"],"etat":{"in_progress":"LIVE","finished":"FINAL"}.get(g["st"],"FUT"),"per":g["per"] if (g["per"] or 0)>0 else 0,"clock":"00:00" if g.get("pz") and g["st"]=="in_progress" else "","fin":g["fin"],**({"em":k_minute(g,dg)} if g["st"]=="in_progress" else {}),**({"inter":1} if g.get("pz") and g["st"]=="in_progress" else {}),
                         "goals":[{"eq":x["eq"],"j":x["j"],"a":x["a"],"per":x["per"],"t":x["t"],"id":x.get("id"),"aid":x.get("aid") or [],**({"so":1} if x.get("str")=="so" else {})} for x in (dg["goals"] if dg else [])]})
         _klv["d"]=out; _klv["t"]=time.time(); return out
 def k_last_games(kc,code,n=10):
