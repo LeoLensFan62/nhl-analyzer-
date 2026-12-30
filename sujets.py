@@ -266,7 +266,7 @@ def fatigue(R_, Q, lg):
     """« Les equipes fatiguees ce soir » : celles qui ont deja joue la veille."""
     S = [s for s in R_._sports(Q, lg) if s != "foot"]
     if not S: return R_.R("Au foot, aucune équipe ne joue deux jours de suite.", d=["Entre deux matchs, il y a au moins deux jours de repos."], s=["Les matchs du soir"])
-    L, j = _du_soir(R_, S, Q); v = j["a"] - timedelta(days=1); V = []
+    L, j = _du_soir(R_, S, Q); v = j["a"] - timedelta(days=1); V = []; L = [M for M in R_._soiree(S, j, Q["lg"]) if M["et"] in ("pre", "live")] or L          # ceux qui ont deja commence comptent aussi
     for s in S:
         h = R_._safe(R_.H["hier"], s) or {}; H_ = {c for M in R_._tous_hockey(s) if M["t"] and R_.jour._jour(M["t"]) == v for c in (M["A"]["c"], M["B"]["c"])}
         H_ |= {c for g in h.get("games") or [] if str(g.get("night") or h.get("night") or "")[:10] == str(v) for c in (g["ext"], g["dom"])}
@@ -379,7 +379,7 @@ def entre(R_, Q, A, B):
             h = R_._safe(R_.H["hier"], s) or {}; y = next((y for y in h.get("games") or [] if {y["ext"], y["dom"]} == {a, b}), None)
             if y: g = y.get("lv") or {}; e = y["ext"] == a; r = (str(y.get("night") or h.get("night") or ""), int(g.get("se" if e else "sd") or 0), int(g.get("sd" if e else "se") or 0), None)
             else:
-                y = next((y for y in (TA["e"] or {}).get("last5") or [] if y.get("opp") == b and y.get("ts") is not None), None)
+                y = next((y for y in R_.cinq(s, a) if y.get("opp") == b and y.get("ts") is not None), None)
                 if y: r = (str(y.get("d") or ""), y["ts"], y["os"], None)
         G = [x["j"] for x in (g or {}).get("goals") or [] if x.get("j") and not x.get("so")] if s != "nba" else []
     voir = [["Voir l'équipe", "ouvre", "t", z[2], z[4]] for z in (A, B)]; voir = [[t[0].replace("l'équipe", R_.le(T))] + t[1:] for t, T in zip(voir, (TA, TB))]

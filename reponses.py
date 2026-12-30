@@ -142,6 +142,17 @@ def plus_loin(s, c):
         if c in (dom, ext) and t > time.time(): return "Le prochain match : %s contre %s." % (quand(t), le(cote_eq(s, s, ext if c == dom else dom)))
     return ""
 PLUS_TARD = "Les % arrivent environ deux jours avant."
+def cinq(s, c):
+    """Les 5 derniers resultats d'une equipe. NHL : celles qui ne jouent pas ce soir n'en ont pas dans les donnees du soir, on lit leur calendrier a cote."""
+    L = ((_don(s).get("eq") or {}).get(c) or {}).get("last5") or []
+    if L or s != "nhl" or not H.get("cinq"): return L
+    k = ("cinq", c); v = _C.get(k)
+    if not v or time.time() - v[0] > 900:
+        def lit():
+            x = H["cinq"](c)
+            if x: _C[k] = (time.time(), x)
+        rapide.a_cote("question equipe nhl " + c, lit, 3.0); v = _C.get(k)
+    return v[1] if v else []
 def dernier(s, c, lg=""):
     """Le dernier resultat d'une equipe : (jour, adversaire, ses buts, ceux d'en face, id du match). Celui de ce soir s'il est fini."""
     if s == "foot":
@@ -152,8 +163,7 @@ def dernier(s, c, lg=""):
         if M["et"] == "fin" and c in (M["A"]["c"], M["B"]["c"]) and M["A"].get("b") is not None: x, y = (M["A"], M["B"]) if M["A"]["c"] == c else (M["B"], M["A"]); return M["d"], y, x["b"], y["b"], M["id"]
     for g in ((_safe(H["hier"], s) or {}).get("games") or []):
         if c in (g["ext"], g["dom"]): v = g.get("lv") or {}; h = g["dom"] == c; return g.get("night") or "", cote_eq(s, s, g["ext"] if h else g["dom"]), int(v.get("sd" if h else "se") or 0), int(v.get("se" if h else "sd") or 0), str(g.get("id"))
-    z = ((_don(s).get("eq") or {}).get(c) or {}).get("last5") or []
-    z = max(z, key=lambda x: str(x.get("d") or "")) if z and z[0].get("d") else (z[0] if z else None)
+    z = cinq(s, c); z = max(z, key=lambda x: str(x.get("d") or "")) if z and z[0].get("d") else (z[0] if z else None)
     return (z.get("d") or "", cote_eq(s, s, z.get("opp")), z.get("ts"), z.get("os"), "") if z else None
 
 # ---------------- un joueur dans un match ----------------
@@ -329,7 +339,7 @@ def _saison(z, k=None):
         m = F.get("moy") or {}; g = int(m.get("n") or 0)
         if not g: return "%s n'a pas encore joué cette saison." % n, []
         L = [x for x in F.get("games") or [] if x.get("p") is not None][:5]
-        return "%s cette saison : %s points, %s rebonds et %s passes par match." % (n, nb(m.get("p") or 0), nb(m.get("b") or 0), nb(m.get("a") or 0)), ["%s joués, %s minutes par match." % (plur(g, "match"), nb(m.get("min") or 0, 0))] + (["Ses %d derniers matchs : %s points." % (len(L), liste([int(x["p"]) for x in L]))] if len(L) > 1 else [])
+        return ("%s cette saison : %s paniers à 3 points par match." % (n, nb(m.get("2") or 0)) if k == "3" else "%s cette saison : %s points, %s rebonds et %s passes par match." % (n, nb(m.get("p") or 0), nb(m.get("b") or 0), nb(m.get("a") or 0))), ["%s joués, %s minutes par match." % (plur(g, "match"), nb(m.get("min") or 0, 0))] + (["Ses %d derniers matchs : %s %s." % (len(L), liste([int(x.get({"r": "b", "a": "a", "3": "2"}.get(k, "p")) or 0) for x in L]), {"r": "rebonds", "a": "passes", "3": "paniers à 3 points"}.get(k, "points"))] if len(L) > 1 else [])
     if s == "foot":
         S = F.get("S") or {}; g = int(S.get("mj") or 0); L = (F.get("der") or [])[:5]
         if not g: return "%s n'a pas encore joué cette saison." % n, []
@@ -397,6 +407,28 @@ def _paris_joueur(M, z, p, k, n=3):
             if f: L.append(f)
         if len(L) >= n: break
     return L
+_COMB = re.compile(r" combien (?:de |d )?(?:points?|rebonds?|passes?|paniers?|tirs? a 3|3 points) | (?:marquer?|marquera|met|mettre|mettra|prendre?|prendra|faire|fera|fait|finir|finira) (?:a |avec )?combien ")
+def _nombre(e, i):
+    """Basket : « environ 22 points », « environ 11,5 rebonds » (i : la place dans « bap2 »)."""
+    v = nb(round(e), 0) if i == 2 or e >= 14.5 or (e > .8 and abs(e - round(e)) < .15) else nb(e, 1); u = (("rebond", "rebonds"), ("passe", "passes"), ("point", "points"), ("panier à 3 points", "paniers à 3 points"))[i]
+    return "environ %s %s" % (v, u[1] if float(v.replace(",", ".")) >= 2 else u[0])
+def _combien(Q, z, M, p, k, O, A, voir):
+    """Basket, « combien de points pour Maxey ? » : un nombre d'abord, le % ensuite."""
+    mu, i = p.get("mu"), "bap2".index(k[0]); v = chance(M, p, k); r = _maintenant(M, z[4]) if M["et"] == "live" else {}; n = _nomj(z)
+    if not isinstance(mu, list) or len(mu) <= i or v is None or r is None or M["et"] not in ("pre", "live"): return None
+    s_ = ["Et pour les rebonds ?" if k[:1] != "b" else "Et pour les points ?", "Qui va gagner ?"]; T = re.sub(r" (?:paniers?|tirs?) a 3(?: points?)? | 3 points ", " trois ", Q["T"])
+    P = [x for x, y in ((2, " points? "), (0, " (?:rebonds?|rebs?) "), (1, " passes? "), (3, " trois ")) if re.search(y, T)]
+    if len(P) > 1 and len(mu) > 3:
+        f = arret.temps(M) if M["et"] == "live" else 1; l = liste([_nombre(float(r.get("rapt"[x]) or 0) + mu[x] * f, x).replace("environ ", "") for x in P])
+        if M["et"] == "live": return R("%s devrait finir avec environ %s." % (n, l), d=["Pour le moment : %s." % _fait("nba", r)], E=[_match(M)], a=voir, s=s_[1:])
+        e, x = etat(M, p); return R("%s : environ %s %s contre %s." % (n, l, quand(M["t"], True), le(O)), d=([A] if A else []) + (["Attention, présence pas certaine : %s." % x] if e == "inc" else []), L=_paris_joueur(M, z, p, k), a=voir, s=["Pourquoi ?"] + s_[1:])
+    if M["et"] == "live":
+        a = float(r.get("rapt"[i]) or 0); e = a + mu[i] * arret.temps(M); y = en_jeu(M, z[4], k, v)
+        if e < .5: return None
+        return R("%s devrait finir avec %s." % (n, _nombre(e if i != 2 and e - a < 3 and a < 14 else round(e), i)), d=["Pour le moment : %s." % _fait1("nba", r, k), "Encore %s de chances de %s." % (pc(y["p"]), verbe("nba", k)) if y and y.get("r") != "g" and 0 < y["p"] < 100 else "Avant le match, le site attendait %s." % _nombre(mu[i], i)], E=[_match(M)], a=voir, c={"k": Q["k"]}, s=s_)
+    if mu[i] < .5: return None
+    e, x = etat(M, p)
+    return R("%s : %s %s contre %s." % (n, _nombre(mu[i], i), quand(M["t"], True), le(O)), d=([A] if A else []) + (["Attention, présence pas certaine : %s." % x] if e == "inc" else []) + ["%s de chances de %s." % (pc(v), verbe("nba", k))], L=_paris_joueur(M, z, p, k), a=voir, c={"k": Q["k"]}, s=["Pourquoi ?"] + s_)
 def joueur(Q, z, C=None):
     """Tout ce qu'on peut demander sur un joueur."""
     F = Q["F"]; s, pid, eq = z[1], z[4], equipe_de(z); n = _nomj(z); k0 = Q["k"]; voir = [["Voir la fiche", "ouvre"] + lien(z)]; T = Q["T"]
@@ -404,7 +436,7 @@ def joueur(Q, z, C=None):
     if Gd and k0 not in ("b", "a", "p", "d", "2"): return Gd
     if _TIRS.search(T) and k0 not in ("b", "a", "d", "2", "3"): return _tirs(z, voir)
     fut = re.search(r" (?:va|vont|peut|pourrait|chances|marquer|gagner|ce soir|demain|prochain\w*|sera) ", T)
-    total = bool(re.search(r" (?:combien|nombre) (?:de |d |il a |a il |a t il )", T)) and not (z[1] == "nba" and not re.search(r" (?:nombre de|a|ont|a t il|cette (?:saison|annee)|deja|total) ", T)) and not fut and not Q["j"]["dit"] and " dernier" not in T          # « combien de buts a mis Haaland » : la saison
+    total = bool(re.search(r" (?:combien|nombre) (?:de |d |il a |a il |a t il )", T)) and not (z[1] == "nba" and not re.search(r" (?:nombre de|a(?! combien| 3)|ont|a t il|cette (?:saison|annee)|deja|total) ", T)) and not fut and not Q["j"]["dit"] and " dernier" not in T          # « combien de buts a mis Haaland » : la saison
     mi = next((v for v, u in Q["N"] if u == "euros" and v > 0), 0); ct = next((v for v, u in Q["N"] if u in ("cote", "") and 1.01 <= v <= 1000 and (v != int(v) or u == "cote")), 0)
     if ct and (mi or "cote" in F) and Q["j"]["t"] != "hier":
         M = prochain(s, eq, z[2]) if eq else None; p = dans(M, pid)[0] if M else None; m = mi or 10
@@ -415,7 +447,8 @@ def joueur(Q, z, C=None):
     if ("passe_" in F or "hier" in F) and not fut and not total or Q["j"]["t"] == "hier": return _a_marque(Q, z)
     if "blesse" in F and not k0: return _presence(Q, z)
     if (("stats" in F and not (z[1] == "nba" and re.search(r" combien de (?:points|rebonds|passes) ", T) and not total and not re.search(r" (?:saison|moyennes?|stats|matchs?) ", T))) or total) and not (fut and k0) and not Q["j"]["dit"] and not re.search(r" double double | triple double ", T):
-        x = _saison(z, k0)
+        x = _saison(z, k0); X = prochain(s, eq, z[2]) if x and eq else None; r = _maintenant(X, pid) if X and X["et"] == "live" and dans(X, pid)[0] else None
+        if r is not None: x = (x[0], ["Dans le match en cours : %s." % _fait(s, r)] + x[1])
         if x: return R(x[0], d=x[1], a=voir, s=["%s va marquer ?" % fam(z) if s != "nba" else "Combien de points pour %s ?" % fam(z), "Son dernier match"])
         return R("Je n'arrive pas à lire les chiffres de %s pour le moment." % n, a=voir)
     M = prochain(s, eq, z[2]) if eq else None; j = Q["j"]
@@ -445,6 +478,9 @@ def joueur(Q, z, C=None):
     N = next((int(v) for v, u in Q["N"] if u in (("b", "plus", "") if k0 == "b" else ("p", "plus", "") if k0 in ("p", "d") else ()) and v in (2, 3, 4, 5)), 0) if s != "nba" else 0
     if re.search(r" (?:triples?|hat ?tricks?|coup du chapeau|3 buts) ", T) and s != "nba": N, k0 = 3, "b"
     if re.search(r" (?:doubles?|2 buts|deux buts) ", T) and s != "nba": N, k0 = 2, "b"
+    if s == "nba" and _COMB.search(T) and not (F & {"cote", "chances", "pourquoi"}) and not [1 for v, _u in Q["N"] if not (v == 3 and k0 == "3")]:
+        x = _combien(Q, z, M, p, k, O, A, voir)
+        if x: return x
     if M["et"] == "live":
         x = _vif(Q, M, z, p, k, k0, N, O, voir)
         if x: return x
@@ -495,6 +531,7 @@ def _vif(Q, M, z, p, k, k0, N, O, voir):
     elif w <= 0: t = "C'est trop tard pour %s : le match se termine." % n
     elif k0 or avis(Q, w) != verdict(w): t = "%s : %s a encore %s de chances de %s." % (avis(Q, w), n, pc(w), q)
     else: t = "%s joue en ce moment contre %s : encore %s de chances de %s." % (n, le(O), pc(w), q)
+    if not k0 and w >= 100 and re.search(r" (?:joue|jouera|titulaire) ", Q["T"]): t, d = "%s joue en ce moment contre %s." % (n, le(O)), (["Pour le moment : %s." % f] if f else []) + ["Avant le match, le site donnait %s de chances de %s : c'est déjà fait." % (pc(v), q)]
     if "pourquoi" in F or "source" in F: d += _raisons(M, z, p, k)[:1 if "cote" in F else 2]
     if "cote" in F: d.append("Pendant un match, les cotes changent tout le temps : regarde sur ton site de paris.")
     return R(t, d=d, E=[_match(M)], a=voir, c={"k": k0}, s=(["Et pour marquer ?"] if s != "nba" and k != "b" else ["Et pour une passe ?"] if s != "nba" else ["Et pour les rebonds ?" if k[:1] != "b" else "Et pour les points ?"]) + ["Qui va gagner ?"])
@@ -524,6 +561,17 @@ def joueurs_vif(M, k, cotes=("A", "B"), Q=None, sauf="", tete="Le plus probable 
     if not L: return R("Le match est en cours.", E=[_match(M)], a=voir)
     F_ = [(pari(M, str(p["id"]), g, 99), _maintenant(M, str(p["id"])) or {}, g) for _w, p, _c, g in D[:5]]; F_ = [_nomx(x) + (" (%s)" % _fait1(s, r, g) if any(r.values()) else "") for x, r, g in F_ if x]; x, w, g, _r = L[0]
     return R("%s : %s, encore %s de chances de %s." % (tete, _nomx(x), pc(w), verbe(s, g)), d=["Déjà fait : %s." % liste(F_[:4] + (["d'autres"] if len(D) > 4 else []))] if F_ else [], R=[z[3] for z in L], E=[_match(M)], a=voir, c={"k": k}, s=(["Et pour une passe ?" if k == "b" else "Et pour marquer ?"] if s != "nba" else ["Et pour les rebonds ?"]) + ["Qui va gagner ?"])
+def _score_fin(M):
+    """Pendant un match : les scores les plus probables a la fin [(A, B, %)] ; au basket, le score attendu."""
+    A, B, s = M["A"], M["B"], M["s"]
+    if A.get("x") is None or B.get("x") is None: return []
+    f = arret.temps(M); a, b = int(A.get("b") or 0), int(B.get("b") or 0); x, y = A["x"] * f, B["x"] * f; P = {}
+    if s == "nba": return [(int(round(a + x)), int(round(b + y)), 0)]
+    for i in range(9):
+        for j in range(9):
+            p = math.exp(-x - y) * x ** i * y ** j / math.factorial(i) / math.factorial(j); u, v = a + i, b + j
+            for c, d, q in ((u + 1, v, p / 2), (u, v + 1, p / 2)) if u == v and s in HOCKEY else ((u, v, p),): P[(c, d)] = P.get((c, d), 0) + q          # hockey : toujours un vainqueur
+    return [(c, d, 100 * q) for (c, d), q in sorted(P.items(), key=lambda z: -z[1])[:3]]
 def match_vif(Q, M, voir):
     """Un match en cours : le score, et les chances en ce moment."""
     A, B, F = M["A"], M["B"], Q["F"]; sc = "%s %s, %s %s" % (A["n"], A.get("b", 0), B["n"], B.get("b", 0)); t = "Le match est en cours : %s." % sc; D = []; x = y = n = None
@@ -538,6 +586,11 @@ def match_vif(Q, M, voir):
             if X and re.search(r" (?:perd|perdre|perdra|perdent) ", Q["T"]): O, w = (B, y["p"]) if X is A else (A, x["p"]); t = "%s : %s de chances que %s perd%s." % (verdict(w), pc(w), le(X), acc(X, "ent", "e")); D.append("Avant le match, c'était %s." % pc(O["p"]))
             elif X: t = "%s : %s %s %s de chances de gagner en ce moment." % (avis(Q, w), le(X), acc(X, "ont", "a"), pc(w)); D.append("Avant le match, c'était %s." % pc(X["p"]))
             else: X, O = (A, B) if x["p"] >= y["p"] else (B, A); t = "%s %s de gagner en ce moment : %s, contre %s pour %s." % (Le(X), acc(X, "ont le plus de chances", "a le plus de chances"), pc(max(x["p"], y["p"])), pc(min(x["p"], y["p"])), le(O)); D += ["Match nul : %s." % pc(n["p"])] if n else []
+    Z = (_safe(_score_fin, M) or []) if "exact" in F or re.search(r" score | fini(?:r\w*|t) ", Q["T"]) else []
+    if Z:
+        f = lambda z: ("%s%d%s%d pour %s" % ("environ " if M["s"] == "nba" else "", max(z[:2]), " à " if M["s"] == "nba" else "-", min(z[:2]), le(A if z[0] > z[1] else B)) if z[0] != z[1] else "environ %d partout" % z[0] if M["s"] == "nba" else "%d-%d" % z[:2]) + (" (%s)" % pc(z[2]) if z[2] else "")
+        if re.search(r" (?:exacts?|finale?|probable|fini(?:r\w*|t)|pronos?\w*|attendu) ", Q["T"]): t = "%s : %s." % ("Score attendu à la fin" if M["s"] == "nba" else "Le score le plus probable à la fin", f(Z[0])); D = ["Pour le moment : %s." % sc] + (["Puis %s." % liste(f(z) for z in Z[1:])] if len(Z) > 1 else []) + D[:1]
+        else: D.insert(0, "À la fin, le plus probable : %s." % f(Z[0]))
     return R(t, d=D, E=[_match(M)], a=voir, s=["Qui va marquer ?" if M["s"] != "nba" else "Qui va marquer le plus ?", "Les autres matchs en cours"])
 def _total_vif(Q, M, voir):
     """Pendant un match : plus ou moins de 5,5 buts, les deux equipes marquent. Les buts deja la, plus ceux encore attendus."""
@@ -594,6 +647,11 @@ def _presence(Q, z):
     p, c = dans(M, z[4]); O = M["B"] if M["A"]["c"] == eq else M["A"]; e, r = etat(M, p); ab = next((b for b in _absents(s, z[2], eq, M) if b["id"] == z[4] or jour.nu(b["n"]) == jour.nu(n)), None)
     of = _safe(H["absent"], {"lg": M["lg"], "id": z[4], "eq": eq, "n": z[5]}) if s in ("nhl", "nba", "foot") else None; q = quand(M["t"], True); s_ = ["%s va marquer ?" % fam(z) if s != "nba" else "Combien de points pour %s ?" % fam(z)]
     mal = bool(re.search(r" (?:blesse\w*|blessures?|absents?|absences?|forfaits?|indispo\w*|suspendu\w*|malades?|infirmerie|manque\w*) ", Q["T"])); oui, non = ("Non", "Oui") if mal else ("Oui", "Non")          # « blesse ? » : non, tout va bien
+    if M["et"] == "live":
+        r = _maintenant(M, z[4]); m = ((M.get("g") or {}).get("j") or {}).get(z[4]) if s == "nba" else None
+        if s == "nba" and r == {}: return R("%s : %s n'est pas entré en jeu contre %s pour le moment." % (non, n, le(O)), a=voir, E=[_match(M)])
+        if (m and m[0]) or (r and any(r.values())) or (of and of[0] == "joue") or (s == "foot" and p and p.get("off") == 1): return R("%s : %s joue en ce moment contre %s." % (oui, n, le(O)), d=["Pour le moment : %s." % (_fait(s, r) if any(r.values()) else "ni but ni passe")] if r else [], a=voir, E=[_match(M)], s=s_)
+        if e != "abs" and not (ab and ab.get("sur")) and not (of and of[0] in ("abs", "susp", "banc")): return R("Non : aucune absence annoncée pour %s." % n if mal else "Oui, normalement %s joue en ce moment contre %s." % (n, le(O)), d=["Le match contre %s est en cours." % le(O)] if mal else [], a=voir, E=[_match(M)], s=s_)
     if of and of[0] == "joue": return R("%s : %s est dans la composition officielle contre %s." % (oui, n, le(O)), a=voir, E=[_match(M)], s=s_)
     if e == "abs" or (of and of[0] in ("abs", "susp")) or (ab and ab.get("sur")):
         r = _rais(ab) or (_net(of[1]) if of else "") or r
@@ -747,6 +805,11 @@ def equipe(Q, z):
     F = Q["F"]; s, lg, c = z[1], z[2], z[4]; X = cote_eq(s, lg, c); voir = [["Voir l'équipe", "ouvre", "t", lg, c]]; k = Q["k"]; T = Q["T"]; j = Q["j"]
     if not X["e"]: X.update(n=z[5], nom=z[5], lo=z[8])
     fut = re.search(r" (?:va|vont|peut|chances|gagner|ce soir|demain|prochain\w*|marquer) ", T)
+    if not k and j["t"] != "hier" and re.search(r" (?:fini|finie|termine|terminee) ", T):          # « le match des Bulls est fini ? »
+        M = prochain(s, c, lg)
+        if M and M["et"] == "live": r = match_vif(Q, M, voir); return dict(r, t=r["t"].replace("Le match est en cours", "Pas encore, le match est en cours"))
+        if M and M["et"] == "pre" and jour._jour(M["t"]) == j["a"]: return R("Pas encore commencé : %s jou%s %s contre %s." % (le(X), acc(X, "ent", "e"), quand(M["t"]), le(M["B"] if M["A"]["c"] == c else M["A"])), E=[_match(M)], a=voir, s=["Qui va gagner ?", "Le dernier résultat %s" % de(X)])
+        return _resultat(Q, X, voir)
     if j["t"] == "hier" or (F & {"passe_", "hier"} and not fut): return _resultat(Q, X, voir)
     if "classement" in F or re.search(r" (?:combien de points|quelle place|quel rang)", T): return _rang(X, voir)
     if "stats" in F and not k and not re.search(r" (?:combien|nombre) de buts? .*(?:le|du|ce|au) (?:prochain )?match ", T): return _forme(X, voir)
@@ -815,7 +878,7 @@ def _forme(X, voir):
         r = next((r for r in ((_safe(_foot().classement, X["lg"]) or {}).get("rows") or []) if r["t"] == X["c"]), None)
         if not r: return R("Je n'ai pas la forme %s pour le moment." % de(X), a=voir)
         f = r.get("f5") or ""; return R("%s : %s, %s et %s sur les %d derniers matchs de championnat." % (X["n"], plur(f.count("V"), "victoire"), plur(f.count("N"), "nul"), plur(f.count("D"), "défaite"), len(f)), d=["Cette saison : %s marqués et %s encaissés en %s." % (plur(r["bp"], "but"), plur(r["bc"], "but"), plur(r["mj"], "match"))] if r.get("mj") else [], a=voir, s=["Le prochain match %s" % de(X), "Le classement %s" % de(X)])
-    e = X["e"] or {}; L = e.get("last5") or []; v = sum(1 for g in L if g.get("win"))
+    e = X["e"] or {}; L = cinq(s, X["c"]); v = sum(1 for g in L if g.get("win"))
     return R("%s : %s sur les %d derniers matchs." % (Le(X), plur(v, "victoire"), len(L)) if L else "%s : %s sur les 10 derniers matchs." % (Le(X), plur(e["l10v"], "victoire")) if e.get("l10v") is not None else "%s : %s cette saison." % (Le(X), plur(e.get("v") or 0, "victoire")), d=["Cette saison : %s et %s." % (plur(e.get("v") or 0, "victoire"), plur((e.get("d") or 0) + (e.get("dp") or 0), "défaite")), "En moyenne : %s %s marqués et %s encaissés par match." % (nb(e.get("bpm") or 0), "points" if s == "nba" else "buts", nb(e.get("bcm") or 0))], a=voir, s=["Le prochain match %s" % de(X), "Le classement %s" % de(X)])
 
 # ---------------- comparer, assembler ----------------
@@ -896,6 +959,8 @@ def ensemble(Q, V):
                 x = pari(M, z[4], k, v) if v else None
         if x: L.append(x)
         else: manque.append(_nomj(z) if z[3] == "p" else z[5])
+    if len(L) < 2 and com and len(V) > 1 and re.search(r" (?:tickets?|combines?|ensemble) ", Q["T"]):
+        return R("Trop tard pour %s : %s déjà commencé." % (liste(com), "le match a" if len(com) == 1 else "les matchs ont"), d=(["Il reste %s : %s de chances de %s." % (L[0]["n"], pc(L[0]["pe"]), verbe(L[0]["s"], L[0]["k"]))] if L else []) + ["On ne peut plus ajouter un pari quand le match a commencé."], L=L, s=["Un ticket pour ce soir", "Les matchs en cours"])
     if len(L) < 2: return comparer(Q, V)
     return R("Ensemble : {P} de chances, cote {C}.", d=["Un seul raté et le ticket est perdu."] + (["Le match a déjà commencé pour %s." % liste(com)] if com else []) + (["Pas de match à venir pour %s." % liste(manque)] if manque else []), tk={"L": L}, s=["Un ticket plus sûr", "Lequel est le plus risqué ?"])
 

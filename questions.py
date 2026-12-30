@@ -136,7 +136,7 @@ pari paris parier parie parieur parieurs cote cotes ticket tickets combine combi
 stats forme classement tableau blesse blesses absent absents gardien gardiens titulaire remplacant compo composition direct live prochain prochaine prochains programme affiche liste idee idees conseil conseils
 site appli application page compte mot question questions reponse aide bonjour bonsoir salut coucou merde con truc trucs chose machin genre exemple cas possible besoin savoir connaitre connais connait explique expliquer signifie calcul calculer comparer compare versus regarder regarde chaine tele
 nba nhl khl liiga ligue1 l1 pl ldc vie ville pays france italie espagne angleterre allemagne finlande russie europe champion champions coupe finale demi quart league premier serie bundesliga europa conference
-vite lent fort forte faible haut bas gauche droite nouveau nouvelle ancien jeune vieux seul meme ok ouais nan peutetre quasi presque environ autour minimum maximum moyenne total nombre numero
+finir finira finiront finiraient finirait finissent fini finis finie termine termines terminer terminera terminent vite lent fort forte faible haut bas gauche droite nouveau nouvelle ancien jeune vieux seul meme ok ouais nan peutetre quasi presque environ autour minimum maximum moyenne total nombre numero
 toi moi lui eux soi hello bye stop go top cool fun fou folle grosse petite ligne lignes tir tirs temps place places rang tour groupe poule journee phase aller retour domicile exterieur
 j ai c est qu il elle quon dun dune deja cash out value btts over under handicap bankroll boost booste freebet systeme simple simples multiple""".split())
 

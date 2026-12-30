@@ -472,7 +472,7 @@ def _event(ev):
     ven = ((comp.get("venue") or {}).get("fullName") or "")[:50]
     m = {"eid": str(ev.get("id") or comp.get("id") or ""), "date": jour_paris(dt), "utc": dt.strftime("%Y-%m-%dT%H:%MZ"),
          "h": H["id"], "a": A["id"], "bh": hs if st in ("in", "post") else None, "ba": as_ if st in ("in", "post") else None,
-         "st": st, "clk": str(stt.get("displayClock") or "")[:10], "per": _int(stt.get("period"), 0), "ev": evl, "ven": ven}
+         "st": st, "clk": "Mi-temps" if st == "in" and nm == "STATUS_HALFTIME" else str(stt.get("displayClock") or "")[:10], "per": _int(stt.get("period"), 0), "ev": evl, "ven": ven}
     ph = _phase_ev(ev, comp)
     if ph: m["ph"], m["phl"], m["md"], m["leg"] = ph
     if st in ("in", "post"):

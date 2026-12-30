@@ -96,8 +96,8 @@ def _hockey(M):
     if fin: per, mn = 3, 60.0
     return _suite(M, B, fin, per, mn, 2, (20, 40, 60), _reel_h)
 def _minf(t):
-    """« 45'+3' » -> (45, 3) ; None si ce n'est pas une minute."""
-    z = re.match(r"^(\d+)'?(?:\s*\+\s*(\d+))?", str(t or "")); return (int(z.group(1)), int(z.group(2) or 0)) if z else None
+    """« 45'+3' » -> (45, 3), « Mi-temps » -> (45, 0) ; None si ce n'est pas une minute."""
+    z = re.match(r"^(\d+)'?(?:\s*\+\s*(\d+))?", "45" if str(t or "")[:2] == "Mi" else str(t or "")); return (int(z.group(1)), int(z.group(2) or 0)) if z else None
 def _foot(M):
     m, B = M["f"], []; F = R._foot()
     for e in F.evs(m) if hasattr(F, "evs") else m.get("evd") or m.get("ev") or []:

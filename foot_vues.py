@@ -214,7 +214,7 @@ CSS = r"""
 .fb{--bb:#fff}.fb:not(.x-acc) .topbar::after{height:6px;background:#fff}
 .fb .foot,.fb .foot a,.fb .foot~*{color:#1f2d40}.fb #content>.mg,.fb #content>.small,.fb #content>.vnote{color:#26344a}
 /* sur la pelouse, le vert et le rouge sont plus fonces */
-.fb .x-nm .mok{color:#054a27}.fb .x-nm .mko{color:#8a0e19}.fb .x-nm .mdi{color:#a50d18}
+.fb .x-nm .mok{color:#054a27}.fb .x-nm .mko{color:#8a0e19}.fb .x-nm .mdi{color:#a50d18;white-space:nowrap}
 .fb .bnav{background:linear-gradient(var(--c1) 0 4px,#fff 4px)}.fb .bnav .on{color:var(--enc)}
 .fb .bnav::after{left:16px;top:2px;width:calc(25% - 32px);height:calc(var(--bn) - 6px);border-radius:10px;background:var(--jau);box-shadow:0 4px 8px #0f1b2d40;transform:translateX(calc(var(--k)*(100% + 32px))) rotate(-4deg)}
 .fb .mseg button{border-radius:13px}.fb .mseg .on,.fb .mlgs .on{background:var(--jau);color:var(--enc);box-shadow:0 4px 0 #0f1b2d38}.fb .mseg .on{border-radius:8px;transform:rotate(-2deg)}

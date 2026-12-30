@@ -19,7 +19,7 @@ BUT[match] = le camp qui vient de marquer (e a gauche, z a droite), pendant 7 se
 var BUT={},BUTT={};
 function butMis(k,c){BUT[k]=c;clearTimeout(BUTT[k]);BUTT[k]=setTimeout(function(){delete BUT[k];prRe();},7000);}
 /* hockey : compare les scores d'avant et de maintenant */
-function butVu(av,ap){var A={},n=0;(av||[]).forEach(function(m){A[m.ext+'@'+m.dom]=m;});(ap||[]).forEach(function(m){var k=m.ext+'@'+m.dom,a=A[k],e=vEtat(m);if(!a||e!=='L'||!vEtat(a))return;var c=+m.se>+a.se?'e':(+m.sd>+a.sd?'z':'');if(c){butMis(LG+k,c);n++;}});if(n&&navigator.vibrate)try{navigator.vibrate([120,60,120]);}catch(er){}return n;}
+function butVu(av,ap){var A={},n=0;(av||[]).forEach(function(m){A[m.ext+'@'+m.dom]=m;});(ap||[]).forEach(function(m){var k=m.ext+'@'+m.dom,a=A[k],e=vEtat(m);if(!a||e!=='L'||!vEtat(a))return;var c=+m.se>+a.se?'e':(+m.sd>+a.sd?'z':'');if(c){butMis(LG+k,c);n++;}});if(n&&navigator.vibrate&&(!navigator.userActivation||navigator.userActivation.hasBeenActive))try{navigator.vibrate([120,60,120]);}catch(er){}return n;}
 /* toujours les memes confettis pour un but : la page peut se redessiner sans les relancer */
 function xConf(o){if(!o.bt||sobre())return '';var g=o.bt==='e',a=esc(g?o.e.c:o.z.c),K=[a,'#fff','#f7c62f',a],h='',r=function(i,k){var x=Math.sin(i*12.9898+k*78.233)*43758.5453;return x-Math.floor(x);};
 for(var i=1;i<57;i++)h+='<i style="--l:'+((g?2:54)+r(i,1)*44).toFixed(1)+'%;--v:'+Math.round((r(i,2)-.5)*260)+'px;--u:-'+Math.round(50+r(i,3)*120)+'px;--r:'+Math.round(300+r(i,4)*900)+'deg;--t:'+(1.5+r(i,5)*1.1).toFixed(2)+'s;--d:'+(r(i,6)*.45).toFixed(2)+'s;--k:'+K[i%4]+'"></i>';return '<span class="x-cf" aria-hidden="true">'+h+'</span>';}
