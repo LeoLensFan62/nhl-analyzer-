@@ -121,7 +121,7 @@ function sobre(){try{return document.body.classList.contains('calme')||matchMedi
 /* ---------- les couleurs du jour : celles du club de la carte ; acc = on est sur la page d'accueil (les tribunes) ---------- */
 var TN={c1:'#12325a',c2:'#0f1b2d',no:''};
 function teinte(c1,c2,no,acc){var r=document.documentElement.style,k=c1+c2,b=document.body,m;TN={c1:c1,c2:c2,no:no||''};if(teinte.k!==k){teinte.k=k;[['--c1',c1],['--c2',c2],['--t1',encre(c1)],['--t2',encre(c2)],['--p1',encre(c1)==='#fff'?'#ffffff1f':'#0000001c']].forEach(function(z){r.setProperty(z[0],z[1]);});}
-b.classList.toggle('x-acc',!!acc);var t=acc?c1:(XF?'#a9d793':LG==='nba'&&NV.v!=='jour'?'#efdec3':'#e3edf4');if(teinte.t!==t){teinte.t=t;m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',t);}}
+b.classList.toggle('x-acc',!!acc);var t=acc?c1:(XF?'#a9d793':LG==='nba'&&NV.v!=='jour'?'#efdec3':LG==='tennis'&&NV.v!=='jour'?'#e6edc6':'#e3edf4');if(teinte.t!==t){teinte.t=t;m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',t);}}
 
 /* ---------- les images : une photo, puis la suivante si elle manque, puis le logo ---------- */
 /* ac = photo de match, de = joueur detoure, ph = photo ordinaire, ec = logo */

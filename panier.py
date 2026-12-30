@@ -22,7 +22,9 @@
 
 JS = r'''
 /* ===== mon ticket : le panier virtuel ===== */
-var PN={L:[],m:5},PNT=[],PNX={},PNA={},PNAV={},PNAT=0,PNAB=0,PNM='',PNTY='',PNTO='',PNV='c',PNJ={},PNR=0,PNP=null,PNMAX=60,PNH={nhl:1,khl:1,liiga:1,nba:1};
+var PN={L:[],m:5},PNT=[],PNX={},PNA={},PNAV={},PNAT=0,PNAB=0,PNM='',PNTY='',PNTO='',PNV='c',PNJ={},PNR=0,PNP=null,PNMAX=60,PNH={nhl:1,khl:1,liiga:1,nba:1,tennis:1};
+/* la balle : un pari sur tout le match de tennis (nombre de jeux, set decisif) */
+var PNTN='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#c9dc2c"/><path d="M20 24c21 13 21 39 0 52M80 24c-21 13-21 39 0 52" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg>');
 function pnLit(k){try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}}
 function pnBonL(L){return Array.isArray(L)?L.filter(function(x){return x&&x.id&&x.mid!=null&&x.pid&&x.k&&+x.p>=0&&+x.c>=1;}):[];}
 function pnCharge(){var o=pnLit('pn'),t=pnLit('pnt');PN={L:pnBonL(o&&o.L).slice(0,PNMAX),m:o&&+o.m>0?+o.m:5};if(o&&o.r&&PN.L.length)PN.r=String(o.r);if(o&&o.ct&&+o.ct.c>1&&PN.L.length)PN.ct={k:String(o.ct.k),c:+o.ct.c};PNT=(Array.isArray(t)?t:[]).filter(function(z){return z&&z.i&&pnBonL(z.L).length;});}
@@ -44,7 +46,7 @@ var PNCE={nhl:{a:[.765,1.035],p:[.744,1.018],'2':[.493,1.57]},foot:{b:[.56,1.5],
 function pnCoteE(p,k){p=Math.max(.012,Math.min(.97,p/100));var c=1/Math.pow(p,.88),z=(XF?PNCE.foot:(LG==='nhl'?PNCE.nhl:{}))[k],s;if(z)c=Math.min(c,z[1]/Math.pow(p,z[0]));s=c<2?.01:(c<4?.05:(c<10?.1:(c<20?.5:1)));return Math.max(1.05,Math.min(50,Math.round(Math.round(c/s)*s*100)/100));}
 var PNQ=[null,{}];function pnPro(mid,pid,k){if(!PRO||!PRO.ok)return null;if(PNQ[0]!==PRO){PNQ=[PRO,{}];prTous(PRO).forEach(function(z){PNQ[1][z[0].mid+'|'+z[0].pid+'|'+z[0].k]=z[0];});}return PNQ[1][mid+'|'+pid+'|'+k]||null;}
 /* la vraie cote lue par le site (uo : {match : {joueur : ses cotes}}, 0 = pas propose), meme si le site n'a pas retenu ce pari */
-function pnUo(mid,pid,k){var T=PRO&&PRO.ok&&PRO.uo&&PRO.uo[mid],L=T&&T[pid],i=XF?{b:0,d:1,a:2,'2':3,v:0,n:0,dc:1}[k]:{b:0,a:1,p:2,'2':3,v:0}[k],c=L?+L[i]:0;return c>1?c:0;}
+function pnUo(mid,pid,k){var T=PRO&&PRO.ok&&PRO.uo&&PRO.uo[mid],L=T&&T[pid];if(LG==='tennis')return L&&+L[k]>1?+L[k]:0;var i=XF?{b:0,d:1,a:2,'2':3,v:0,n:0,dc:1}[k]:{b:0,a:1,p:2,'2':3,v:0}[k],c=L?+L[i]:0;return c>1?c:0;}
 function pnCote(V,pid,k,p){var r=pnPro(V.id,pid,k),u;if(r&&+r.c>1&&r.ub)return [r.c,1];u=pnUo(V.id,pid,k);return u?[u,1]:(r&&+r.c>1?[r.c,0]:[pnCoteE(p,k),0]);}
 /* les chances d'un prono du site : le % du tableau (un vieux prono garde a encore la moyenne avec la cote dans pe) */
 function pnSp(x){return x.p0!=null?x.p0:x.pe;}
@@ -52,7 +54,7 @@ function pnSp(x){return x.p0!=null?x.p0:x.pe;}
 function pnMx(x){var q=x.ub?100*Math.pow(1/x.c,1/.88):0;return q>0&&x.p-q>=4&&x.p/q>=1.15;}
 /* p : la chance, la meme que partout sur le site (elle sert aussi a estimer une cote quand Unibet n'en donne pas) */
 function pnLeg(V,pid,k,p,n,eq){if(p==null||isNaN(p)||!(+p>0))return null;pid=String(pid);p=Math.max(1,Math.min(99,Math.round(+p)));var c=pnCote(V,pid,k,p),e=!/^eq:/.test(pid),q=!e&&k==='n'?'':eq;
-var x={id:[V.lg,V.d,V.id,pid,k].join('|'),lg:V.lg,d:V.d,mid:V.id,pid:pid,k:k,w:k==='n'?'après 90 minutes':prTx(TKV[k]||k),n:n,eq:eq||'',A:XF?tn(V.A):vCourt(V.A),B:XF?tn(V.B):vCourt(V.B),m:V.m,h:V.h,u:V.u,p:p,c:c[0],ub:c[1],ph:e?vPhs(pid)[0]||'':'',lo:q?vLo(q):'',co:q?vCo(q):''};if(String(x.lo).length>1500)x.lo='';
+var x={id:[V.lg,V.d,V.id,pid,k].join('|'),lg:V.lg,d:V.d,mid:V.id,pid:pid,k:k,w:k==='n'?'après 90 minutes':prTx(TKV[k]||k),n:n,eq:eq||'',A:XF?tn(V.A):vCourt(V.A),B:XF?tn(V.B):vCourt(V.B),m:V.m,h:V.h,u:V.u,p:p,c:c[0],ub:c[1],ph:e||V.lg==='tennis'?vPhs(e?pid:eq)[0]||'':'',lo:q?vLo(q):(pid==='eq:N'&&k!=='n'?PNTN:''),co:q?vCo(q):''};if(String(x.lo).length>1500)x.lo='';
 PNX[x.id]=x;return x;}
 /* pour ranger les joueurs : le % (en NBA, ce qu'on attend de lui) */
 function vTv(p,t){return p[t];}
@@ -63,7 +65,7 @@ function pnP3(o){return XF?o.p:(o.pd==null?null:[100-Math.round(+o.pd),0,Math.ro
 function pnE(V){var p=pnP3(V.o);if(!p)return [];var L=[pnLeg(V,'eq:'+V.A,'v',p[0],vNom(V.A),V.A)];if(XF)L.push(pnLeg(V,'eq:N','n',p[1],'Match nul',''));L.push(pnLeg(V,'eq:'+V.B,'v',p[2],vNom(V.B),V.B));return L.filter(Boolean);}
 function pnE2(V){var p=XF&&V.o.p;return p?[pnLeg(V,'eq:'+V.A,'dc',p[0]+p[1],vNom(V.A),V.A),pnLeg(V,'eq:'+V.B,'dc',p[2]+p[1],vNom(V.B),V.B)].filter(Boolean):[];}
 function pnQuoi(x){return x.w||x.k;}
-function pnTete(x){var P=x.ph?[x.ph]:[];if(!P.length&&!/^eq:/.test(x.pid)&&(XF?!PNH[x.lg]:x.lg===LG))P=vPhs(x.pid);return x.k==='n'?'<span class="x-av lg pn-nu" style="--q:#d5dee5">N</span>':xAv(/^eq:/.test(x.pid)?[]:P,x.lo,/^eq:/.test(x.pid)?'':x.co);}
+function pnTete(x){var P=x.ph?[x.ph]:[];if(!P.length&&!/^eq:/.test(x.pid)&&(XF?!PNH[x.lg]:x.lg===LG))P=vPhs(x.pid);return x.k==='n'?'<span class="x-av lg pn-nu" style="--q:#d5dee5">N</span>':(x.lg==='tennis'?xAv(P,x.lo,x.co):xAv(/^eq:/.test(x.pid)?[]:P,x.lo,/^eq:/.test(x.pid)?'':x.co));}
 function pnA(id){return PN.L.some(function(x){return x.id===id;});}
 function pnB(x,t){if(!x)return '<span class="pn-c no">–</span>';var o=pnA(x.id);return '<button class="pn-c'+(o?' on':'')+'" data-pn="'+esc(x.id)+'" aria-pressed="'+o+'" aria-label="'+esc(x.n+', '+prTx(pnQuoi(x))+', cote '+prC(x.c)+', '+x.p+' % de chances')+'">'+(t?'<i>'+t+'</i>':'')+'<b>'+prC(x.c)+'</b><small>'+x.p+'&nbsp;%</small></button>';}
 
@@ -127,7 +129,7 @@ if(per>3)return ser?o:(per>4?0:o*Math.max(0,1-(t-60)/5));while(i<n&&PNMN[i+1]<=t
 return (i===n?L[n]+((d?0:PNPO)-L[n])*Math.min(1,t-59):L[i]+(L[i+1]-L[i])*(t-PNMN[i])/(PNMN[i+1]-PNMN[i]))+(ser&&!d?(o-PNPO)*Math.max(0,1-(60-t)/20):0);}
 function pnFait(x,C){if(x.lg==='nba'){var kb=nbK(x.k);return !!kb&&C[kb[0]]>=kb[1];}var g=C[0],a=C[1],h=PNH[x.lg];return x.k==='b'?g>0:(x.k==='a'?a>0:(x.k==='2'?(h?g+a>1:g>1):g+a>0));}
 /* % maintenant, et r : g = passe, p = rate, r = rembourse */
-function pnVal(x){if(x.r)return {r:x.r,p:x.r==='p'?0:100,e:'F'};var z=null;try{z=pnVoit(x);}catch(e){}if(!z||!z.e)return axVoit(x)||{p:x.p,e:''};var eq=/^eq:/.test(x.pid),l,n,p,o=z.o;
+function pnVal(x){if(x.r)return {r:x.r,p:x.r==='p'?0:100,e:'F'};var z=null;try{z=pnVoit(x);}catch(e){}if(!z||!z.e)return axVoit(x)||{p:x.p,e:''};if(x.lg==='tennis')return teVal(x,z);var eq=/^eq:/.test(x.pid),l,n,p,o=z.o;
 if(z.e==='R')return {r:'r',p:100,e:'F'};
 if(!eq&&x.lg==='nba'&&z.m&&!z.m.j)return axVoit(x)||{p:x.p,e:z.e};
 if(!eq){if(pnFait(x,z.C))return {r:'g',p:100,e:z.e};if(z.e==='F')return {r:z.p&&(z.p.jou===0||z.p.off===-1||(x.lg==='nba'&&!z.C.jou))?'r':'p',p:0,e:'F'};if(x.lg==='nba')return {p:nbVivant(x,z),e:'L'};if(axSort(x))return {p:0,e:'L',so:1};
@@ -152,7 +154,7 @@ function pnOu(x){var n=(x.lg==='nhl'||x.lg==='nba')&&x.h&&x.h<'09',j=x.d===caJou
 /* ---------- ajouter, enlever ---------- */
 function pnTouche(id){var x=PNX[id],i=-1,e;PN.L.forEach(function(y,j){if(y.id===id)i=j;});if(i>=0){PN.L.splice(i,1);pnDit('');}
 else{if(!x)return;e=/^eq:/.test(x.pid);var n0=PN.L.length;PN.L=PN.L.filter(function(y){return y.lg!==x.lg||String(y.mid)!==String(x.mid)||(e?!/^eq:/.test(y.pid):y.pid!==x.pid);});
-if(PN.L.length>=PNMAX){pnDit(PNMAX+' paris au plus dans un ticket');pnSync();return;}pnDit(PN.L.length<n0?'Remplacé : un seul pari par '+(e?'équipe':'joueur'):'');PN.L.push(x);pnBou=1;}
+if(PN.L.length>=PNMAX){pnDit(PNMAX+' paris au plus dans un ticket');pnSync();return;}pnDit(PN.L.length<n0?'Remplacé : un seul pari par '+(x.lg==='tennis'?'match':(e?'équipe':'joueur')):'');PN.L.push(x);pnBou=1;}
 pnMet();pnSync();}
 var pnBou=0,PND='',PNDT=0;
 function pnDit(t){PND=t;clearTimeout(PNDT);if(t)PNDT=setTimeout(function(){PND='';pnBar();},2600);}
@@ -230,7 +232,8 @@ h+='<p class="x-sub">Touche une cote pour l’ajouter. C’est pour de faux, san
 var J=pnJours(),k=PNJ[LG],j=null;if(PNM)J.forEach(function(z){if(z.G.some(function(V){return V.m===PNM;})&&!k)k=z.k;});J.forEach(function(z){if(z.k===k)j=z;});j=j||J[0];
 if(!j)return h+'<p class="mvide">'+((XF?D[LG]:(LG==='nhl'?AV:S.an))?'Pas de match à venir dans cette ligue pour le moment. Essaie une autre ligue.':'Chargement des matchs…')+'</p>';
 if(J.length>1)h+=vSeg('pnj',j.k,J.map(function(z){return [z.k,z.t];}),' mjrs');
-return h+'<ul class="pn-ms">'+j.G.map(function(V){return pnCarte(V,V.m===PNM);}).join('')+'</ul><p class="mg mb">Si un joueur ne joue pas, son pari est remboursé. Tu peux mélanger plusieurs ligues, et même le hockey, le basket et le foot.</p>'+VJEU;}
+return h+pnCartes(j.G)+'<p class="mg mb">Si un joueur ne joue pas, son pari est remboursé. Tu peux mélanger plusieurs ligues, et même le hockey, le basket, le tennis et le foot.</p>'+VJEU;}
+function pnCartes(G){return '<ul class="pn-ms">'+G.map(function(V){return pnCarte(V,V.m===PNM);}).join('')+'</ul>';}
 
 /* ---------- mes tickets ---------- */
 /* la cote du site pour tous ces paris, meme ceux rembourses */

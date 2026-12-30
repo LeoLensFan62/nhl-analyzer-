@@ -77,7 +77,7 @@ function liveOf(a){if(!S.live)return null;for(var i=0;i<S.live.length;i++){var m
 function liveProba(a,lv){var per=lv.per||1;var cr=lv.clock?20:(lv.em!=null?Math.max(0,(per>3?65:per*20)-lv.em):10);if(lv.clock){var pp=(''+lv.clock).split(':');if(pp.length===2)cr=(parseInt(pp[0],10)||0)+(parseInt(pp[1],10)||0)/60;}var rem;if(lv.etat==='FUT'||lv.etat==='PRE')rem=60;else if(lv.etat==='FINAL'||lv.etat==='OFF')rem=0;else{if(per>3)rem=Math.max(0,cr);else rem=Math.max(0,60-((per-1)*20+(20-cr)));}var dr=((a.xd||0)/60)*rem,er=((a.xe||0)/60)*rem;function po(k,l){if(l<=0)return k===0?1:0;var f=1;for(var i=2;i<=k;i++)f*=i;return Math.pow(l,k)*Math.exp(-l)/f;}var sd=lv.sd||0,se=lv.se||0,pDom=0,pTie=0;for(var i=0;i<=10;i++){for(var j=0;j<=10;j++){var p=po(i,dr)*po(j,er);var fd=sd+i,fe=se+j;if(fd>fe)pDom+=p;else if(fd===fe)pTie+=p;}}return Math.round((pDom+pTie*0.5)*100);}
 var pctPrev={};
 var FIAB={},fiabEnCours={};
-function fiabLg(){return S.kp==='k'?'khl':(S.kp==='l'?'liiga':(S.kp==='b'?'nba':'nhl'));}
+function fiabLg(){return S.kp==='k'?'khl':(S.kp==='l'?'liiga':(S.kp==='b'?'nba':(S.kp==='t'?'tennis':'nhl')));}
 function fiabTxt(f,lg){
 if(PVS[lg]&&(!f||f.n<20))return '<div class="fi-t">Suivi en direct : le favori</div><div class="small">Le nouveau calcul démarre : '+(f&&f.n?'<b>'+f.n+'</b> match'+(f.n>1?'s':'')+' terminé'+(f.n>1?'s':'')+' suivi'+(f.n>1?'s':'')+' pour l&#39;instant, il en faut une vingtaine pour juger.':'le site garde chaque pronostic avant le match, puis vérifie le résultat. Les premiers chiffres arrivent après la première soirée.')+' Les résultats de l&#39;ancien calcul ne sont pas mélangés avec ceux-ci.</div>';
 if(!f||!f.n)return '<div class="fi-t">Fiabilité du pronostic</div><div class="small">Aucun match terminé n&#39;a encore été enregistré. Le suivi démarre maintenant : reviens dans quelques jours.</div>';
@@ -438,7 +438,7 @@ function gdShow(op){var g=document.getElementById('gd');if(!g)return;g.classList
 if(op){gdFocus=document.activeElement;var b=g.querySelector('.gd-b');if(b)b.scrollTop=0;var x=document.getElementById('gdx');if(x)try{x.focus({preventScroll:true});}catch(e){}}else if(gdFocus&&gdFocus.focus){try{gdFocus.focus({preventScroll:true});}catch(e){}gdFocus=null;}}
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;if(t.closest('[data-guide]')){e.preventDefault();ovOpen(function(){gdShow(false);});gdShow(true);return;}
 var g=document.getElementById('gd');if(g&&g.classList.contains('on')&&(t.closest('#gdx')||t===g))ovClose();});
-function shortN(n){n=String(n||'');var p=n.split(' ');if(p.length<2)return n;if(S.kp&&S.kp!=='b')return p[0]+' '+p[1].charAt(0)+'.';return p[0].charAt(0)+'. '+p.slice(1).join(' ');}
+function shortN(n){n=String(n||'');var p=n.split(' ');if(p.length<2)return n;if(S.kp&&S.kp!=='b'&&S.kp!=='t')return p[0]+' '+p[1].charAt(0)+'.';return p[0].charAt(0)+'. '+p.slice(1).join(' ');}
 function gtTag(a){if(!a||!a.gtl)return '';return '<span class="gtag gt'+(a.gt===1?'1':a.gt===3?'3':'x')+'">'+esc(a.gtl)+'</span>'+(a.gts?'<span class="gts">'+esc(a.gts)+'</span>':'');}
 function gtNote(a){if(!a||!a.gt||a.gt===3)return '';return '<div class="gtnote">'+(a.gt===1?'Match de pré-saison : effectifs incomplets, pronostic seulement indicatif. Pas compté dans la fiabilité ni dans les pronos entre amis.':'Match spécial, hors championnat : pas compté dans la fiabilité ni dans les pronos entre amis.')+'</div>';}
 var AV=null,avT=0,avLoading=false,avDay=0,avKey=null;
@@ -635,15 +635,15 @@ var hn=(p.hist||[]).filter(function(x){return x.lg==='NHL';}).reverse(),ho=(p.hi
 h+='<h2>Historique</h2>'+(hn.length?htab(hn,false,G):'<div class="status">Pas encore de saison en NHL.</div>');
 if(ho.length)h+='<button class="back moreh" id="morehist">Voir aussi juniors et autres ligues ('+ho.length+')</button><div id="othhist" style="display:none;margin-top:10px">'+htab(ho,true,G)+'</div>';
 return h;}
-var LG='nhl';try{var _lg0=localStorage.getItem('lg');if(_lg0==='khl'||_lg0==='liiga'||_lg0==='nba')LG=_lg0;}catch(e){}
-var LIGUES={khl:{nom:'KHL',kp:'k',chargement:'22 équipes et tous leurs joueurs'},liiga:{nom:'Liiga',kp:'l',chargement:'17 équipes et tous leurs joueurs'},nba:{nom:'NBA',kp:'b',chargement:'30 équipes et tous leurs joueurs'}};
-var KCACHE={khl:null,liiga:null,nba:null};
+var LG='nhl';try{var _lg0=localStorage.getItem('lg');if(_lg0==='khl'||_lg0==='liiga'||_lg0==='nba'||_lg0==='tennis')LG=_lg0;}catch(e){}
+var LIGUES={khl:{nom:'KHL',kp:'k',chargement:'22 équipes et tous leurs joueurs'},liiga:{nom:'Liiga',kp:'l',chargement:'17 équipes et tous leurs joueurs'},nba:{nom:'NBA',kp:'b',chargement:'30 équipes et tous leurs joueurs'},tennis:{nom:'Tennis',kp:'t',chargement:'les 500 meilleurs, hommes et femmes'}};
+var KCACHE={khl:null,liiga:null,nba:null,tennis:null};
 function ligNom(){return (LIGUES[LG]||{}).nom||'';}
 var KD=null,kdLoading=false;
 var K=null,kLoading='',kErr='',kvue='matchs',kAvDay=0,kSelTeam=null,kTdC={},kPI=null,kPIload=false,kSelPl=null,kPlTeam=null,kPlQ='',kPdC={},kKey=null,kBack=null,kLiveT=0,kDataT=0;
 function withK(fn){var s0=S;S=K;try{return fn();}finally{S=s0;}}
 /* change de ligue (les donnees) ; la page a afficher est decidee par navDraw */
-function setLg(l){LG=l;document.body.classList.toggle('nba',l==='nba');if(FJN!==(l==='nba')){FJN=l==='nba';FJT=FJN?'p':'b';}try{localStorage.setItem('lg',l);}catch(e){}
+function setLg(l){LG=l;document.body.classList.toggle('nba',l==='nba');document.body.classList.toggle('tennis',l==='tennis');if(FJN!==(l==='nba')){FJN=l==='nba';FJT=FJN?'p':'b';}try{localStorage.setItem('lg',l);}catch(e){}
 document.body.classList.toggle('khl',l==='khl');document.body.classList.toggle('liiga',l==='liiga');document.body.classList.toggle('lig',l!=='nhl');
 if(l==='nhl')return;K=KCACHE[l];kSelTeam=null;kSelPl=null;kPlTeam=null;kPlQ='';kTdC={};kPI=null;kPIload=false;kPdC={};kKey=null;kErr='';kFail=0;
 if(K){kDataT=KCACHE[l+'_t']||0;kLiveT=0;setTimeout(pullKLive,0);}else setTimeout(loadK,0);}
@@ -651,7 +651,7 @@ function kprep(d,lg){d.kp=(LIGUES[lg]||{}).kp||'k';d.recf=function(t){return t.p
 /* le menu des ligues s'ouvre : on demande deja la KHL et la Liiga, elles seront la quand on touche leur nom */
 var KPRE={},KATT={};
 function kPre(lg){var p=KPRE[lg];if(p&&Date.now()-p.t<60000)return p.p;p=KPRE[lg]={t:Date.now()};var fin=function(){if(KPRE[lg]===p)delete KPRE[lg];};p.p=jget(lg+'/data.json?t='+Date.now(),120000);p.p.then(function(d){if(!d||!d.ok)fin();},fin);return p.p;}
-function kAvance(){['khl','liiga','nba'].forEach(function(lg){if(!KCACHE[lg]&&lg!==LG)kPre(lg);});}
+function kAvance(){['khl','liiga','nba','tennis'].forEach(function(lg){if(!KCACHE[lg]&&lg!==LG)kPre(lg);});}
 /* kLoading = la ligue en cours de lecture : passer de la KHL a la Liiga pendant une lecture en lance une autre */
 function loadK(){var lg=LG;if(lg==='nhl'||kLoading===lg)return;kLoading=lg;drawKhl(NV.v!=='jour');
 kPre(lg).then(function(d){delete KPRE[lg];if(kLoading===lg)kLoading='';if(d&&d.ok&&d.K){kprep(d.K,lg);if(LG===lg){kErr='';if(d.vieux)kDataT=Date.now()-880000;}}else if(d&&d.attends&&(KATT[lg]=(KATT[lg]||0)+1)<30){if(LG===lg)setTimeout(function(){if(LG===lg&&!K)loadK();},2500);}else if(LG===lg){KATT[lg]=0;kErr=(d&&d.err)||('Données '+ligNom()+' indisponibles pour le moment.');setTimeout(function(){if(LG===lg&&!K&&!document.hidden)loadK();},20000);}
@@ -663,7 +663,7 @@ if(!kLP&&Date.now()-kTry>(kFail?Math.min(30000,4000*kFail):(any?1900:120000)))pu
 if(Date.now()-kDataT>900000&&!kLoading&&Date.now()-kDataTry>60000){kDataTry=Date.now();jget(lg+'/data.json?t='+Date.now(),120000).then(function(d){if(d&&d.ok&&d.K&&LG===lg&&K){var lv=K.live;kprep(d.K,lg);if(lv&&lv.length)K.live=lv;kKey=null;kView(false);}}).catch(function(){});}},1000);
 function drawKhl(anim){var c=document.getElementById('khlv');if(!c||LG==='nhl')return;
 if(kvue==='plus'||kvue==='recu'||kvue==='jour'||kvue==='diag'||K){if(!document.getElementById('kc'))c.innerHTML='<div id="kc"></div>';if(kvue==='diag'){drawKdiag();return;}kView(anim);return;}
-c.innerHTML=kLoading||!kErr?'<div class="status ld">Chargement de la '+ligNom()+'…<br><small>Jusqu’à 30 secondes la première fois : '+((LIGUES[LG]||{}).chargement||'')+'</small></div>':'<div class="status">'+esc(kErr)+'<br><button class="mbt" style="margin:12px 0 0" id="kretry">Réessayer</button></div>';var r=document.getElementById('kretry');if(r)r.onclick=loadK;}
+c.innerHTML=kLoading||!kErr?'<div class="status ld">Chargement '+(LG==='tennis'?'du tennis':'de la '+ligNom())+'…<br><small>Jusqu’à 30 secondes la première fois : '+((LIGUES[LG]||{}).chargement||'')+'</small></div>':'<div class="status">'+esc(kErr)+'<br><button class="mbt" style="margin:12px 0 0" id="kretry">Réessayer</button></div>';var r=document.getElementById('kretry');if(r)r.onclick=loadK;}
 function kView(anim){var kc=document.getElementById('kc'),v=NV.v;if(!kc||LG==='nhl'||(!K&&v!=='plus'&&v!=='recu'&&v!=='jour'))return;var key=navKey(NV);
 if(VFIX[v]){if(!anim&&kKey===key)return;kKey=key;}else kKey=null;var s0=S;S=K||{eq:{}};var h;try{h=rVue(v)||(v==='equipes'?kEquipesHtml():v==='joueurs'?kJoueursHtml():kClassHtml());}finally{S=s0;}
 vPose(kc,h,anim);if(v==='equipes')wireKEq();if(v==='joueurs')wireKPl();}
@@ -1069,6 +1069,8 @@ import rapide as _rp        # les photos legeres (rapide.py)
 JS=_rp.JS+JS
 import nba_vues as _nv       # la NBA : ce qui change dans les memes pages (nba_vues.py)
 CSS=CSS+_nv.CSS; JS=_nv.JS+JS+_nv.FIN
+import tennis_vues as _tv    # le tennis : ce qui change dans les memes pages (tennis_vues.py)
+CSS=CSS+_tv.CSS; JS=_tv.JS+JS+_tv.FIN
 import jour as _jr         # aujourd'hui : tous les sports sur une page, et la recherche partout (jour.py)
 CSS=CSS+_jr.CSS; JS=_jr.JS+JS
 import barre as _ba        # la barre « Pose ta question », et l'ecran qui repond (barre.py)

@@ -138,7 +138,7 @@ def candidats(d, now=None):
             if ub: pb = min(.97, ct ** (-1 / g_)); ev = (p0 + pb) / 2 * ct; R.append((k if k in ("v", "t1", "t0", "tu", "td", "tn") else k[0], p0, ct))
             else: ct = H["cote"](p0); pb = p0; ev = p0 ** (1 - g_)
             if ub and ev < H["evmin"]: continue
-            x = {"pid": "eq:" + c, "n": E[c]["nom"] if c != "N" else E[a["ext"]]["nc"] + " – " + E[a["dom"]]["nc"], "eq": c if c != "N" else a["ext"], "opp": lui if c != "N" else a["dom"], "dom": c == a["dom"], "mid": a["id"], "h": a.get("heure") or "", "utc": a["utc"], "k": k, "pe": pe, "p0": pe, "pb": round(100 * pb, 1), "c": round(ct, 2), "ev": round(ev, 4), "pf": tickets.ent(pe), "pv": TM.pct(a, c, "v") if c != "N" else 0, "cf": 1 if a.get("pc") else 2, "bo": a["bo"], "_": a}
+            x = {"pid": "eq:" + c, "n": E[c]["nom"] if c != "N" else E[a["ext"]]["nc"] + " – " + E[a["dom"]]["nc"], "eq": c if c != "N" else a["ext"], "opp": lui if c != "N" else a["dom"], "on": E[lui]["nc"] if c != "N" else "", "dom": c == a["dom"], "mid": a["id"], "h": a.get("heure") or "", "utc": a["utc"], "k": k, "pe": pe, "p0": pe, "pb": round(100 * pb, 1), "c": round(ct, 2), "ev": round(ev, 4), "pf": tickets.ent(pe), "pv": TM.pct(a, c, "v") if c != "N" else 0, "cf": 1 if a.get("pc") else 2, "bo": a["bo"], "_": a}
             if ub: x["ub"] = 1
             if c != "N" and (a.get("pep") or {}).get("id") == c: x["pep"] = 1
             if c != "N" and k == "v": x["nv"] = (a.get("rq") or {}).get("nv", 1)

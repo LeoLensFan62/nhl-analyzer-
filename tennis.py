@@ -343,25 +343,27 @@ def fiche_courte(i, g, nom, pa, r, night):
     if D: e["der"] = D[0]["d"]
     return e
 _an = {}
+def _un(m, avec, eq, vu):
+    """Un match pour la page. avec : avec le nom du jour ; eq : les fiches courtes deja faites ; vu : les matchs montres."""
+    t = _dt(m["utc"]); t = t.astimezone(H["FUSEAU"]) if t else None; T_ = tournoi(m["to"])
+    for k, i, r in (("a", m["a"], m["ra"]), ("b", m["b"], m["rb"])):
+        if i not in eq: eq[i] = fiche_courte(i, m["g"], m["n" + k], m["p" + k], r, m["night"])
+    ex = {"id": m["id"], "utc": m["utc"], "night": m["night"], "heure": t.strftime("%H:%M") if t and not m.get("tb") else "", "dom": m["b"], "ext": m["a"]}
+    if m.get("tb"): ex["tb"] = 1
+    if avec and t: ex["jour"] = H["JOURS"][date.fromisoformat(m["night"]).weekday()] + " " + m["night"][8:] + "/" + m["night"][5:7]
+    vu.add(m["id"]); c = (m["p"], m["ra"], m["rb"], m["utc"], m["et"] == "FUT", ex.get("jour"), m["ct"], m.get("tb"), MEM.M["h"].n if m["et"] == "FUT" else 0); z = _an.get(m["id"])
+    if not z or z[0] != c: z = _an[m["id"]] = (c, H["analyse"](m, T_, ex, eq))
+    return z[1]
 def build():
     if not MEM.charge(): raise RuntimeError("memoire du tennis : " + str(MEM.M["err"]))
     classements(); T = pages(); apprend(T); L = _choisis(T)      # d'abord les nouveaux resultats, puis les chances des matchs a venir
     for m in L: m["p"] = _p(m, tournoi(m["to"]), m["ra"][1], m["rb"][1])
     now = datetime.now(UTC); P = now.astimezone(H["FUSEAU"]); n0 = journee(L, now); eq = {}; vu = set()
-    def un(m, avec):
-        t = _dt(m["utc"]); t = t.astimezone(H["FUSEAU"]) if t else None; T_ = tournoi(m["to"])
-        for k, i, r in (("a", m["a"], m["ra"]), ("b", m["b"], m["rb"])):
-            if i not in eq: eq[i] = fiche_courte(i, m["g"], m["n" + k], m["p" + k], r, m["night"])
-        ex = {"id": m["id"], "utc": m["utc"], "night": m["night"], "heure": t.strftime("%H:%M") if t and not m.get("tb") else "", "dom": m["b"], "ext": m["a"]}
-        if m.get("tb"): ex["tb"] = 1
-        if avec and t: ex["jour"] = H["JOURS"][date.fromisoformat(m["night"]).weekday()] + " " + m["night"][8:] + "/" + m["night"][5:7]
-        vu.add(m["id"]); c = (m["p"], m["ra"], m["rb"], m["utc"], m["et"] == "FUT", ex.get("jour"), m["ct"], m.get("tb"), MEM.M["h"].n if m["et"] == "FUT" else 0); z = _an.get(m["id"])
-        if not z or z[0] != c: z = _an[m["id"]] = (c, H["analyse"](m, T_, ex, eq))
-        return z[1]
+    def un(m, avec): return _un(m, avec, eq, vu)
     J = {}
     for m in L: J.setdefault(m["night"], []).append(m)
     an = [un(m, 0) for m in J.get(n0) or []]; S = sorted(j for j in J if j > n0)[:3]; av = [{"date": j, "games": [un(m, 1) for m in J[j]]} for j in S]; live = [leger(m) for m in J.get(n0) or []]
-    for k in [k for k in _an if k not in vu]: _an.pop(k, None)
+    for k in [k for k in _an if k not in vu and k not in _hi["ids"]]: _an.pop(k, None)
     auj = P.date().isoformat(); TO = {}
     for t in sorted(T.values(), key=lambda t: (t["d"], t["id"])):
         i = tournoi(t["id"]); n = sum(1 for m in L if m["to"] == t["id"] and m["et"] in ("FUT", "LIVE"))
@@ -482,19 +484,20 @@ def live():
             perime()
         _lv["d"], _lv["t"] = out, time.time(); return out
 # ------------------------------------------------------------------ hier, fiches, listes
-def hier(n=1):
-    """Les matchs termines d'une journee passee (la derniere jouee) : [(analyse, direct)]"""
+_hi = {"k": None, "d": None, "ids": set()}
+def hier():
+    """La derniere journee finie, dans la meme forme que la page du jour : chaque match avec son analyse d'avant match et son score (lv)."""
     c = _lc["d"]
     if not c: return None
-    T = pages(); L = [m for m in _choisis(T) if m["et"] == "FINAL" and m["night"] < c["night"]]
-    if not L: return {"date": "", "games": []}
-    j = sorted({m["night"] for m in L})[-n:][0]; G = []; eq = {}
+    L = [m for m in _choisis(pages()) if m["et"] == "FINAL" and m["night"] < c["night"]]
+    if not L: return {"night": "", "games": [], "eq": {}, "to": {}}
+    j = max(m["night"] for m in L); L = [m for m in L if m["night"] == j]; k = (c["night"], j, tuple(m["id"] for m in L))
+    if _hi["k"] == k: return _hi["d"]
+    eq = {}; G = []; vu = set(); TO = {}
     for m in L:
-        if m["night"] != j: continue
-        t = tournoi(m["to"]); p = _p(m, t, m["ra"][1], m["rb"][1]); g = leger(m); g.update(night=j, to=m["to"], g=m["g"], r=m["r"], su=t["su"], pd=None if p is None else round(100 - 100 * p, 1))
-        for k, i, r in (("a", m["a"], m["ra"]), ("b", m["b"], m["rb"])): eq[i] = {"nom": m["n" + k], "cp": m["p" + k], "logo": DRAP % m["p" + k] if m["p" + k] else "", "rg": r[0], "co": coul(m["p" + k]), "g": m["g"]}
-        G.append(g)
-    return {"date": j, "games": G, "eq": eq, "to": {g["to"]: {k: tournoi(g["to"])[k] for k in ("nom", "ville", "pays", "su", "m", "w", "M")} for g in G}}
+        i = tournoi(m["to"]); m["p"] = _p(m, i, m["ra"][1], m["rb"][1]); a = {x: y for x, y in _un(m, 0, eq, vu).items() if x not in ("rq", "rs")}; G.append(dict(a, lv=leger(m)))
+        TO.setdefault(m["to"], dict({x: i[x] for x in ("nom", "ville", "pays", "su", "int", "m", "w", "M")}, po=max(POIDS.get(i["m"], 0), POIDS.get(i["w"], 0))))
+    _hi.update(k=k, d={"night": j, "games": G, "eq": eq, "to": TO}, ids=vu); return _hi["d"]
 def resultat(mid):
     """Le resultat d'un match termine : {"s": sets, "w": gagnant 0 ou 1, "st": F, R ou W, "a", "b"}, None s'il n'est pas fini."""
     mid = str(mid); k = MEM.M["vus"].get(mid); h = MEM.M["h"]

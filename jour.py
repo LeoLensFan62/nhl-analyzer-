@@ -211,7 +211,7 @@ def cherche(q, sauf=""):
 # ---------------- dans les pages ----------------
 JS = r'''
 /* ===== AUJOURD'HUI : tous les sports sur une page, et la recherche dans tous les sports ===== */
-var JR=null,JRT=0,JRB=0,JRQ={},JRW=0,JRN={nhl:'NHL',khl:'KHL',liiga:'Liiga',nba:'NBA',foot:'Foot'};
+var JR=null,JRT=0,JRB=0,JRQ={},JRW=0,JRN={nhl:'NHL',khl:'KHL',liiga:'Liiga',nba:'NBA',tennis:'Tennis',foot:'Foot'};
 try{JR=JSON.parse(document.getElementById('j0').textContent);}catch(e){}
 var JRL='<svg class="jr-s" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
 /* le site s'ouvre sur « Tous » ; ensuite, sur le dernier choix : « Tous » ou une ligue */
@@ -260,7 +260,7 @@ function jrHier(){var I=JR.hi;if(!I)return;feu(vHd(I.h?'Hier soir':vMaj(jrJour(I
 /* la page d'un sport : sur cette page (hockey, NBA) ou sur l'autre (foot) */
 function jrVa(s,v){if(s==='foot'){if(XF)navTo(v);else location.href='/foot/#'+v;}else if(XF)location.href='/#'+v+'-'+s;else navTo(v,null,s);}
 /* un joueur (p) ou une equipe (t) de n'importe quel sport */
-function jrOuvre(t,lg,id){var f=!/^(nhl|khl|liiga|nba)$/.test(lg);if(f===!!XF){if(t==='t')navGo(lg,'equipes','t',id);else faVa(XF?'f':'h',lg,id);}else location.href=(f?'/foot/':'/')+'#'+(t==='t'?'e':'j')+'='+lg+'-'+id;}
+function jrOuvre(t,lg,id){var f=!/^(nhl|khl|liiga|nba|tennis)$/.test(lg);if(f===!!XF){if(t==='t')navGo(lg,'equipes','t',id);else faVa(XF?'f':'h',lg,id);}else location.href=(f?'/foot/':'/')+'#'+(t==='t'?'e':'j')+'='+lg+'-'+id;}
 document.addEventListener('click',function(e){var t=e.target,b;if(!t||!t.closest)return;
 if((b=t.closest('[data-jri]')))jrFiche(+b.getAttribute('data-jri'));
 else if(t.closest('[data-jrk]'))jrTicket();
@@ -289,13 +289,13 @@ function jrAutres(q,vide){if(jrNu(q).replace(/[^a-z0-9]/g,'').length<2)return ''
 function jrVu(){try{var L=JSON.parse(localStorage.getItem('sxr_tous')||'[]');return Array.isArray(L)?L:[];}catch(e){return [];}}
 function jrNote(v){var z=null,k;for(k in JRQ)(JRQ[k].r||[]).forEach(function(x){if(jrCle(x)===v)z=x;});if(!z)return;try{localStorage.setItem('sxr_tous',JSON.stringify([z].concat(jrVu().filter(function(x){return jrCle(x)!==v;})).slice(0,6)));}catch(e){}}
 /* la recherche de la page « Aujourd'hui » : tous les sports a la fois */
-function jrRes(q){var V=jrVu(),d,h;if(jrNu(q).replace(/[^a-z0-9]/g,'').length<2)return V.length?'<div class="sx-h">Récemment consultés</div>'+V.map(function(x){return jrSx(x);}).join(''):'<div class="sx-e">Tape un nom : hockey, basket ou foot, le site cherche partout.</div>';
+function jrRes(q){var V=jrVu(),d,h;if(jrNu(q).replace(/[^a-z0-9]/g,'').length<2)return V.length?'<div class="sx-h">Récemment consultés</div>'+V.map(function(x){return jrSx(x);}).join(''):'<div class="sx-e">Tape un nom : hockey, basket, tennis ou foot, le site cherche partout.</div>';
 d=jrCh(q,'');if(!d)return jrRes.h||'<div class="sx-e ld">Je cherche dans tous les sports…</div>';
 h=d.r.length?'<div class="sx-res">'+d.r.map(function(x){return jrSx(x,q);}).join('')+(d.n>d.r.length?'<div class="sx-e">Continue à taper pour affiner…</div>':'')+'</div>':'<div class="sx-e">'+(d.ko?'Le site ne répond pas pour le moment.':d.att?'Rien trouvé pour le moment. Le site vient de redémarrer : réessaie dans une minute.':'Aucun joueur ni aucune équipe ne correspond à « '+esc(q)+' ».')+'</div>';return jrRes.h=h;}
 /* un resultat touche : « p|pl|253989 » */
 function jrPick(v){jrNote(v);var z=String(v).split('|');jrOuvre(z[0],z[1],z[2]);}
 /* les liens d'une page a l'autre : #tous, #tips, #bilan-nba, #class-pl, #e=nhl-CAR, #m=nhl~2026-12-29|SJS@CGY */
-function jrLien(){var h=location.hash,m=/^#(tous|(?:matchs|tips|bilan|class|fiab|joueurs|equipes)(?:-([a-z0-9]{2,8}))?)$/.exec(h),e=/^#e=([a-z0-9]{2,8})-(\w{1,12})$/.exec(h),x=/^#m=([a-z0-9]{2,8})~([\w|@%-]{5,60})$/.exec(h),ici=function(l){return XF?!!LGN[l]:/^(nhl|khl|liiga|nba)$/.test(l);};if(!m&&!e&&!x)return false;try{history.replaceState(history.state,'',location.pathname);}catch(er){}
+function jrLien(){var h=location.hash,m=/^#(tous|(?:matchs|tips|bilan|class|fiab|joueurs|equipes)(?:-([a-z0-9]{2,8}))?)$/.exec(h),e=/^#e=([a-z0-9]{2,8})-(\w{1,12})$/.exec(h),x=/^#m=([a-z0-9]{2,8})~([\w|@%-]{5,60})$/.exec(h),ici=function(l){return XF?!!LGN[l]:/^(nhl|khl|liiga|nba|tennis)$/.test(l);};if(!m&&!e&&!x)return false;try{history.replaceState(history.state,'',location.pathname);}catch(er){}
 if(e){if(ici(e[1]))jrOuvre('t',e[1],e[2]);}else if(x){if(ici(x[1]))navTo('match',{m:decodeURIComponent(x[2])},x[1]);}else if(m[1]==='tous')jrTous();else navTo(m[1].split('-')[0],null,m[2]&&ici(m[2])?m[2]:null);return true;}
 '''
 CSS = r'''
