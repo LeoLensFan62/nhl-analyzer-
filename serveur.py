@@ -2414,7 +2414,7 @@ def hier(lg):
                 if jou is None: att=True
                 g["jd" if dom_ else "je"].append({"id":pid,"nom":nom,"but":b,"passe":a,"point":p,"p2":_p2(p),"g":gg,"a":aa,"jou":jou,"pep":pep or 0,"poste":"Def" if pos=="D" else "Att"})
             out["games"].append(g)
-        _hier[lg]=(cour,out,time.time()+(120 if L is None else 900 if att else 6*3600))
+        _hier[lg]=(cour,out,time.time()+(120 if L is None else 600 if not L else 900 if att else 6*3600))      # rien trouve : la source a pu couper, on reessaie vite
         return out
     finally: _lk_hier[lg].release()
 # ---- suivi des % JOUEURS (buteur, passeur, point) : le % d'avant match, puis ce qui s'est passe ----

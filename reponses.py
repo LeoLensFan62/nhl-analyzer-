@@ -1262,7 +1262,7 @@ def _pas_compris(Q, lg):
     return R("Je n'ai pas compris cette question.", d=["Je réponds sur le hockey, la NBA, le tennis et le foot.", "Essaie avec un nom de joueur, une équipe, ou un mot comme « ticket » ou « pépite »."], s=exemples(lg)[:3], a=[["Demander à l'admin", "url", "/demande"]], k="inconnu")
 def _attend(Q, lg):
     """Le site vient de demarrer : le sport demande est-il deja lu ? Sinon son nom (la page redemandera)."""
-    if jour._I["n"] >= len(SPORTS): return ""
+    if jour._I["n"] >= len(jour.SPORTS): return ""
     S = list(Q["S"]) or ([] if Q["J"] or Q["E"] else [lg if lg in SPORTS else "foot"] if lg and lg not in ("tous", "tennis") else []); X = questions._X["a"]
     for w in Q["W"]:          # « lakers », « wemby » : un surnom connu, mais pas encore de NBA
         v = questions.ALIAS.get(w)
@@ -1500,6 +1500,9 @@ def repond(q, lg="", C=None, e=None, f=None):
         if z: return repond(str(C["q"]), lg, None, [cle(z)], f)
         C = None
     Q = questions.comprends(q, s if s in SPORTS else (lg if lg in SPORTS else ""), jour._jour(time.time()), _joue(_soir()), Z)
+    if Q["amb"] and not Z and lg and lg != "tous":          # « Jones » sur la page NHL : pas la joueuse de tennis ; sur la page Tennis, l'inverse
+        x = [z for z in Q["amb"]["L"] if (z[1] == "tennis") == (lg == "tennis")]
+        if len(x) == 1 < len(Q["amb"]["L"]) and (lg == "tennis" or (x[0][1] == s and " tennis " not in Q["T"])): return repond(q, lg, C, [cle(x[0])], f)
     if not Z: Q = _suite(Q, C, q)
     _T.Q = Q; x = _attend(Q, lg)
     if x: return {"ok": True, "att": 1, "t": "Je lis encore les matchs de %s. La réponse arrive…" % ("foot" if x == "foot" else NOM[x])}

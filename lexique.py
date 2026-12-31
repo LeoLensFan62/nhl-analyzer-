@@ -36,7 +36,7 @@ BUT_OU_PASSE = _r("Au hockey, une passe arrive plus souvent qu'un but.", ["Il y 
 IA = lambda: False          # le bot IA est-il allume ? (donne par reponses.py) : ces deux reponses changent alors
 VIE_IA = _r("Le site ne garde pas tes questions.", ["Quand il ne sait pas répondre, il demande de l'aide à une IA, Claude : elle reçoit ta question et les chiffres du site, jamais ton pseudo.", "N'écris rien de personnel."], [("Lire les mentions légales", "url", "/mentions")])
 QUI_IA = _r("Je suis l'assistant de PépiStat : un programme, pas une personne.", ["Je réponds avec les chiffres du site. Quand je ne sais pas, une IA m'aide à écrire la réponse."], s=["Tu sais faire quoi ?", "Le pari le plus sûr"])
-AIDE = _r("Demande-moi ce que tu veux sur le hockey, la NBA et le foot.", ["Un joueur, une équipe, un match, un ticket à la cote que tu veux, les pépites, les blessés, les gardiens, un mot que tu ne comprends pas…"])
+AIDE = _r("Demande-moi ce que tu veux sur le hockey, la NBA, le tennis et le foot.", ["Un joueur, une équipe, un match, un ticket à la cote que tu veux, les pépites, les blessés, les gardiens, un mot que tu ne comprends pas…"])
 
 # ---------------- 1. les mots ----------------
 # (nom du mot, comment les gens l'ecrivent (sans accent), 1 si le mot tout seul suffit, la reponse)
