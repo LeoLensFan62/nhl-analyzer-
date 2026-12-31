@@ -1,14 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Le nouveau calcul KHL et Liiga (appris sur les saisons passees, verifie sur des matchs jamais vus).
+"""Le nouveau calcul KHL, Liiga et Ligue Magnus (appris sur les saisons passees, verifie sur des matchs jamais vus).
 Une memoire par ligue : le niveau de chaque equipe (attaque, defense) et de chaque joueur, mis a jour match apres match, les matchs recents comptent plus.
 KHL : la feuille de match donne les tirs et le temps de jeu. Liiga : elle donne la ligne (1 a 4) et les buts attendus du match.
+Ligue Magnus : elle donne les tirs, et qui etait sur la glace a chaque but (jamais les minutes ni les lignes).
 Rien ici ne lit internet (voir kl_memoire.py)."""
 import base64, json, math, zlib
 from datetime import date
 VER=1
 # reglages appris (KHL : saison 2025/26, Liiga : saison 2025/26 ; verifies sur 2026/27)
 R={"khl":{"k":.005,"rs":.7,"hb":.06,"bb":0.,"wx":0.,"kg":40.,"ka":12.,"ks":2.,"d":.975,"dt":.85,"wt":.7,"rj":.6},
-   "liiga":{"k":.025,"rs":.75,"hb":.05,"bb":.03,"wx":.4,"kg":15.,"ka":14.,"d":.985,"rj":.8,"ex":.5,"sl":.75,"sq":.6,"pb":1.757}}      # sl, sq, pb : voir partage()
+   "liiga":{"k":.025,"rs":.75,"hb":.05,"bb":.03,"wx":.4,"kg":15.,"ka":14.,"d":.985,"rj":.8,"ex":.5,"sl":.75,"sq":.6,"pb":1.757},      # sl, sq, pb : voir partage()
+   # Ligue Magnus : choisi sur 2024/25 et 2025/26, verifie sur 2026/27
+   "magnus":{"k":.012,"rs":.9,"hb":.08,"bb":.03,"wx":0.,"kg":160.,"ka":90.,"ks":1.,"ko":9.,"d":.95,"dg":.985,"dr":.7,"wt":.8,"wo":.6,"po":.9,"sg":.45,"rp":.2,"rj":1.}}
 MIN0={0:15.,1:17.}              # minutes par match quand on ne sait pas (attaquant, defenseur)
 GARDE=8                          # matchs gardes par equipe : qui jouait, et dans quel role
 def compresse(d): return base64.b64encode(zlib.compress(json.dumps(d,separators=(",",":"),ensure_ascii=False).encode("utf-8"),9)).decode("ascii")
@@ -36,8 +39,9 @@ def arbres(A,v):
     return s
 class Memoire:
     def __init__(s,lg):
-        s.lg=lg; s.R=R[lg]; s.an=0; s.date=""; s.nb=0; s.nf=0; s.mu=2.55 if lg=="khl" else 2.6; s.mx=2.6; s.E={}; s.J={}; s.H={}; s.vus=[]; s.C=[0.,1.]
+        s.lg=lg; s.R=R[lg]; s.an=0; s.date=""; s.nb=0; s.nf=0; s.mu={"khl":2.55,"magnus":3.}.get(lg,2.6); s.mx=2.6; s.E={}; s.J={}; s.H={}; s.vus=[]; s.C=[0.,1.]
         s.m=[[.0115,.0165,.115],[.0034,.0115,.062]]      # KHL, par minute : buts, passes, tirs (attaquants, defenseurs)
+        if lg=="magnus": s.m=[[.2,.31,1.7,1.],[.07,.26,1.2,1.05]]      # Ligue Magnus, par match : buts, passes, tirs, presences sur un but de son equipe
         s.A=None                                          # A : petits arbres [buts, passes] qui precisent le niveau d'un joueur
         s.L={}; s.P={}                                    # L : Liiga, moyennes de chaque ligne ; P : chance de jouer selon les 3 derniers matchs
         s.S=[1.,1.]                                       # S : Liiga, (buts, passes) attendus des joueurs alignes, additionnes, par rapport a ceux de leur equipe
@@ -56,7 +60,7 @@ class Memoire:
         if an==s.an: return
         for e in s.E.values(): e[0]*=s.R["rs"]; e[1]*=s.R["rs"]; e[2]=0; e[3]=""
         for p in [p for p,j in s.J.items() if an-s.an>1 or (j["d"] and int(j["d"][:4])<an-2)]: s.J.pop(p)      # plus vu depuis une saison entiere
-        for j in s.J.values(): j["c"]=[x*s.R["rj"] if i<4 or i==6 else x for i,x in enumerate(j["c"])]; j["s"]=[0,0,0,0,0]
+        for j in s.J.values(): j["c"]=[0. if i>6 else x if i==5 else x*s.R["rj"] for i,x in enumerate(j["c"])] if s.lg=="magnus" else [x*s.R["rj"] if i<4 or i==6 else x for i,x in enumerate(j["c"])]; j["s"]=[0,0,0,0,0]
         s.H={}; s.an=an
     def buts(s,h,a,jour,rh=None,ra=None):
         """Buts attendus (h recoit a), et les morceaux du calcul. rh, ra : jours depuis leur dernier match (s'ils sont deja connus)."""
@@ -76,6 +80,10 @@ class Memoire:
         if s.lg=="khl":
             q=j["c"] if j else [0.,0.,0.,0.,None,1.,0.]; m=s.m[D]; b=MIN0[D]; t=q[4] if q[4] else b*.8; tL=q[0]/q[6] if q[6]>=2 else t; ks,kg,ka=r["ks"]*15,r["kg"]*15,r["ka"]*15
             sh=(q[3]+m[2]*ks)/(q[0]+ks); pg=m[0]*(1-r["wt"]+r["wt"]*sh/m[2]); rb,ra=(q[1]+pg*kg)/(q[0]+kg),(q[2]+m[1]*ka)/(q[0]+ka); lb,la=rb*tL,ra*tL; ro=(t/tL,t/tL); rol=(t,tL)
+        elif s.lg=="magnus":      # ses tirs et sa presence sur les buts disent ce qu'il devrait marquer ; ses vrais buts et passes comptent de plus en plus avec les matchs
+            q=j["c"] if j else [0.,0.,0.,0.,0.,1.,0.,0.,0.]; m=s.m[D]; n=q[6]; sh,on=(q[3]+m[2]*r["ks"])/(n+r["ks"]),(q[4]+m[3]*r["ko"])/(n+r["ko"])
+            pb,pa=m[0]*max(.1,1-r["wt"]-r["wo"]+r["wt"]*sh/m[2]+r["wo"]*on/m[3]),m[1]*(1-r["po"]-r["sg"]+r["po"]*on/m[3]+r["sg"]*sh/m[2])
+            lb,la=(q[1]+pb*r["kg"])/(q[0]+r["kg"]),(q[2]+pa*r["ka"])/(q[0]+r["ka"]); h=(q[4]+m[3]*3)/(n+3); z=((q[7]+h*4)/(q[8]+4)/h)**r["rp"] if q[8]>1 else 1.; ro=(z,z); rol=(None,None)      # z : souvent sur la glace aux buts de ses derniers matchs
         else:
             q=j["c"] if j else [0.,0.,0.,0.,None,1.,0.]; m=s.L.get("m%d"%D) or (.13,.22); w=s._poids(D,ligne or (q[4] if q[4] else 0)); n=q[6]; wL=(q[0]/n,q[2]/n) if n>=2 else w
             rb,ra=(q[1]+r["kg"]*m[0])/(q[0]+r["kg"]),(q[3]+r["ka"]*m[1])/(q[2]+r["ka"]); lb,la=rb*wL[0],ra*wL[1]; ro=(w[0]/wL[0],w[1]/wL[1]); rol=(ligne or q[4],None)
@@ -108,13 +116,19 @@ class Memoire:
                     for i,u in ((0,c["x"]),(1,c["x"]*r["pb"])): s.S[i]+=.01*(sum(z[i] for z in Z)/u-s.S[i])
             for c_,p,D,g,ap,sh,tl,nom in P:
                 p=str(p); c=(ch,ca)[c_]; t=(h,a)[c_]; j=s.J.get(p)
-                if j is None: j=s.J[p]={"c":[0.,0.,0.,0.,None,1.,0.],"n":0,"D":D,"t":t,"d":"","s":[0,0,0,0,0],"nom":nom,"h":[]}
+                if j is None: j=s.J[p]={"c":[0.,0.,0.,0.,0.,1.,0.,0.,0.] if s.lg=="magnus" else [0.,0.,0.,0.,None,1.,0.],"n":0,"D":D,"t":t,"d":"","s":[0,0,0,0,0],"nom":nom,"h":[]}
                 q=j["c"]; d=r["d"]
                 if s.lg=="khl":
                     m=s.m[D]
                     for i,v in enumerate((tl,g,ap,sh or 0)): q[i]=q[i]*d+v
                     q[4]=tl if q[4] is None else q[4]*r["dt"]+tl*(1-r["dt"])
                     for i,v in enumerate((g,ap,sh or 0)): m[i]+=.00004*(v-m[i]*tl)
+                elif s.lg=="magnus":      # tl : buts de son equipe quand il etait sur la glace
+                    m=s.m[D]
+                    for i,v in enumerate((1,g,ap)): q[i]=q[i]*r["dg"]+v
+                    for i,v in ((3,sh or 0),(4,tl)): q[i]=q[i]*d+v
+                    q[7]=q[7]*r["dr"]+tl; q[8]=q[8]*r["dr"]+1
+                    for i,v in enumerate((g,ap,sh or 0,tl)): m[i]+=.0005*(v-m[i])
                 else:
                     w=s._poids(D,tl)
                     for i,v in enumerate((w[0],g,w[1],ap)): q[i]=q[i]*d+v
@@ -149,6 +163,7 @@ class Memoire:
             if j and j["t"]!=t and p not in vu and j["d"] and s.date and jours(s.date,j["d"])<=21: out.append((p,j["D"],.6))
         return sorted(out,key=lambda z:(-z[2],-s.force(z[0])))
     def force(s,p):
-        """Pour ranger les joueurs d'une equipe : temps de jeu (KHL), ligne (Liiga)."""
+        """Pour ranger les joueurs d'une equipe : temps de jeu (KHL), ligne (Liiga), points et presence sur les buts (Ligue Magnus)."""
         j=s.J.get(p); q=j["c"][4] if j else None
+        if s.lg=="magnus": return (j["c"][1]+j["c"][2])/(j["c"][0]+8)+.5*(q+j["c"][7])/(j["c"][6]+j["c"][8]+8) if j else 0.
         return 0. if not q else (q if s.lg=="khl" else 10.-q+min(.9,(j["s"][1]+j["s"][2])/max(1.,j["s"][0])/2))

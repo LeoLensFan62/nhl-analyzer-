@@ -24,7 +24,7 @@ import json, math, re, time
 import panier
 
 R = None               # reponses.py : les matchs, le direct et les % deja calcules par le site
-HOCKEY = ("nhl", "khl", "liiga")
+HOCKEY = ("nhl", "khl", "liiga", "magnus")
 _G = {}                # match -> (heure, ses moments)
 
 TEN = None             # tennis_pronos.py

@@ -22,7 +22,7 @@
 
 JS = r'''
 /* ===== mon ticket : le panier virtuel ===== */
-var PN={L:[],m:5},PNT=[],PNX={},PNA={},PNAV={},PNAT=0,PNAB=0,PNM='',PNTY='',PNTO='',PNV='c',PNJ={},PNR=0,PNP=null,PNMAX=60,PNH={nhl:1,khl:1,liiga:1,nba:1,tennis:1};
+var PN={L:[],m:5},PNT=[],PNX={},PNA={},PNAV={},PNAT=0,PNAB=0,PNM='',PNTY='',PNTO='',PNV='c',PNJ={},PNR=0,PNP=null,PNMAX=60,PNH={nhl:1,khl:1,liiga:1,magnus:1,nba:1,tennis:1};
 /* la balle : un pari sur tout le match de tennis (nombre de jeux, set decisif) */
 var PNTN='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="#c9dc2c"/><path d="M20 24c21 13 21 39 0 52M80 24c-21 13-21 39 0 52" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg>');
 function pnLit(k){try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}}
@@ -80,8 +80,8 @@ function pnRho(a,b){var h=PNH[a.lg],ea=/^eq:/.test(a.pid),eb=/^eq:/.test(b.pid),
 if(ea||eb){t=ea?a:b;j=ea?b:a;if(a.lg==='nba')return (t.eq===j.eq?1:-1)*(PNNE[j.k.charAt(0)]||0);T=h?PNEH:PNEF;if(t.k==='n')return T.n[j.k]||0;if(t.eq===j.eq)return (T[t.k]||{})[j.k]||0;return -((T[h?'v':(t.k==='v'?'dc':'v')]||{})[j.k]||0);}
 if(a.lg==='nba')return a.eq===b.eq?PNNB[[a.k.charAt(0),b.k.charAt(0)].sort().join('')]||0:0;if(a.eq!==b.eq)return 0;var k=[a.k,b.k].sort().join('');return h?(/2/.test(k)?.1:PNLH[k]||0):(PNLF[k]||0);}
 /* Deux coequipiers : plus ils sont bons, plus leurs points vont ensemble (meme ligne, meme jeu de puissance).
-   Lien = k x la chance de l'un x la chance de l'autre. NHL : regle sur 2 saisons, retrouve a l'identique sur les 2 suivantes ; KHL, Liiga, foot : mesures a part. */
-var PNK={h:{pp:.7,ap:.8,bp:.79,ab:1.52,aa:.62,bb:0,'2p':1.37,'22':3.45,'2b':1.75,'2a':1.66},f:{dd:1.05,ad:1.5,bd:1.05,ab:3,aa:0,bb:0,'2d':1.1,'2a':4.5,'2b':0,'22':0}},PNKL={khl:1.3,liiga:1.05};
+   Lien = k x la chance de l'un x la chance de l'autre. NHL : regle sur 2 saisons, retrouve a l'identique sur les 2 suivantes ; KHL, Liiga, Ligue Magnus, foot : mesures a part. */
+var PNK={h:{pp:.7,ap:.8,bp:.79,ab:1.52,aa:.62,bb:0,'2p':1.37,'22':3.45,'2b':1.75,'2a':1.66},f:{dd:1.05,ad:1.5,bd:1.05,ab:3,aa:0,bb:0,'2d':1.1,'2a':4.5,'2b':0,'22':0}},PNKL={khl:1.3,liiga:1.05,magnus:0.55};
 function pnEq(x){return /^eq:/.test(x.pid);}
 function pnLien(a,b,p,q){if(a.lg==='nba'||pnEq(a)||pnEq(b))return pnRho(a,b);if(a.eq!==b.eq)return 0;return Math.min(.5,((PNH[a.lg]?PNK.h:PNK.f)[[a.k,b.k].sort().join('')]||0)*(PNKL[a.lg]||1)*p*q);}
 /* A 3, 4, 5 joueurs de la meme equipe, les liens se recoupent : chaque paire compte moins. N : joueurs par equipe dans le ticket */
@@ -183,7 +183,7 @@ function pnLi(x,w,fin,tag){return '<li><div class="mli pn-l">'+pnTete(x)+'<span 
 /* ---------- qui ne joue pas ? ---------- */
 /* le site relit les blesses et les compositions officielles : on lui demande pour les joueurs des 12 prochaines heures (NHL, NBA, foot), toutes les 5 minutes */
 function pnAbs(x){var r=PNA[x.lg+'|'+x.pid],t=Date.parse(x.u||'');return r&&t>Date.now()-3e5&&t<Date.now()+432e5?({banc:'remplaçant',susp:'sans doute suspendu'}[r[0]]||'ne joue pas'):'';}
-function pnQui(){var now=Date.now(),L=[],vu={},neuf=0;if(PNAB||now-PNAT<1e4)return;PN.L.concat.apply(PN.L,PNT.map(function(T){return T.L;})).forEach(function(x){var t=Date.parse(x.u||''),k=x.lg+'|'+x.pid;if(vu[k]||x.r||/^eq:/.test(x.pid)||x.lg==='khl'||x.lg==='liiga'||!(t>now-3e5&&t<now+432e5)||L.length>=60)return;vu[k]=1;L.push([x.lg,x.pid,x.eq,x.n]);if(!PNAV[k])neuf=1;});
+function pnQui(){var now=Date.now(),L=[],vu={},neuf=0;if(PNAB||now-PNAT<1e4)return;PN.L.concat.apply(PN.L,PNT.map(function(T){return T.L;})).forEach(function(x){var t=Date.parse(x.u||''),k=x.lg+'|'+x.pid;if(vu[k]||x.r||/^eq:/.test(x.pid)||x.lg==='khl'||x.lg==='liiga'||x.lg==='magnus'||!(t>now-3e5&&t<now+432e5)||L.length>=60)return;vu[k]=1;L.push([x.lg,x.pid,x.eq,x.n]);if(!PNAV[k])neuf=1;});
 if(!L.length||(!neuf&&now-PNAT<3e5))return;PNAB=1;PNAT=now;api('/api/alertes',{q:'qui',L:L}).then(function(d){PNAB=0;if(!d||!d.ok||!d.r)return;var a=JSON.stringify(PNA);L.forEach(function(z){var k=z[0]+'|'+z[1];PNAV[k]=1;if(d.r[k])PNA[k]=d.r[k];else delete PNA[k];});if(JSON.stringify(PNA)!==a){pnSync();if(NV.v==='ticket'||NV.v==='recu')prRe();}},function(){PNAB=0;});}
 /* « Hughes ne joue pas » en haut du ticket */
 function pnAbsL(L,t){var A=L.filter(function(x){return !x.r&&pnAbs(x);});return A.map(function(x){return '<p class="pn-no"><b>'+esc(x.n)+' : '+pnAbs(x)+'</b><span>'+esc((PNA[x.lg+'|'+x.pid]||[])[1]||'')+'</span></p>';}).join('')+(A.length&&t?'<p class="mg">'+t+'</p>':'');}

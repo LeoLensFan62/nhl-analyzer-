@@ -15,8 +15,8 @@ from datetime import datetime, timedelta
 
 import veille
 
-SPORTS = ("nhl", "khl", "liiga", "nba", "tennis", "foot")
-EN = {"nhl": "En NHL", "khl": "En KHL", "liiga": "En Liiga", "nba": "En NBA", "tennis": "Au tennis", "foot": "Au foot"}
+SPORTS = ("nhl", "magnus", "khl", "liiga", "nba", "tennis", "foot")
+EN = {"nhl": "En NHL", "khl": "En KHL", "liiga": "En Liiga", "magnus": "En Ligue Magnus", "nba": "En NBA", "tennis": "Au tennis", "foot": "Au foot"}
 HEURES = (12, 23); DEFAUT = 19                          # l'heure du message : de midi a 23 h
 RETARD, PATIENCE = 2 * 3600, 20 * 60                    # site arrete a l'heure dite : le message part encore pendant 2 h ; un sport pas encore lu est attendu 20 minutes
 MATIN, FORCE, MATIN_FIN = (8, 30), (10, 15), (10, 30)   # le matin : des que tous les resultats sont la ; a 10 h 15, avec ceux qui sont connus
@@ -219,9 +219,9 @@ def exemple(L):
 # ---------------- cote page (hockey et foot) ----------------
 JS = r"""
 /* ===== le rendez-vous du soir : deux messages par jour, a l'heure choisie ===== */
-var RV={e:null,k:'',t:0,m:''},RVS=[['nhl','NHL'],['khl','KHL'],['liiga','Liiga'],['nba','NBA'],['tennis','Tennis'],['foot','Foot']];
+var RV={e:null,k:'',t:0,m:''},RVS=[['nhl','NHL'],['magnus','Ligue Magnus'],['khl','KHL'],['liiga','Liiga'],['nba','NBA'],['tennis','Tennis'],['foot','Foot']];
 /* les reglages ; sans choix : le sport regarde en dernier */
-function rvOpt(o){var h=parseInt(o.rh,10),N=['nhl','khl','liiga','nba','tennis','foot'],L=Array.isArray(o.rs)?N.filter(function(s){return o.rs.indexOf(s)>=0;}):[],d='';if(!L.length){try{d=localStorage.getItem('lg');}catch(e){}L=[FAS==='f'?'foot':(N.indexOf(d)>=0?d:'nhl')];}return {rv:o.rv===1?1:0,rh:h>=12&&h<=23?h:19,rs:L};}
+function rvOpt(o){var h=parseInt(o.rh,10),N=['nhl','magnus','khl','liiga','nba','tennis','foot'],L=Array.isArray(o.rs)?N.filter(function(s){return o.rs.indexOf(s)>=0;}):[],d='';if(!L.length){try{d=localStorage.getItem('lg');}catch(e){}L=[FAS==='f'?'foot':(N.indexOf(d)>=0?d:'nhl')];}return {rv:o.rv===1?1:0,rh:h>=12&&h<=23?h:19,rs:L};}
 function rvOn(){return !!FA.on&&FA.opt.rv===1;}
 /* les deux messages, avec les vrais chiffres du moment */
 function rvLit(){var k=FA.opt.rs.join();if(RV.k===k&&Date.now()-RV.t<300000)return;RV.k=k;RV.t=Date.now();api('/api/alertes',{q:'rv',rs:FA.opt.rs}).then(function(d){if(RV.k!==k)return;RV.e=d&&d.ok?d:{};if(d&&d.att)RV.t=Date.now()-285000;faRe();}).catch(function(){if(RV.k===k)RV.t=Date.now()-285000;});}

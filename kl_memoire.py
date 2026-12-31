@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""La memoire KHL et Liiga du site (meme idee que nhl_memoire.py).
+"""La memoire KHL, Liiga et Ligue Magnus du site (meme idee que nhl_memoire.py).
 1) au demarrage : on reprend la memoire la plus recente (celle du depot, kl_depart.json, ou celle gardee en base) ;
 2) le lendemain des matchs : on lit les feuilles des matchs termines, une par une, avec une pause, et on met la memoire a jour ;
 3) les matchs du jour ne sont jamais lus avant le lendemain : les % d'avant match ne bougent donc plus une fois le match commence."""
 import copy, json, os, threading, time
 from datetime import datetime, timedelta, timezone
 import kl_calcul as K
-ICI=os.path.dirname(os.path.abspath(__file__)); LGS=("khl","liiga"); NOM={"khl":"KHL","liiga":"Liiga"}
+ICI=os.path.dirname(os.path.abspath(__file__)); LGS=("khl","liiga","magnus"); NOM={"khl":"KHL","liiga":"Liiga","magnus":"Ligue Magnus"}
 UA={"User-Agent":"Mozilla/5.0 (compatible; HockeyAnalyzer/1.0)","Accept":"application/json"}
 KHL_FEUILLE="https://khl.api.webcaster.pro/api/khl_mobile/event_v2.json"
 PAUSE=0.7; ABANDON_J=3; PANNE_J=12      # secondes entre deux feuilles ; jours apres lesquels un match est compte sans ses joueurs (feuille vide ; source qui ne repond plus)
@@ -84,6 +84,7 @@ def _feuille(lg,g):
         r=_o["req"].get(KHL_FEUILLE,params={"id":g["id"],"locale":"en"},headers=UA,timeout=30)
         if r.status_code!=200: raise PasPret("HTTP %d"%r.status_code)
         j=r.json()
+    if lg=="magnus": return j      # deja dans la bonne forme (magnus.lit)
     return lit_khl(j) if lg=="khl" else lit_liiga(j,g["brut"])
 # ---------------------------------------------------------------- mise a jour
 def maj(lg):

@@ -465,6 +465,22 @@ def liiga_compo(gid, dom, ext):
     return _memo("liiga:" + str(gid), 90, go)
 
 
+# ------------------------------------------------------------------ Ligue Magnus
+def magnus_compo(gid, dom, ext):
+    def go():
+        L = H["magnus"]
+        a = L.annonces(gid) or {}
+        tous = L.joueurs()
+        equipes = []
+        for c, cote in ((ext, 1), (dom, 0)):
+            A = [x for x in a.get("J") or [] if x["cote"] == cote]
+            J = [{"id": p["id"], "n": p["n"], "no": p.get("no"), "pos": p.get("pos") or "F", "ph": ""} for p in (A or [p for p in tous if p.get("t") == c])]
+            equipes.append({"c": c, "statut": "officielle" if A else "probable", "groupes": _grouper(J), "absents": [], "coach": "",
+                            "note": "Composition officielle publiée par la Ligue Magnus." if A else "Effectif de la saison. La Ligue Magnus ne publie pas de liste des blessés ; la composition officielle arrive peu avant le match."})
+        return {"etat": a.get("etat") or "FUT", "equipes": equipes, "source": "Ligue Magnus"}
+    return _memo("magnus:" + str(gid), 90, go)
+
+
 def blesses_equipe(lg, ab):
     if lg == "nhl":
         b = nhl_blesses()

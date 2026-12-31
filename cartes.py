@@ -57,7 +57,8 @@ COUL = {
          "HCS": "#0c243c", "LADA": "#0c3c6c", "LOK": "#b51f2e", "MET": "#0c243c", "NEF": "#0b4ea2", "SAL": "#00703c", "SEV": "#f0b90b", "SIB": "#0c2a66", "SKA": "#0c3c84", "SPA": "#c8102e",
          "TOR": "#1a1f9c", "TRA": "#1c1c1e"},
  "liiga": {"HPK": "#e07a14", "IFK": "#b3152a", "ILV": "#f0b90b", "JOK": "#c40c22", "JUK": "#0c5484", "JYP": "#cf222a", "KAL": "#242424", "KES": "#0c5fc0", "KOO": "#d9560f", "KÄR": "#1c1c1e",
-           "LUK": "#0b4a9e", "PEL": "#0b7f8e", "SAI": "#1c1c1e", "SPO": "#c8102e", "TAP": "#0c246c", "TPS": "#1c1c1e", "ÄSS": "#b8101c"}}
+           "LUK": "#0b4a9e", "PEL": "#0b7f8e", "SAI": "#1c1c1e", "SPO": "#c8102e", "TAP": "#0c246c", "TPS": "#1c1c1e", "ÄSS": "#b8101c"},
+ "magnus": {"AMI": "#d8101e", "ANG": "#1b2a5c", "ANL": "#d6001f", "BOR": "#b5122a", "BRI": "#e0261c", "CER": "#0f5c3a", "CHA": "#8f1420", "GAP": "#1683b5", "GRE": "#f07d10", "MAR": "#101a60", "NIC": "#c9972b", "ROU": "#f0b310"}}
 
 # la 2e couleur du club (la partie droite des tribunes) ; sans elle, une version foncee de la premiere
 COUL2 = {"nhl": {"ANA": "#17181b", "BOS": "#17181b", "BUF": "#ffb81c", "CAR": "#17181b", "CBJ": "#ce1126", "CGY": "#f1be48", "CHI": "#17181b", "COL": "#236192", "DAL": "#17181b", "DET": "#7c0a18",

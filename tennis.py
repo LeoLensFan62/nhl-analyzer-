@@ -333,9 +333,13 @@ def journee(L, now=None):
         d = _dt(m["utc"])
         if m["et"] == "LIVE" or (m["et"] == "FUT" and d and now - d < timedelta(hours=14)): R[m["night"]] = min(R.get(m["night"], d), d)
     j = min(R, default=None); return j if j and (j <= auj or R[j] - now < timedelta(hours=30)) else auj
+FAM = set("bai bu cai cao chen cheng cui dai deng dong du duan fan feng gao guo han he hu huang jia jiang kang lei li liang lin liu lu luo ma mi mo pan peng ren shang shi song sun tan tang tian wang wei wu xia xiao xu yang yao ye you yuan zeng zhang zhao zheng zhou zhu".split())
+def _ordre(nom, pa):
+    """[prenom, nom] : la source ecrit souvent les noms chinois a l'envers (« Zheng Qinwen » : Zheng est le nom de famille)."""
+    t = nom.split(); return [t[1], t[0]] if pa == "chn" and len(t) == 2 and t[0].lower() in FAM else t
 def fiche_courte(i, g, nom, pa, r, night):
     """Ce que la page sait d'un joueur, a la place d'une equipe."""
-    an = (date.fromisoformat(night) - timedelta(days=365)).isoformat(); b = MEM.bilan(i, an, night); D = MEM.derniers(i, 5, night); s = MEM.serie(i, night); t = nom.split()
+    an = (date.fromisoformat(night) - timedelta(days=365)).isoformat(); b = MEM.bilan(i, an, night); D = MEM.derniers(i, 5, night); s = MEM.serie(i, night); t = _ordre(nom, pa)
     e = {"nom": nom, "nc": (t[0][0] + ". " + " ".join(t[1:])) if len(t) > 1 else nom, "g": g, "cp": pa, "pays": pays(pa), "co": coul(pa), "logo": DRAP % pa if pa else "", "rg": r[0], "pts": r[1], "v": b["n"][0], "d": b["n"][1], "gp": sum(b["n"]), "su": {k: b[k] for k in "dtg" if sum(b[k])}, "serie": ("V%d" % s if s > 0 else "D%d" % -s) if s else "",
          "last5": [{"win": bool(x["w"]), "ts": sum(1 for z in x["s"] if z[0] > z[1]), "os": sum(1 for z in x["s"] if z[1] > z[0]), "opp": x["n"], "oid": x["o"], "d": x["d"], "s": x["s"], "su": x["su"], "to": tournoi(x["to"])["nom"], **({"st": x["st"]} if x.get("st") else {})} for x in D]}
     p = H["photo"](i) if H.get("photo") else ""

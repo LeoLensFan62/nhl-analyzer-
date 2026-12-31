@@ -24,7 +24,7 @@ ALPHA = "abcdefghjkmnpqrstuvwxyz23456789"          # pas de lettres qui se resse
 ID_RE = re.compile("^[" + ALPHA + "]{7}$")
 JOUR_RE = re.compile(r"^20\d\d-[01]\d-[0-3]\d$")
 PID_RE = re.compile(r"^(?:\d{1,14}|eq:[^\W_]{1,8})$")
-HOCKEY = {"nhl", "khl", "liiga"}; ACCUEIL = HOCKEY | {"nba", "tennis"}          # les ligues de la page d'accueil ; les autres sont celles du foot
+HOCKEY = {"nhl", "khl", "liiga", "magnus"}; ACCUEIL = HOCKEY | {"nba", "tennis"}          # les ligues de la page d'accueil ; les autres sont celles du foot
 MOTS = {"h": {"v": "gagne", "b": "marque", "a": "fait une passe", "p": "fait un point", "2": "fait 2 points ou plus"},
         "f": {"v": "gagne", "n": "après 90 minutes", "dc": "gagne ou fait match nul", "b": "marque", "a": "fait une passe", "d": "marque ou fait une passe", "2": "marque 2 buts ou plus"}}
 _NB = {"b": ("prend", "rebond", "rebonds"), "a": ("fait", "passe", "passes"), "p": ("marque", "point", "points"), "2": ("met", "panier à 3 points", "paniers à 3 points")}
@@ -331,7 +331,7 @@ var EVR=null,EVT=null,EVE={},EVI=[];
 var EVIC='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10.500 13.500M21 3l-6.500 18-4-7.500L3 9.500z"/></svg>';
 function evLit(){var e=document.getElementById('t0'),o=null;if(e)try{o=JSON.parse(e.textContent);}catch(x){}return o&&o.i?o:null;}
 /* la ligue a ouvrir : celle du premier pari */
-function evLg(o){var l=o.L&&o.L[0]&&o.L[0].lg;return (XF?LGN[l]&&!LGN[l].fd:/^(nhl|khl|liiga|nba|tennis)$/.test(l))?l:LG;}
+function evLg(o){var l=o.L&&o.L[0]&&o.L[0].lg;return (XF?LGN[l]&&!LGN[l].fd:/^(nhl|khl|liiga|magnus|nba|tennis)$/.test(l))?l:LG;}
 function evCharge(){var o=evLit(),l=pnLit('pne');EVI=Array.isArray(l)?l:[];if(!o)return;var L=Array.isArray(o.L)?o.L:[];L.forEach(function(x){x.id=[x.lg,x.d,x.mid,x.pid,x.k].join('|');});EVR={i:String(o.i),m:+o.m||5,p:+o.p||0,c:+o.c||1,L:pnBonL(L)};if(o.ct)EVR.ct=EVR.c;}
 function evBtn(k,t){return '<button class="mbt pn-mb" data-evt="'+esc(k)+'">'+EVIC+(t||'Envoyer à un pote')+'</button>';}
 

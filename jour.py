@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 import rapide
 
 H = {}                 # outils donnes par serveur.py : pronos, bilan, pari, sec, fuseau, liste, photos, kv_get, kv_set
-SPORTS = ("nhl", "nba", "foot", "tennis", "khl", "liiga")
+SPORTS = ("nhl", "nba", "foot", "tennis", "magnus", "khl", "liiga")
 JOURS = ("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
 _J = {"d": None, "t": 0.0, "lu": 0, "ecrit": 0.0, "tk": ""}
 _lk = threading.Lock()
@@ -214,7 +214,7 @@ def cherche(q, sauf=""):
 # ---------------- dans les pages ----------------
 JS = r'''
 /* ===== AUJOURD'HUI : tous les sports sur une page, et la recherche dans tous les sports ===== */
-var JR=null,JRT=0,JRB=0,JRQ={},JRW=0,JRN={nhl:'NHL',khl:'KHL',liiga:'Liiga',nba:'NBA',tennis:'Tennis',foot:'Foot'};
+var JR=null,JRT=0,JRB=0,JRQ={},JRW=0,JRN={nhl:'NHL',khl:'KHL',liiga:'Liiga',magnus:'Ligue Magnus',nba:'NBA',tennis:'Tennis',foot:'Foot'};
 try{JR=JSON.parse(document.getElementById('j0').textContent);}catch(e){}
 var JRL='<svg class="jr-s" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
 /* le site s'ouvre sur « Tous » ; ensuite, sur le dernier choix : « Tous » ou une ligue */
@@ -263,7 +263,7 @@ function jrHier(){var I=JR.hi;if(!I)return;feu(vHd(I.h?'Hier soir':vMaj(jrJour(I
 /* la page d'un sport : sur cette page (hockey, NBA) ou sur l'autre (foot) */
 function jrVa(s,v){if(s==='foot'){if(XF)navTo(v);else location.href='/foot/#'+v;}else if(XF)location.href='/#'+v+'-'+s;else navTo(v,null,s);}
 /* un joueur (p) ou une equipe (t) de n'importe quel sport */
-function jrOuvre(t,lg,id){var f=!/^(nhl|khl|liiga|nba|tennis)$/.test(lg);if(f===!!XF){if(t==='t')navGo(lg,'equipes','t',id);else faVa(XF?'f':'h',lg,id);}else location.href=(f?'/foot/':'/')+'#'+(t==='t'?'e':'j')+'='+lg+'-'+id;}
+function jrOuvre(t,lg,id){var f=!/^(nhl|khl|liiga|magnus|nba|tennis)$/.test(lg);if(f===!!XF){if(t==='t')navGo(lg,'equipes','t',id);else faVa(XF?'f':'h',lg,id);}else location.href=(f?'/foot/':'/')+'#'+(t==='t'?'e':'j')+'='+lg+'-'+id;}
 document.addEventListener('click',function(e){var t=e.target,b;if(!t||!t.closest)return;
 if((b=t.closest('[data-jri]')))jrFiche(+b.getAttribute('data-jri'));
 else if(t.closest('[data-jrk]'))jrTicket();
@@ -298,7 +298,7 @@ h=d.r.length?'<div class="sx-res">'+d.r.map(function(x){return jrSx(x,q);}).join
 /* un resultat touche : « p|pl|253989 » */
 function jrPick(v){jrNote(v);var z=String(v).split('|');jrOuvre(z[0],z[1],z[2]);}
 /* les liens d'une page a l'autre : #tous, #tips, #bilan-nba, #class-pl, #e=nhl-CAR, #m=nhl~2026-12-29|SJS@CGY */
-function jrLien(){var h=location.hash,m=/^#(tous|(?:matchs|tips|bilan|class|fiab|joueurs|equipes)(?:-([a-z0-9]{2,8}))?)$/.exec(h),e=/^#e=([a-z0-9]{2,8})-(\w{1,12})$/.exec(h),x=/^#m=([a-z0-9]{2,8})~([\w|@%-]{5,60})$/.exec(h),ici=function(l){return XF?!!LGN[l]:/^(nhl|khl|liiga|nba|tennis)$/.test(l);};if(!m&&!e&&!x)return false;try{history.replaceState(history.state,'',location.pathname);}catch(er){}
+function jrLien(){var h=location.hash,m=/^#(tous|(?:matchs|tips|bilan|class|fiab|joueurs|equipes)(?:-([a-z0-9]{2,8}))?)$/.exec(h),e=/^#e=([a-z0-9]{2,8})-(\w{1,12})$/.exec(h),x=/^#m=([a-z0-9]{2,8})~([\w|@%-]{5,60})$/.exec(h),ici=function(l){return XF?!!LGN[l]:/^(nhl|khl|liiga|magnus|nba|tennis)$/.test(l);};if(!m&&!e&&!x)return false;try{history.replaceState(history.state,'',location.pathname);}catch(er){}
 if(e){if(ici(e[1]))jrOuvre('t',e[1],e[2]);}else if(x){if(ici(x[1]))navTo('match',{m:decodeURIComponent(x[2])},x[1]);}else if(m[1]==='tous')jrTous();else navTo(m[1].split('-')[0],null,m[2]&&ici(m[2])?m[2]:null);return true;}
 '''
 CSS = r'''

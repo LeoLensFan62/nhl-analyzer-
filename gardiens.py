@@ -86,6 +86,14 @@ def _khl(eq):
                   "ga": ar(60 * b / t, 2) if t else None, "bl": int(_n(s.get("so"))), "am": ar(a / n)})
     return choix(L), False
 
+# ---------------- Ligue Magnus : additionnes feuille apres feuille (magnus.py) ----------------
+def _magnus(eq):
+    m = H.get("magnus")
+    if m is None or not m._lc.get("d"): return None
+    L = m.gardiens_de(eq); R = choix(L); t = str(((m._effectifs().get(eq) or {}).get("g") or {}).get("id") or "")          # celui qui garde le but en ce moment est toujours la, meme arrive en cours de saison
+    if t and all(str(g["id"]) != t for g in R): R = R[:2] + [g for g in L if str(g["id"]) == t]
+    return R, False
+
 # ---------------- la reponse ----------------
 def equipe(lg, eq):
     """Les gardiens d'une equipe ([] : aucun n'a joue). None : on ne sait pas."""
@@ -95,13 +103,13 @@ def equipe(lg, eq):
     with lk:
         c = _C.get(k)
         if c and time.time() < c[0]: return c[1]
-        try: r = {"nhl": _nhl, "khl": _khl}[lg](eq)
+        try: r = {"nhl": _nhl, "khl": _khl, "magnus": _magnus}[lg](eq)
         except Exception as e: print("gardiens KO", lg, eq, type(e).__name__, str(e)[:80]); r = None
         L = r[0] if r else (c[1] if c else None)
         _C[k] = (time.time() + (TTL if r and not r[1] else TTL_KO), L); return L
 def payload(lg, codes):
     """codes : « MTL,TOR » (2 equipes au plus, et seulement des equipes de la ligue)."""
-    if lg not in ("nhl", "khl"): return {"ok": False}
+    if lg not in ("nhl", "khl", "magnus"): return {"ok": False}
     E = [c for c in dict.fromkeys(str(codes or "")[:20].upper().split(",")) if CODE.match(c) and c in (H["equipes"](lg) or {})][:2]
     D = {c: equipe(lg, c) for c in E}; return {"ok": bool(D) and all(L is not None for L in D.values()), "E": D}
 
@@ -110,7 +118,7 @@ JS = r'''
 var GA={},GAZ={},GAV={},GATTL=1200000;
 /* [le chiffre, son nom, 1 : le plus haut est le meilleur (-1 : le plus bas, 0 : ni l'un ni l'autre), comment l'ecrire, en clair] */
 var GAL=[['mj','Matchs joués',0,''],['v','Victoires',1,''],['nu','Nuls',0,''],['d','Défaites',0,''],['dp','Défaites en prolongation',0,''],['tb','Matchs aux tirs au but',0,''],['pv','% de victoires',1,'%'],['pa','% d’arrêts',1,'%','les tirs qu’il arrête'],['ga','Buts encaissés par match',-1,'2'],['bl','Blanchissages',1,'','matchs sans prendre un but'],['cs','Matchs sans prendre de but',1,''],['am','Arrêts par match',1,'1'],['p5','% d’arrêts, 5 derniers matchs',1,'%','sa forme du moment'],['g5','Buts encaissés, 5 derniers matchs',-1,'1','par match : sa forme du moment']];
-function gaOn(){return XF?!!LG:LG==='nhl'||LG==='khl';}
+function gaOn(){return XF?!!LG:LG==='nhl'||LG==='khl'||LG==='magnus';}
 function gaLit(E){var lg=LG,M=E.filter(function(c){var o=GA[lg+'|'+c];return c&&(!o||!o.w&&Date.now()-o.t>GATTL);});if(!M.length)return;
 M.forEach(function(c){var o=GA[lg+'|'+c]||(GA[lg+'|'+c]={});o.w=1;o.t=Date.now();});
 var fin=function(d){M.forEach(function(c){var o=GA[lg+'|'+c],L=d&&d.E&&d.E[c];o.w=0;o.ko=!L;if(L)o.L=L;else o.t=Date.now()-GATTL+15000;});gaPeint();};
@@ -124,7 +132,7 @@ function gaF(v,f){return v==null?'–':(f==='%'?fjN((+v).toFixed(1))+'&nbsp;%':(
 /* le meilleur des deux, ou -1 (egalite, ou un chiffre qui ne dit pas qui est le meilleur) */
 function gaTop(G,z){var b=-1,x=null,eg=0,n=0;if(!z[2])return -1;G.forEach(function(g,i){var v=g[z[0]];if(v==null)return;n++;if(x==null||(v-x)*z[2]>0){x=v;b=i;eg=0;}else if(v===x)eg=1;});return eg||n<2?-1:b;}
 /* un nom long est ecrit un peu plus petit, pour ne pas etre coupe */
-function gaLg(n){var m=Math.max.apply(null,n.split(/[\s-]/).map(function(x){return x.length;}));return m>10?' class="l2"':(m>8?' class="l1"':'');}
+function gaLg(n){var m=Math.max.apply(null,n.split(/[\s-]/).map(function(x){return x.length+(x.match(/[mw]/gi)||[]).length/2;}));return m>10?' class="l2"':(m>8?' class="l1"':'');}
 function gaTab(G,sous){return '<table class="ga-t n'+G.length+'"><thead><tr><td></td>'+G.map(function(g){return '<th scope="col"><button data-gap="'+esc(g.id)+'">'+xAv(g.ph?[g.ph]:vPhs(g.id),g.lo||vLo(g.c),g.co||vCo(g.c),'v')+'<b'+gaLg(gaNom(g))+'>'+esc(gaNom(g))+'</b>'+(sous?'<small>'+sous(g)+'</small>':'')+'</button></th>';}).join('')+'</tr></thead><tbody>'+
 GAL.filter(function(z){return G.some(function(g){return g[z[0]]!=null;});}).map(function(z){var m=gaTop(G,z);return '<tr><th scope="row">'+z[1]+(z[4]?'<small>'+z[4]+'</small>':'')+'</th>'+G.map(function(g,i){var v=gaF(g[z[0]],z[3]);return '<td>'+(i===m?'<b>'+v+'</b>':v)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';}
 /* qui est le plus solide, en une ou deux phrases */

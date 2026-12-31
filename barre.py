@@ -112,7 +112,7 @@ return '<button class="ba-m" data-bam="'+esc(m.s+'~'+m.m)+'"><small'+(m.et==='li
 /* une ligne d'un classement, d'une liste */
 function baLigne(z){var h=(z.ph!==undefined||z.lo?xAv(z.ph?[z.ph]:[],z.lo,z.co):'')+'<span class="mtx"><b>'+baTx(z.n)+'</b>'+(z.t?'<small>'+baTx(z.t)+'</small>':'')+'</span>'+(z.v!=null&&z.v!==''?'<strong class="ba-n">'+baTx(z.v)+'</strong>':'');return z.o?'<button class="mli" data-bao="'+esc(z.o.join('|'))+'">'+h+'</button>':'<div class="mli">'+h+'</div>';}
 /* les gardiens, cote a cote (gardiens.py) */
-function baGar(G){var f=!/^(nhl|khl|liiga|nba|tennis)$/.test(G.lg),h='';if(f!==!!XF)return '<ul class="ba-l">'+G.L.map(function(g){return '<li>'+baLigne({n:g.n,t:(g.mj!=null?g.mj+' matchs':'')+(g.v!=null?', '+g.v+' victoires':''),v:g.pa!=null?gaF(g.pa,GAL.filter(function(z){return z[0]==='pa';})[0][3]):'',ph:g.ph,o:['p',G.lg,g.id]})+'</li>';}).join('')+'</ul>';
+function baGar(G){var f=!/^(nhl|khl|liiga|magnus|nba|tennis)$/.test(G.lg),h='';if(f!==!!XF)return '<ul class="ba-l">'+G.L.map(function(g){return '<li>'+baLigne({n:g.n,t:(g.mj!=null?g.mj+' matchs':'')+(g.v!=null?', '+g.v+' victoires':''),v:g.pa!=null?gaF(g.pa,GAL.filter(function(z){return z[0]==='pa';})[0][3]):'',ph:g.ph,o:['p',G.lg,g.id]})+'</li>';}).join('')+'</ul>';
 try{h=withLg(G.lg,function(){return gaTab(G.L)+gaVd(G.L);});}catch(e){}return '<div class="ba-ga">'+h.replace(/data-gap="/g,'data-bao="p|'+esc(G.lg)+'|')+'</div>';}
 /* un bouton sous la reponse */
 function baBtn(a,k){var t=baTx(a[0]);return a[1]==='url'?'<a class="mbt" href="'+esc(a[2])+(XF&&a[2]==='/demande'?'?foot':'')+'">'+t+'</a>':(a[1]==='tel'?'<a class="mbt p" href="tel:'+esc(String(a[2]).replace(/\s/g,''))+'">'+t+'</a>':(a[1]==='sm'?'<button class="mbt" data-sm="1">'+t+'</button>':(a[1]==='guide'?'<button class="mbt" data-guide="1">'+t+'</button>':(a[1]==='pno'?'<button class="mbt" data-pno="1">'+t+'</button>':'<button class="mbt" data-baa="'+k+'">'+t+'</button>'))));}
@@ -144,7 +144,7 @@ function baEu(v){return prE(v).replace(/,00$/,'')+' €';}
 
 /* ---------- ce qu'on touche ---------- */
 /* n'importe quelle page de n'importe quel sport, d'ici ou de l'autre cote (hockey et NBA d'un cote, foot de l'autre) */
-function baVa(s,v){var f=!/^(nhl|khl|liiga|nba|tennis)$/.test(s),l=s==='foot'?null:s;if(f===!!XF){navTo(v,null,l);return;}location.href=(f?'/foot/#':'/#')+v+(l?'-'+l:'');}
+function baVa(s,v){var f=!/^(nhl|khl|liiga|magnus|nba|tennis)$/.test(s),l=s==='foot'?null:s;if(f===!!XF){navTo(v,null,l);return;}location.href=(f?'/foot/#':'/#')+v+(l?'-'+l:'');}
 function baVaM(s,m){var f=s==='foot',l=f?m.split('|')[0]:s;if(f===!!XF)navTo('match',{m:m},l);else location.href=(f?'/foot/#m=':'/#m=')+l+'~'+m;}
 function baO(k){return BA.L.filter(function(o){return o.k===+k;})[0];}
 document.addEventListener('click',function(e){var t=e.target,b,z,o;if(!t||!t.closest)return;

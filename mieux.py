@@ -24,7 +24,7 @@ _lk = threading.Lock()
 TTL = 60
 PAR_MATCH, TETE, MATCHS = 3, 16, 14      # joueurs par match ; les meilleurs de tous ; matchs de foot calcules, au plus
 PLAFOND, COTE = 86, 1.12                 # au-dela de ce %, ou sous cette cote, le pari ne rapporte presque rien
-HOCKEY = ("nhl", "khl", "liiga")
+HOCKEY = ("nhl", "khl", "liiga", "magnus")
 PARI = re.compile(r"^(?:[abdpv2n]|dc|[bap2]\d{1,2}|t[01udn]|[gh]\d{1,2}\.5)$")
 TEN = None             # tennis_pronos.py
 

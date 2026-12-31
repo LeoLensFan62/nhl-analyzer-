@@ -15,7 +15,7 @@
 import re, time
 
 MAX_TK, MAX_PARIS, MAX_TOTAL = 8, 60, 120      # tickets par telephone, paris par ticket, paris par telephone
-HOCKEY = {"nhl", "khl", "liiga"}
+HOCKEY = {"nhl", "khl", "liiga", "magnus"}
 H = {}                  # outils donnes par serveur.py : pari (verifie un pari et donne ses vrais noms), res (resultats officiels), nba (pari de basket)
 _RES = {}               # {pari: resultat officiel}
 _RT = {"t": 0.0, "i": 0}

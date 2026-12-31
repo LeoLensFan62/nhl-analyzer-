@@ -47,7 +47,7 @@ def nombre(w):
 
 def _rx(p): return re.compile(" (?:" + p + ")(?= )")
 # des expressions ou un mot ressemble a un nom : « power play » n'est pas Owen Power, « back to back » n'est pas Oskar Bäck
-_EXPR = _rx(r"power ?plays?|back to back|day to day|jour le jour|hat ?tricks?|cash ?outs?|clean ?sheets?|free ?bets?|values? ?bets?|shut ?outs?|shoot ?outs?|over ?time|over under|play ?offs?|empty net|face ?offs?|mi temps|justes? prix|coup du chapeau|coups? de poker|bank ?roll|draw no bet|hors jeu|coupe stanley|stanley cup|ballon d or|coupe du monde|coupe d europe|premier trio|temps de glace|temps de jeu|mise en jeu|mises en jeu|all ?stars?(?: games?)?|winter classic|trade deadline|free agents?|cages? vides?|(?:gros|grosses?|beaux?|belles?|petite?s?|bons?|bonnes?) (?:matchs?|cotes?|affiches?|tickets?|gains?|risques?|favoris?|paris?|coups?|mises?)")
+_EXPR = _rx(r"(?:ligue|la|en|championnat) magnus(?! \w{4,}sen)|power ?plays?|back to back|day to day|jour le jour|hat ?tricks?|cash ?outs?|clean ?sheets?|free ?bets?|values? ?bets?|shut ?outs?|shoot ?outs?|over ?time|over under|play ?offs?|empty net|face ?offs?|mi temps|justes? prix|coup du chapeau|coups? de poker|bank ?roll|draw no bet|hors jeu|coupe stanley|stanley cup|ballon d or|coupe du monde|coupe d europe|premier trio|temps de glace|temps de jeu|mise en jeu|mises en jeu|all ?stars?(?: games?)?|winter classic|trade deadline|free agents?|cages? vides?|(?:gros|grosses?|beaux?|belles?|petite?s?|bons?|bonnes?) (?:matchs?|cotes?|affiches?|tickets?|gains?|risques?|favoris?|paris?|coups?|mises?)")
 # ce qui est demande : plusieurs façons de le dire (sans accent)
 RX = {k: _rx(v) for k, v in {
     "detresse": r"suicid\w*|me tuer|en finir|plus envie de vivre|envie de (?:mourir|crever)|(?:veux|vais|voudrais|voulais|prefere\w*) (?:mourir|crever)|me pendre|me faire du mal|mettre fin a mes jours|sauter (?:du|d un) (?:pont|toit|balcon)",
@@ -77,7 +77,7 @@ RX = {k: _rx(v) for k, v in {
     "stats": r"stats|saison|moyennes?|forme|derniers matchs|serie|nombre de|historique|carriere|fiche|profil|perfs?|performances?|chiffres|combien de (?:buts?|points?|passes?|rebonds?|matchs?)|combien (?:de fois )?(?:il )?a(?: t il)? marque",
     "blesse": r"blesse\w*|blessures?|absents?|absences?|forfaits?|infirmerie|dispo\w*|indispo\w*|titulaires?|remplacants?|compos?|composition\w*|suspendu\w*|alignements?|line ?ups?|retour|revient|joue(?:ra)? t il|va(?: t il)? jouer|manque\w*|manquant\w*|convoque\w*|sur le banc|malades?",
     "gardien": r"gardiens?|goalies?|goalers?|portiers?|keepers?|arrets?|blanchissages?|clean sheets?",
-    "classement": r"classements?|classee?s?|premiers? (?:du|de|en|au)|leaders?|rangs?|positions?|tableau|places?|qui est (?:premier|en tete|dernier)|en tete|derniers? (?:du|de|de la|en|au) (?:championnat|classement|ligue|premier|serie|liga|bundesliga|nhl|khl|nba|liiga|l1|pl)|lanterne rouge|relega\w*",
+    "classement": r"classements?|classee?s?|premiers? (?:du|de|en|au)|leaders?|rangs?|positions?|tableau|places?|qui est (?:premier|en tete|dernier)|en tete|derniers? (?:du|de|de la|en|au) (?:championnat|classement|ligue|premier|serie|liga|bundesliga|nhl|khl|nba|liiga|magnus|l1|pl)|lanterne rouge|relega\w*",
     "top": r"meilleur\w*|tops?|(?:plus|maximum) de (?:buts|points|passes|rebonds)|qui domine",
     "cote": r"cotes?|payee?s?|rapporte\w*|odds?",
     "matchs": r"matchs?|rencontres?|affiches?|programme|calendrier|qui joue|y a quoi|quoi (?:ce soir|demain|au programme)|jouent?|au menu|planning|regarder",
@@ -114,7 +114,7 @@ RX = {k: _rx(v) for k, v in {
 }.items()}
 
 # un sport ou une competition ecrits dans la question
-SPORTS = (("nhl", "nhl|lnh|ligue nationale|hockey nord americain"), ("khl", "khl|russie|hockey russe|championnat russe"), ("liiga", "liiga|finlande|finlandais\\w*"), ("nba", "nba|basket\\w*"),
+SPORTS = (("nhl", "nhl|lnh|ligue nationale|hockey nord americain"), ("khl", "khl|russie|hockey russe|championnat russe"), ("liiga", "liiga|finlande|finlandais\\w*"), ("magnus", "ligue magnus|magnus(?! \\w{4,}sen)|hockey francais|championnat de france de hockey|championnat francais de hockey"), ("nba", "nba|basket\\w*"),
           ("foot", "foot\\w*|soccer"), ("hockey", "hockey"))
 LIGUES = (("l1", "ligue 1|l1|ligue1|championnat de france|championnat francais"), ("pl", "premier league|pl|epl|angleterre|championnat anglais|premiere? ligue|premiere league"), ("liga", "liga|espagne|championnat espagnol"), ("sa", "serie a|italie|calcio|championnat italien"),
           ("bl", "bundesliga|allemagne|buli|championnat allemand"), ("ucl", "ligue des? champions?|ldc|champions league|c1"), ("uel", "ligue europa|europa league|europa|c3"), ("uecl", "ligue conference|conference league|conference|c4"), ("cdf", "coupe de france|cdf"))
@@ -247,6 +247,8 @@ omsk=khl:AVA kazan=khl:AKB ak_bars=khl:AKB saint_petersbourg=khl:SKA st_petersbo
 astana=khl:BAR vladivostok=khl:ADM amiral=khl:ADM khabarovsk=khl:AMUR sotchi=khl:HCS novossibirsk=khl:SIB novosibirsk=khl:SIB tcheliabinsk=khl:TRA chelyabinsk=khl:TRA nijni=khl:TOR nijni_novgorod=khl:TOR novgorod=khl:TOR oufa=khl:SAL ufa=khl:SAL nijnekamsk=khl:NEF nizhnekamsk=khl:NEF
 tcherepovets=khl:SEV cherepovets=khl:SEV togliatti=khl:LADA shanghai=khl:DRA kunlun=khl:DRA moscou=khl:CSKA,khl:SPA,khl:DYN cska_moscou=khl:CSKA spartak_moscou=khl:SPA dynamo_moscou=khl:DYN dynamo=khl:DYN dinamo=khl:DIN
 helsinki=liiga:IFK,liiga:JOK tampere=liiga:TAP,liiga:ILV turku=liiga:TPS oulu=liiga:KÄR rauma=liiga:LUK pori=liiga:ÄSS lahti=liiga:PEL kuopio=liiga:KAL jyvaskyla=liiga:JYP mikkeli=liiga:JUK lappeenranta=liiga:SAI hameenlinna=liiga:HPK vaasa=liiga:SPO kouvola=liiga:KOO espoo=liiga:KES
+dragons=magnus:ROU dragons_de_rouen=magnus:ROU bruleurs=magnus:GRE bruleurs_de_loups=magnus:GRE bdl=magnus:GRE ducs=magnus:ANG boxers=magnus:BOR pionniers=magnus:CHA spartiates=magnus:MAR gothiques=magnus:AMI rapaces=magnus:GAP jokers=magnus:CER cergy=magnus:CER pontoise=magnus:CER diables_rouges=magnus:BRI hormadi=magnus:ANL
+aigles_de_nice=magnus:NIC spartiates_de_marseille=magnus:MAR ducs_d_angers=magnus:ANG boxers_de_bordeaux=magnus:BOR
 madrid=foot:Real_Madrid,foot:Atlético_Madrid manchester=foot:Manchester_City,foot:Manchester_United bruges=foot:Club_Brugge copenhague=foot:København lisbonne=foot:Sporting_CP,foot:Benfica
 kyky=foot>kylian_mbappe kylian=foot>kylian_mbappe grizou=foot>griezmann griezou=foot>griezmann vini=foot>vinicius_junior lewy=foot>lewandowski kdb=foot>kevin_de_bruyne lamine=foot>lamine_yamal dembouz=foot>ousmane_dembele cyborg=foot>erling_haaland""".split()
 ALIAS = {}
@@ -474,7 +476,7 @@ def comprends(q, lg="", auj=None, soir=None, forces=None, sauf_mots=()):
     forces : des noms deja choisis au doigt (« Tu parles de qui ? »)."""
     L = index()["L"] or []; W = _paris_ou_paris(corrige(mots(q))); T0 = " " + " ".join(W) + " "
     S = [s for s, r in _SP if r.search(T0)]; C = next((c for c, r in _LI if r.search(T0)), None)
-    if "hockey" in S: S = [s for s in S if s != "hockey"]; S = S if {"nhl", "khl", "liiga"} & set(S) else ["nhl", "khl", "liiga"] + S          # « du foot et du hockey » : les deux
+    if "hockey" in S: S = [s for s in S if s != "hockey"]; S = S if {"nhl", "khl", "liiga", "magnus"} & set(S) else ["nhl", "khl", "liiga", "magnus"] + S          # « du foot et du hockey » : les deux
     if C and "foot" not in S: S.append("foot")
     J = []; E = []; amb = None; pris = set(); flou = []
     P_ = set()          # les mots deja compris dans une expression

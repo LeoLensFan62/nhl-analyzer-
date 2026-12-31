@@ -172,10 +172,10 @@ def chauds(R_, Q, lg):
     return R_.R("%s : %s sur ses %d derniers matchs." % (nn(V[0][5]), f(V[0]), V[0][6]) if s == "nba" else "Le plus en forme%s : %s, avec %s en %d matchs." % (" chez " + R_.le(V[0][3][V[0][4]]) if z else "", nn(V[0][5]), f(V[0]), V[0][6]), R=[{"n": nn(x[5]), "t": x[3][x[4]]["n"], "v": f(x), "lo": x[3][x[4]]["lo"], "o": ["p", x[3]["lg"], str(x[5]["id"])]} for x in V[1:]] if not X else [], L=X, d=["Une bonne série aide un peu, mais ne garantit rien : le % en tient déjà compte."], s=["Un ticket avec eux ?", "Les pépites"], c={"k": "p"})
 def gardiens(R_, Q, lg):
     """« Le meilleur gardien ? » : le classement officiel au % d'arrets (NHL), ou les effectifs (KHL)."""
-    S = [s for s in R_._sports(Q, lg) if s != "nba"]; s = "khl" if S == ["khl"] else "nhl"
+    S = [s for s in R_._sports(Q, lg) if s != "nba"]; s = S[0] if S in (["khl"], ["magnus"]) else "nhl"
     if S in (["foot"], ["liiga"]): return inconnu(R_, Q, lg, "Je n'ai pas le classement des gardiens %s." % ("au foot" if S == ["foot"] else "de Liiga"), d=["Donne-moi une équipe : j'ai les chiffres de ses gardiens."] if S == ["foot"] else ["La ligue ne le publie pas pour la saison."])
     L = R_._mem(("tgar", s), 3600, lambda: R_._safe(R_.H["tops_gardiens"], s) or []) if R_.H.get("tops_gardiens") else []
-    if not L: return inconnu(R_, Q, lg, "Je n'ai pas encore le classement des gardiens de KHL.", d=["Donne-moi une équipe : j'ai les chiffres de ses gardiens."]) if s == "khl" else None
+    if not L: return inconnu(R_, Q, lg, "Je n'ai pas encore le classement des gardiens de %s." % R_.NOM[s], d=["Donne-moi une équipe : j'ai les chiffres de ses gardiens."]) if s != "nhl" else None
     G = [dict({"n": "%d. %s" % (i, g["n"]), "t": R_.cote_eq(s, s, g["c"])["n"], "v": R_.nb(g["pa"]) + "\u00a0%", "lo": R_.cote_eq(s, s, g["c"])["lo"], "o": ["p", s, str(g["id"])]}, **({"ph": g["ph"]} if g.get("ph") else {})) for i, g in enumerate(L[:5], 1)]; a = L[0]
     return R_.R("Le meilleur gardien de %s au %% d'arrêts : %s, avec %s\u00a0%%." % (R_.NOM[s], a["n"], R_.nb(a["pa"])), d=["Le % d'arrêts : sur 100 tirs cadrés, combien le gardien en arrête."], R=G, s=["Le gardien %s ce soir" % R_.de(R_.cote_eq(s, s, a["c"])), "La meilleure défense"])
 def restants(R_, Q):
@@ -247,7 +247,7 @@ def _du_soir(R_, S, Q):
         M = R_._suivant(S, Q["lg"])
         if M: d = R_.jour._jour(M["t"]); j = dict(j, a=d, b=d); L = f(j)
     return L, j
-_POIDS = {"ucl": 1.2, "liga": .95, "sa": .95, "bl": .95, "uel": .8, "uecl": .7, "khl": .7, "liiga": .6, "cdf": .6}
+_POIDS = {"ucl": 1.2, "liga": .95, "sa": .95, "bl": .95, "uel": .8, "uecl": .7, "khl": .7, "liiga": .6, "magnus": .7, "cdf": .6}
 def affiches(R_, Q, lg):
     """« Quel match regarder ce soir ? » : deux equipes fortes, un match serre, des buts."""
     S = R_._sports(Q, lg); L, j = _du_soir(R_, S, Q); L = [M for M in L if M["A"].get("p") is not None and M["B"].get("p") is not None]; T = Q["T"]
@@ -278,7 +278,7 @@ def fatigue(R_, Q, lg):
 def absents(R_, Q, lg):
     """« La liste des blesses » : les absents qui comptent, dans les matchs du soir."""
     S = R_._sports(Q, lg); L, j = _du_soir(R_, S, Q); P = R_._mem(("poids", id(R_.jour._I["L"])), 3600, lambda: {k: (float(z[10] or 0), z[4]) for z in R_.jour._I["L"] or [] if z[3] == "p" for k in ((z[1], z[4]), (z[1], R_.jour.nu(z[5]), str(z[11] if len(z) > 11 else "")))}); V = []; vu = set()
-    if S == ["khl"]: return R_.R("La KHL n'annonce pas ses blessés.", d=["Le site le voit seulement quand un joueur manque plusieurs matchs."])
+    if S in (["khl"], ["magnus"]): return R_.R("La %s n'annonce pas ses blessés." % R_.NOM[S[0]], d=["Le site le voit seulement quand un joueur manque plusieurs matchs."])
     for M in L[:40]:
         for T in (M["A"], M["B"]):
             for b in R_._absents(M["s"], M["lg"], T["c"], M):
@@ -498,7 +498,7 @@ def avant(Q, lg, R_):
 _NEUTRES = set("""parle parler parles dis dire dit moi toi penses pense penser avis info infos information informations savoir sais connais connait vaut coup bon bonne bien interessant interessante jouable valable faut mettre met mets prendre prends jouer joue jouent
     pari parier parie miser mise sur ce soir cette nuit demain aujourd hui match matchs contre face va vont peut chances chance pourcent pourcentage prono pronostic pronos analyse analyser donne donner montre montrer cherche voir veux voudrais aimerais svp stp plait merci salut bonjour bonsoir slt alors sinon juste
     joueur joueurs equipe equipes club situation cas niveau tout toutes toutes truc chose genre question sens crois croire estime idee idees conseille conseil conseilles tente tenter risque risquee risquer sera serait etre est sont fait faire comment quoi combien quel quelle probabilite proba probable possible resume resumer rapidement vite svp hein bref
-    actuel actuelle actuellement encore toujours vraiment surtout plutot aussi meme deja bientot saison forme stats serie bilan attendre attend attendu espere esperer mieux meilleur ok oui non pourquoi raison jeu sport hockey foot basket nhl nba khl liiga ligue premier premiere retour pres loin hockeyeur footballeur basketteur mec gars""".split())
+    actuel actuelle actuellement encore toujours vraiment surtout plutot aussi meme deja bientot saison forme stats serie bilan attendre attend attendu espere esperer mieux meilleur ok oui non pourquoi raison jeu sport hockey foot basket nhl nba khl liiga magnus ligue premier premiere retour pres loin hockeyeur footballeur basketteur mec gars""".split())
 def a_cote(Q):
     """Les mots de la question que rien n'a compris. S'il y en a, la reponse « par defaut » (le prochain match) serait a cote."""
     from questions import RX, VIDE, nombre

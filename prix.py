@@ -59,7 +59,7 @@ function pxMaj(f){var d=document.querySelector('#feu .px'),T,v,e,i;if(!d)return;
 i=document.getElementById('pxco');if(i){if(f||i!==document.activeElement)i.value=pxNb(T.c);i.classList.toggle('l',T.c>=100);}pnGain();pnBar();}
 
 /* ---------- quels paris paient le mieux ? ---------- */
-/* P.rt : la moyenne de toutes les vraies cotes du soir (serveur). Rien en KHL et en Liiga : pas de vraies cotes de joueurs */
+/* P.rt : la moyenne de toutes les vraies cotes du soir (serveur). Rien en KHL, en Liiga et en Ligue Magnus : pas de vraies cotes de joueurs */
 function pxR(P){var R=P&&P.ok&&P.rt;return R&&R.L&&R.L.length>1?R:null;}
 function pxNom(k){return (LG==='tennis'&&!XF?{v:'La victoire',t1:'Au moins un set',t0:'Sans perdre un set',tu:'Le 1er set',td:'Un set décisif',tn:'Pas de set décisif',g:'Plus de jeux',h:'Moins de jeux'}:XF?{b:'Un but',a:'Une passe',d:'But ou passe','2':'2 buts ou +',v:'Le résultat'}:(LG==='nba'?{p:'Points',b:'Rebonds',a:'Passes','2':'À 3 points',v:'La victoire'}:{b:'Un but',a:'Une passe',p:'Un point','2':'2 points ou +',v:'La victoire'}))[k]||k;}
 function pxOu(P){return prSoir(P)+(XF?' au foot':LG==='tennis'?' au tennis':' en '+(LG==='nhl'?'NHL':esc(ligNom())));}

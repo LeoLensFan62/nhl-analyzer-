@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""KHL et Liiga : l'analyse d'un match avec le nouveau calcul (chance de gagner, chances de chaque joueur, pepites, explications).
+"""KHL, Liiga et Ligue Magnus : l'analyse d'un match avec le nouveau calcul (chance de gagner, chances de chaque joueur, pepites, explications).
 Le resultat a la meme forme que l'analyse NHL (nhl_match.py) : la page, les pronos et le suivi le lisent pareil."""
 import copy, math
 import kl_calcul as K
@@ -44,9 +44,9 @@ def _autre(x):
 # pepites : petite moyenne de saison, mais chance nettement plus haute ce soir (memes regles que la NHL)
 PEP_B={0:(5.0,20.0),1:(8.0,25.0),2:(12.0,35.0)}; PEP_X,PEP_P=1.25,3.0
 PEP_L={"tal":"mieux que ses stats de la saison","role":"joue plus que d'habitude","eq":"son équipe marque beaucoup","def":"défense adverse perméable","dom":"à domicile","fat":"adversaire fatigué"}
-PEP_LI=dict(PEP_L,role="joue dans une meilleure ligne que d'habitude")
+PEP_LI=dict(PEP_L,role="joue dans une meilleure ligne que d'habitude"); PEP_LM=dict(PEP_L,role="très présent sur les buts de ses derniers matchs")
 def pepites(L,lg="khl"):
-    out={}; M=PEP_LI if lg=="liiga" else PEP_L
+    out={}; M={"liiga":PEP_LI,"magnus":PEP_LM}.get(lg,PEP_L)
     for i,(nom,c) in enumerate((("but","b"),("passe","a"),("point","p"))):
         top={x["id"] for x in sorted(L,key=lambda x:-x["x"][i])[:4]}; lo,hi=PEP_B[i]; best=None
         for x in L:
@@ -78,15 +78,15 @@ def analyse(E,dom,ext,hid,aid,jour,an=None,rd=None,re=None,noms=None,off=None,sc
             for l in H[::-1]:
                 if p in l: break
                 mq+=1
-            X.append({"id":p,"nom":(N.get(p) or (None,))[0] or (j or {}).get("nom") or "?","D":D,"pj":pj,"lb":lb,"la":la,"e":e,"ro":ro,"mq":mq,"of":bool(of),"ech":bool(j and j["t"]!=T[t]),"mj":j["s"][0] if j else 0,"f":E.force(p) if not of or E.lg=="khl" else 10.-(of[p][1] or 9)})
+            X.append({"id":p,"nom":(N.get(p) or (None,))[0] or (j or {}).get("nom") or "?","D":D,"pj":pj,"lb":lb,"la":la,"e":e,"ro":ro,"mq":mq,"of":bool(of),"ech":bool(j and j["t"]!=T[t]),"mj":j["s"][0] if j else 0,"f":E.force(p) if not of or E.lg!="liiga" else 10.-(of[p][1] or 9)})
         fb_,fa_=E.partage(C[t],[(x["pj"],x["lb"],x["la"]) for x in X],None if of or not H else sum(map(len,H))/len(H))      # Liiga : les joueurs, additionnes, collent a leur equipe
         if (fb_,fa_)!=(1.,1.):
             for x in X: x["lb"]*=fb_; x["la"]*=fa_; k_,b_,a_=x["e"][0]; x["e"][0]=(k_,b_*fb_,a_*fa_)
         g=lambda D,n: sorted([x for x in X if x["D"]==D][:n],key=lambda x:-x["f"]); fw,df=(g(0,14),g(1,8)) if of else (g(0,12),g(1,6))      # composition officielle (Liiga : jusqu'a 22 joueurs) : on les montre tous
         if len(fw)+len(df)<15: return None
         li=lambda x,i,n: (min(n,int(x["ro"][0]))-1) if E.lg=="liiga" and x["ro"][0] else min(i,n-1)
-        for i,x in enumerate(fw): x["poste"]="Att, "+TRIO[li(x,i//3,4)]
-        for i,x in enumerate(df): x["poste"]="Def, "+PAIRE[li(x,i//2,3)]
+        for i,x in enumerate(fw): x["poste"]="Att, "+TRIO[li(x,i//3,4)] if E.lg!="magnus" else "Att"      # la Ligue Magnus ne publie pas les lignes : on ne les invente pas
+        for i,x in enumerate(df): x["poste"]="Def, "+PAIRE[li(x,i//2,3)] if E.lg!="magnus" else "Def"
         S[t]=(fw+df,X)
         vus={x["id"] for x in X}; choisis={x["id"] for x in fw+df}; A=[x for x in X if x["id"] not in choisis]
         for p,z in N.items():      # dans l'effectif, mais pas vu recemment

@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 H = {}; _X = {"c": None, "a": None, "repli": True, "effort": True, "pause": 0.0}; _L = threading.Lock(); _S = threading.Semaphore(3); _M = {}; _R = {}
 ENTETE = "server-side-fallback-2026-07-01"          # si le modele refuse une question sans raison, un autre prend le relais dans le meme appel
 
-SYSTEME = """Tu aides les visiteurs de PépiStat, un site français de statistiques et de pronostics sur le hockey (NHL, KHL, Liiga), le basket (NBA) et le foot.
+SYSTEME = """Tu aides les visiteurs de PépiStat, un site français de statistiques et de pronostics sur le hockey (NHL, Ligue Magnus, KHL, Liiga), le basket (NBA), le tennis et le foot.
 Le site calcule la chance de chaque pari, en %. Une pépite est un joueur dont le % est petit mais qui a une vraie occasion ce soir. Un ticket réunit plusieurs paris : ils doivent tous passer.
 
 Comment tu réponds :

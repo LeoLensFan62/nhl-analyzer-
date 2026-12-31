@@ -19,7 +19,7 @@ import rdv, veille
 
 MAX_FAV = 30; MAX_TEL = 400
 NUIT = (0, 8)          # de minuit a 8 h : silence (sauf si la personne veut etre reveillee), puis un resume le matin
-LIGUES = {"nhl", "khl", "liiga", "nba", "tennis"}
+LIGUES = {"nhl", "khl", "liiga", "magnus", "nba", "tennis"}
 H = {}                 # outils donnes par serveur.py (voir init)
 CONTACT = (os.environ.get("ALERTES_CONTACT") or os.environ.get("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")      # adresse publique du site, donnee a Apple seulement (iPhone) : il l'exige ; vide = pas d'alertes sur iPhone
 if not CONTACT.startswith(("https://", "mailto:")): CONTACT = ""
@@ -362,7 +362,7 @@ function faBtn(id,n,eq,lg){if(!id||!n)return '';var f={s:FAS,lg:String(lg),id:St
 return '<button class="fa-b'+(on?' on':'')+'" data-fa="'+esc(k)+'" aria-pressed="'+(on?'true':'false')+'">'+FASV+'<span>'+(on?'Dans mes joueurs':'Suivre ce joueur')+'</span></button>';}
 function faEq(f){if(f.s!==FAS)return f.s==='f'?'foot':(f.lg==='tennis'?'':f.eq);return f.lg==='tennis'?'':FAS==='f'?(typeof tn==='function'?tn(f.eq):''):f.eq;}
 function faInfo(f){if(f.s!=='h'||FAS!=='h'||f.lg!==LG)return '';var r=null;try{r=chFind(LG==='nhl'?S:K,f.id);}catch(e){}if(!r)return '';var j=r.jour?dlabel(r.jour):'ce soir';if(LG==='tennis')return (r.jour?j:'aujourd’hui')+' '+(r.a.heure||'')+' contre '+withLg('tennis',function(){return vCourt(r.opp);})+(r.p.v!=null?' : '+r.p.v+' % de gagner':'');return j+' '+(r.a.heure||'')+' contre '+r.opp+(LG==='nba'?(r.p.sl&&r.p.point!=null?' : '+r.p.point+' % '+VKP['p'+r.p.sl[2]]:''):(r.p.but!=null?' : '+r.p.but+' % de marquer':''));}
-function faLg(f){return f.s==='f'?'Foot':({nhl:'NHL',khl:'KHL',liiga:'Liiga',nba:'NBA',tennis:'Tennis'}[f.lg]||'Hockey');}
+function faLg(f){return f.s==='f'?'Foot':({nhl:'NHL',khl:'KHL',liiga:'Liiga',magnus:'Ligue Magnus',nba:'NBA',tennis:'Tennis'}[f.lg]||'Hockey');}
 function faRe(){if(NV.v==='mes'||NV.v==='ticket'||NV.v==='rdv')prRe();}
 /* la carte de l'accueil */
 function faAcc(h){return FA.L.length?faHtml()+h:h+faHtml();}
@@ -415,7 +415,7 @@ window.addEventListener('storage',function(e){if(e.key==='favoris'||e.key==='ale
 /* aller sur la fiche d'un joueur (accueil, ou en touchant une alerte) */
 function faVa(s,lg,id){if(s!==FAS){location.href=(s==='f'?'/foot/':'/')+'#j='+lg+'-'+id;return;}navGo(lg,s==='h'&&lg==='nhl'?'fiches':'joueurs','p',id);}
 function faHash(){if(jrLien())return;var t=/^#t=([\w-]{0,24})$/.exec(location.hash);if(t){try{history.replaceState(history.state,'',location.pathname);}catch(e){}pnMontre(t[1]);return;}
-var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{history.replaceState(history.state,'',location.pathname);}catch(e){}if(FAS==='h'&&['nhl','khl','liiga','nba','tennis'].indexOf(m[1])<0)return;faVa(FAS,m[1],m[2]);}
+var m=/^#j=([a-z0-9]{2,8})-(\d{1,14})$/.exec(location.hash);if(!m)return;try{history.replaceState(history.state,'',location.pathname);}catch(e){}if(FAS==='h'&&['nhl','khl','liiga','magnus','nba','tennis'].indexOf(m[1])<0)return;faVa(FAS,m[1],m[2]);}
 window.addEventListener('hashchange',faHash);window.addEventListener('load',function(){setTimeout(faHash,60);});
 faDeb();
 '''

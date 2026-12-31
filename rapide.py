@@ -112,12 +112,14 @@ except Exception:
 DOS = os.path.join(tempfile.gettempdir(), "vignettes")
 UA = "Mozilla/5.0 (compatible; HockeyAnalyzer/1.0)"
 ACTIF = (os.environ.get("VIGNETTES") or "1") != "0"
+LOGOS_M = {}          # Ligue Magnus : numero du club -> adresse du logo sur liguemagnus.com (rempli par magnus.py)
 LIIGA = {}            # numero de la photo -> adresse complete (rempli par serveur.py : seulement les joueurs connus)
 # nom : (forme du numero, adresse d'origine, adresse montree en attendant, largeur, extension acceptee)
 SRC = {
     "nhle.com": (r"8\d{6}", lambda i: "https://assets.nhle.com/mugs/nhl/latest/%s.png" % i, None, 336),
     "actionshots": (r"8\d{6}", lambda i: "https://assets.nhle.com/mugs/actionshots/1296x729/%s.jpg" % i, None, 960),
     "liiga": (r"\d{4,12}", lambda i: LIIGA.get(i), None, 336),
+    "magnus": (r"\d{2,5}", lambda i: LOGOS_M.get(i), None, 240),
     "espn.fc": (r"\d{1,7}", lambda i: "https://a.espncdn.com/i/teamlogos/soccer/500/%s.png" % i,
              lambda i: "https://a.espncdn.com/combiner/i?img=/i/teamlogos/soccer/500/%s.png&w=240&h=240" % i, 240),
     "espn.nba": (r"\d{1,12}", lambda i: "https://a.espncdn.com/i/headshots/nba/players/full/%s.png" % i,
@@ -340,6 +342,7 @@ function vig(u){var m;if(!u||VIGN)return u;u=String(u);
 if((m=/^https:\/\/assets\.nhle\.com\/mugs\/nhl\/(?:latest|\d{8}\/[A-Z]{3})\/(8\d{6})\.png$/.exec(u)))m='nhle.com/'+m[1];
 else if((m=/^https:\/\/assets\.nhle\.com\/mugs\/actionshots\/1296x729\/(8\d{6})\.jpg$/.exec(u)))m='actionshots/'+m[1];
 else if((m=/^https:\/\/liiga-backend-prod\.s3\.[^\/]+\/.+\/(\d{4,12})\.png$/.exec(u)))m='liiga/'+m[1];
+else if((m=/^https:\/\/liguemagnus\.com\/[^?#]+\.png#(\d{2,5})$/.exec(u)))m='magnus/'+m[1];
 else if((m=/^https:\/\/a\.espncdn\.com\/i\/teamlogos\/soccer\/500\/(\d{1,7})\.png$/.exec(u)))m='espn.fc/'+m[1];
 else if((m=/^https:\/\/a\.espncdn\.com\/i\/headshots\/nba\/players\/full\/(\d{1,12})\.png$/.exec(u)))m='espn.nba/'+m[1];
 if(!m)return u;m='/vig/'+m+'.webp';VIGO[m]=u;return m;}

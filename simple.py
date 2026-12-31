@@ -101,7 +101,7 @@ var SMF={tal:['Meilleur que ses chiffres de la saison','Un peu moins fort que se
 gar:['Le gardien en face laisse passer des tirs','Le gardien en face est solide'],dom:['Joue à domicile','Joue chez l’adversaire'],fat:['L’équipe en face est fatiguée','Son équipe est fatiguée'],ser:['Match de séries','Séries : on marque un peu moins'],
 pp:['Fort quand un adversaire est puni','L’équipe en face résiste bien quand elle est punie'],forme:['En forme en ce moment','Moins bien en ce moment'],mq:['Revient après des matchs manqués','Revient après des matchs manqués'],bl:['Blessure','Blessure'],
 ligne:['Bien placé dans son équipe','Joue avec les remplaçants'],sit:['Match favorable','Match difficile'],hist:['Fait souvent mieux que prévu','Fait souvent moins bien que prévu'],niv:['Petit réglage du site','Petit réglage du site'],auto:['Petit réglage du site','Petit réglage du site']};
-function smFx(k,v){return (SMF[k]||[])[v>0?0:1]||'';}
+function smFx(k,v){if(k==='role'&&typeof LG!=='undefined'&&LG==='magnus')return v>0?'Souvent là quand son équipe marque':'Moins là quand son équipe marque';return (SMF[k]||[])[v>0?0:1]||'';}
 
 /* les titres des groupes de « Tous les paris » */
 function smSec(k){return SMS[k];}
