@@ -15,8 +15,8 @@ from datetime import datetime, timedelta
 
 import veille
 
-SPORTS = ("nhl", "khl", "liiga", "nba", "foot")
-EN = {"nhl": "En NHL", "khl": "En KHL", "liiga": "En Liiga", "nba": "En NBA", "foot": "Au foot"}
+SPORTS = ("nhl", "khl", "liiga", "nba", "tennis", "foot")
+EN = {"nhl": "En NHL", "khl": "En KHL", "liiga": "En Liiga", "nba": "En NBA", "tennis": "Au tennis", "foot": "Au foot"}
 HEURES = (12, 23); DEFAUT = 19                          # l'heure du message : de midi a 23 h
 RETARD, PATIENCE = 2 * 3600, 20 * 60                    # site arrete a l'heure dite : le message part encore pendant 2 h ; un sport pas encore lu est attendu 20 minutes
 MATIN, FORCE, MATIN_FIN = (8, 30), (10, 15), (10, 30)   # le matin : des que tous les resultats sont la ; a 10 h 15, avec ceux qui sont connus
@@ -55,9 +55,11 @@ _NBA = {"p": ("point", "points", "a marqué"), "b": ("rebond", "rebonds", "a pri
 def _nba(k): return (int(k[1:]),) + _NBA[k[0]] if k[:1] in _NBA and k[1:].isdigit() else None
 def mot(s, k):
     """« au moins un point ». Vide : ce n'est pas un pari simple sur un joueur."""
+    if s == "tennis": return veille.H["ten"].mot(k)
     if s == "nba": z = _nba(k); return "" if not z else "%d %s ou plus" % (z[0], z[2] if z[0] > 1 else z[1])
     return _MOT["f" if s == "foot" else "h"].get(k, "")
 def fait(s, k):
+    if s == "tennis": return veille.H["ten"].fait(k)
     if s == "nba": z = _nba(k); return "est passé" if not z else "%s %d %s ou plus" % (z[3], z[0], z[2] if z[0] > 1 else z[1])
     return _FAIT["f" if s == "foot" else "h"].get(k, "est passé")
 def _maj(t): return t[:1].upper() + t[1:]
@@ -65,6 +67,7 @@ def _et(L): return L[0] if len(L) == 1 else ", ".join(L[:-1]) + " et " + L[-1]
 def _pc(x): return "%d\u00a0%%" % max(1, min(99, round(float(x.get("pe") or 0))))
 def _cote(c): return ("%.2f" % c if c < 100 else "%d" % round(c)).replace(".", ",")
 def _nom(x): return veille._court(dict(x, pid=str(x["pid"]), A=x.get("A") or "", B=x.get("B") or ""))[:30]
+def _seul(s, pid): pid = str(pid or ""); return (pid[3:] if s == "tennis" and pid[:3] == "eq:" else pid).isdigit()          # au tennis, un joueur est ecrit « eq:numero »
 def _ligne(s, d, mid, pid, k): return {"lg": s, "d": str(d), "mid": str(mid), "pid": str(pid), "k": str(k)}
 
 # ---------------- l'heure ----------------
@@ -94,14 +97,14 @@ def _paris(s, now):
     for D in H["pronos"](s) or []:
         for S in D.get("sec") or []:
             for x in S.get("p") or []:
-                if not isinstance(x, dict) or not str(x.get("pid") or "").isdigit() or not str(x.get("mid") or "").isdigit() or not mot(s, str(x.get("k"))): continue
+                if not isinstance(x, dict) or not _seul(s, x.get("pid")) or not str(x.get("mid") or "").isdigit() or not mot(s, str(x.get("k"))): continue
                 u = H["sec"](x.get("utc")) or 0
                 if now + 60 < u <= now + 86400: V.append((u, S.get("k") == "pep", x, D))
     return V
 
 def _suite(s, now):
     """Les pronos sont encore ceux d'aujourd'hui (matchs commences) : les matchs de demain, avec le % de leur page."""
-    if R is None or s == "foot": return None
+    if R is None or s in ("foot", "tennis"): return None
     import mieux
     MM = [M for M in R.matchs(s) if now + 60 < M["t"] <= now + 86400 and R.ouverts(M)]
     if not MM: return None
@@ -157,7 +160,7 @@ def soir(rs, now=None, fin=False):
 # ---------------- le matin ----------------
 def _pepites(s, d):
     """Les pepites des pronos de ce jour-la : [(pari, resultat)]. Le resultat : g, p, r (n'a pas joue) ou "" (pas encore connu)."""
-    D = H["garde"](s, d) or {}; L = [x for S in D.get("sec") or [] if S.get("k") == "pep" for x in S.get("p") or [] if isinstance(x, dict) and str(x.get("pid") or "").isdigit()]
+    D = H["garde"](s, d) or {}; L = [x for S in D.get("sec") or [] if S.get("k") == "pep" for x in S.get("p") or [] if isinstance(x, dict) and _seul(s, x.get("pid"))]
     M = [x for x in L if x.get("r") not in ("g", "p", "r")]; r = dict(zip(map(id, M), H["res"]([_ligne(s, d, x["mid"], x["pid"], x["k"]) for x in M]) or [])) if M else {}
     return [(x, x["r"] if x.get("r") in ("g", "p", "r") else r.get(id(x)) or "") for x in L]
 
@@ -216,9 +219,9 @@ def exemple(L):
 # ---------------- cote page (hockey et foot) ----------------
 JS = r"""
 /* ===== le rendez-vous du soir : deux messages par jour, a l'heure choisie ===== */
-var RV={e:null,k:'',t:0,m:''},RVS=[['nhl','NHL'],['khl','KHL'],['liiga','Liiga'],['nba','NBA'],['foot','Foot']];
+var RV={e:null,k:'',t:0,m:''},RVS=[['nhl','NHL'],['khl','KHL'],['liiga','Liiga'],['nba','NBA'],['tennis','Tennis'],['foot','Foot']];
 /* les reglages ; sans choix : le sport regarde en dernier */
-function rvOpt(o){var h=parseInt(o.rh,10),N=['nhl','khl','liiga','nba','foot'],L=Array.isArray(o.rs)?N.filter(function(s){return o.rs.indexOf(s)>=0;}):[],d='';if(!L.length){try{d=localStorage.getItem('lg');}catch(e){}L=[FAS==='f'?'foot':(N.indexOf(d)>=0?d:'nhl')];}return {rv:o.rv===1?1:0,rh:h>=12&&h<=23?h:19,rs:L};}
+function rvOpt(o){var h=parseInt(o.rh,10),N=['nhl','khl','liiga','nba','tennis','foot'],L=Array.isArray(o.rs)?N.filter(function(s){return o.rs.indexOf(s)>=0;}):[],d='';if(!L.length){try{d=localStorage.getItem('lg');}catch(e){}L=[FAS==='f'?'foot':(N.indexOf(d)>=0?d:'nhl')];}return {rv:o.rv===1?1:0,rh:h>=12&&h<=23?h:19,rs:L};}
 function rvOn(){return !!FA.on&&FA.opt.rv===1;}
 /* les deux messages, avec les vrais chiffres du moment */
 function rvLit(){var k=FA.opt.rs.join();if(RV.k===k&&Date.now()-RV.t<300000)return;RV.k=k;RV.t=Date.now();api('/api/alertes',{q:'rv',rs:FA.opt.rs}).then(function(d){if(RV.k!==k)return;RV.e=d&&d.ok?d:{};if(d&&d.att)RV.t=Date.now()-285000;faRe();}).catch(function(){if(RV.k===k)RV.t=Date.now()-285000;});}

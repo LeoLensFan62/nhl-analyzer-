@@ -25,10 +25,11 @@ TTL = 60
 PAR_MATCH, TETE, MATCHS = 3, 16, 14      # joueurs par match ; les meilleurs de tous ; matchs de foot calcules, au plus
 PLAFOND, COTE = 86, 1.12                 # au-dela de ce %, ou sous cette cote, le pari ne rapporte presque rien
 HOCKEY = ("nhl", "khl", "liiga")
-PARI = re.compile(r"^(?:[abdpv2n]|dc|[bap2]\d{1,2})$")
+PARI = re.compile(r"^(?:[abdpv2n]|dc|[bap2]\d{1,2}|t[01udn]|[gh]\d{1,2}\.5)$")
+TEN = None             # tennis_pronos.py
 
-def init(r):
-    global R; R = r
+def init(r, ten=None):
+    global R, TEN; R = r; TEN = ten
 
 def genres(s, k):
     """Le meme pari d'abord, puis un pari plus facile s'il n'y a pas assez de monde. NBA : le meme palier, puis celui que le site choisit pour chaque joueur."""
@@ -73,10 +74,19 @@ def liste(lg, d, k):
             vus.add(q); L.append(dict({c: x[c] for c in GARDE}, z=min(z, 1)))
     return L
 
+def _tennis(d, k):
+    """Le tennis : un pari par match, celui du joueur qui a le plus de chances."""
+    L = []; n = {}
+    for z, a, pid, g, p, c, ub in TEN.meilleurs(d, k) if TEN is not None else []:
+        if p > PLAFOND or c < COTE or n.get(z, 0) >= TETE: continue
+        x = R.H["pari"](["tennis", a["night"], a["id"], pid, g, max(1, min(99, R.tickets.ent(p))), c, ub])
+        if x: n[z] = n.get(z, 0) + 1; L.append(dict({q: x.get(q) for q in GARDE}, z=z))
+    return L
+
 def payload(lg, d, k):
     lg, d, k = str(lg or "").lower(), str(d or ""), str(k or "")
     if R is None or not re.match(r"^[a-z0-9]{2,8}$", lg) or not re.match(r"^20\d\d-\d\d-\d\d$", d) or not PARI.match(k): return {"ok": False}
-    s = lg if lg in HOCKEY or lg == "nba" else "foot"
+    s = lg if lg in HOCKEY or lg in ("nba", "tennis") else "foot"
     try: j = (date.fromisoformat(d) - date.today()).days
     except ValueError: return {"ok": False}
     if not -2 <= j <= 15 or (s == "foot" and (R._foot() is None or lg not in R._foot().E)): return {"ok": False}
@@ -85,7 +95,7 @@ def payload(lg, d, k):
     with _lk:
         z = _C.get(c)
         if z and time.time() - z[0] < TTL: return {"ok": True, "L": z[1]}
-        L = liste(lg, d, k); _C[c] = (time.time(), L)
+        L = _tennis(d, k) if s == "tennis" else liste(lg, d, k); _C[c] = (time.time(), L)
         if len(_C) > 120:
             for x in sorted(_C, key=lambda x: _C[x][0])[:60]: _C.pop(x, None)
     return {"ok": True, "L": L}

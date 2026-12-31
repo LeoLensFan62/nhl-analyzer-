@@ -22,7 +22,7 @@ _RT = {"t": 0.0, "i": 0}
 def init(**k): H.update(k)
 
 def _cle(x): return (x["lg"], x["d"], x["mid"], x["pid"], x["k"])
-def _lg(lg): return lg if lg in HOCKEY or lg == "nba" else "foot"
+def _lg(lg): return lg if lg in HOCKEY or lg in ("nba", "tennis") else "foot"
 def _nb(v, a, b, d):
     try: v = float(v)
     except (TypeError, ValueError): return d
@@ -30,6 +30,7 @@ def _nb(v, a, b, d):
 def _court(x):
     """Marner, van Riemsdyk, Canadiens : le nom court d'un joueur ou d'une equipe."""
     n = x["n"]
+    if x["pid"] == "eq:N" and x["lg"] == "tennis": return n
     if x["pid"][:3] == "eq:": return next((c for c in (x["A"], x["B"]) if c and c in n), n) if x["k"] != "n" else "Match nul"
     return (n.split() or ["?"])[0] if x["lg"] == "khl" else n.split(" ", 1)[-1]
 
@@ -60,6 +61,7 @@ def _direct(x, m):
     """« g » passe, « p » rate (equipes seulement), "" pas encore, None si le match n'est pas lu. Et ce qui s'est passe."""
     if not m: return None, ""
     p, k = x["pid"], x["k"]
+    if x["lg"] == "tennis": return H["ten"].decide(x)
     if p[:3] == "eq:":
         w = m.get("gagne")
         if not m.get("fin") or not w: return "", ""
@@ -87,6 +89,7 @@ def _officiel(tels, MM):
 _NON = {"h": {"b": "n'a pas marqué", "a": "n'a pas fait de passe", "p": "n'a pas fait de point", "2": "n'a pas fait 2 points", "v": "n'a pas gagné"},
         "f": {"b": "n'a pas marqué", "a": "n'a pas fait de passe décisive", "d": "n'a ni marqué ni fait de passe", "2": "n'a pas marqué 2 buts", "v": "n'a pas gagné", "dc": "a perdu", "n": "n'a pas eu lieu"}}
 def _non(x):
+    if x["lg"] == "tennis": return x["n"] + " " + H["ten"].non(x["k"])
     if x["lg"] != "nba": return x["n"] + " " + _NON["h" if x["lg"] in HOCKEY else "f"].get(x["k"], "n'est pas passé")
     if x["k"] == "v": return x["n"] + " n'a pas gagné"
     n = int(x["k"][1:]); return "%s n'a pas %s %d %s" % ((x["n"],) + {"p": ("marqué", n, "points"), "b": ("pris", n, "rebonds"), "a": ("fait", n, "passes"), "2": ("mis", n, "paniers à 3 points")}[x["k"][0]])
@@ -116,13 +119,13 @@ def _un(t, N, matin):
     if S["fin"] == "g":
         d = (_et([x["n"] for x in N["g"]]) + (" : " + f["f"][0].lower() + f["f"][1:] if f and len(N["g"]) == 1 else " aussi") + ". ") if N["g"] and not matin and len(t["L"]) > 1 else (f["n"] + " : " + f["f"][0].lower() + f["f"][1:] + ". " if f and len(t["L"]) == 1 else "")
         return (nuit + "ticket passé !" if nuit else "Ticket passé !"), d + ("" if len(t["L"]) == 1 else sur + ". ") + (_gain(t, S["r"]) or _et([x["n"] for x in S["r"]]) + " : remboursé.")
-    if S["fin"] == "r": return "Ticket remboursé", ("Personne n'a joué" if len(t["L"]) > 1 else t["L"][0]["n"] + " n'a pas joué") + " : ta mise est rendue."
+    if S["fin"] == "r": return "Ticket remboursé", ("Match pas joué ou arrêté" if all(x["lg"] == "tennis" for x in t["L"]) else "Personne n'a joué" if len(t["L"]) > 1 else t["L"][0]["n"] + " n'a pas joué") + " : ta mise est rendue."
     if N["g"]:
         q = _et([x["n"] for x in N["g"]])
         if matin: return nuit + sur, q + (" : c'est bon. " if q[-5:] == "paris" else ", c'est bon. ") + _manque(S["reste"])
         return (q + " passés" if q[-5:] == "paris" else q + ", c'est bon") + " : " + sur, (f["f"] + ". " if f and len(N["g"]) == 1 else "") + _manque(S["reste"]) + (" " + f["x"] if f and f.get("x") else "")
     if N["non"]: return _et([x["n"] for x in N["non"]]) + " : finalement non", "Le but ou la passe a été retiré, ou donné à un autre joueur. " + sur + "."
-    if N["r"]: return _et([x["n"] for x in N["r"]]) + (" n'a pas joué" if len(N["r"]) == 1 else " n'ont pas joué"), ("Pari remboursé. " if len(N["r"]) == 1 else "Paris remboursés. ") + _manque(S["reste"])
+    if N["r"]: return _et([x["n"] for x in N["r"]]) + (" : match pas joué ou arrêté" if all(x["lg"] == "tennis" for x in N["r"]) else " n'a pas joué" if len(N["r"]) == 1 else " n'ont pas joué"), ("Pari remboursé. " if len(N["r"]) == 1 else "Paris remboursés. ") + _manque(S["reste"])
     return "", ""
 
 def _plusieurs(C, matin):

@@ -27,8 +27,9 @@ R = None               # reponses.py : les matchs, le direct et les % deja calcu
 HOCKEY = ("nhl", "khl", "liiga")
 _G = {}                # match -> (heure, ses moments)
 
-def init(r):
-    global R; R = r
+TEN = None             # tennis_pronos.py
+def init(r, ten=None):
+    global R, TEN; R = r; TEN = ten
 
 # ---------------- la part de ses chances qui reste (la table de panier.py, pour n'en avoir qu'une) ----------------
 def _nombres(t): return json.loads(re.sub(r"(?<![\d.])\.(\d)", r"0.\1", t))
@@ -214,10 +215,13 @@ def direct(b):
     if R is None: return {"ok": False}
     for x in (b.get("k") if isinstance(b.get("k"), list) else [])[:80]:
         z = str(x)[:110].split("|")
-        if len(z) != 6 or not re.match(r"^[a-z0-9]{2,8}$", z[0]) or not re.match(r"^[\w:\-]{1,24}$", z[3]) or not re.match(r"^[a-z0-9]{1,4}$", z[4]): continue
+        if len(z) != 6 or not re.match(r"^[a-z0-9]{2,8}$", z[0]) or not re.match(r"^[\w:\-]{1,24}$", z[3]) or not re.match(r"^[a-z0-9.]{1,5}$", z[4]): continue
         try: p0 = max(.5, min(99.0, float(z[5])))
         except ValueError: continue
         try:
+            if z[0] == "tennis":
+                if TEN is not None and TEN.pid_ok(z[3], z[4]): out["|".join(z[:5])] = TEN.en_jeu(z[2], z[3], z[4], p0)
+                continue
             M = _match(z[0], z[2], I)
             if M is None: continue
             o = etat(M, z[3], z[4], p0)

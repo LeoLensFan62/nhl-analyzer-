@@ -14,6 +14,15 @@ def virg(k): return str(k)[1:].replace(".", ",")
 def texte(k, bo=3):
     k = str(k); n = 3 if bo == 5 else 2
     return {"v": "gagne le match", "t1": "gagne au moins un set", "t0": "gagne sans perdre un set (%d-0)" % n, "tu": "gagne le 1er set", "td": "il y aura un set décisif", "tn": "pas de set décisif"}.get(k) or ("plus de %s jeux" if k[0] == "g" else "moins de %s jeux") % virg(k)
+def pid_ok(pid, k):
+    """« eq:numero » pour un joueur, « eq:N » pour un pari sur le match."""
+    pid = str(pid); return est(k) and pid[:3] == "eq:" and (pid == "eq:N" if str(k) in ("td", "tn") or KJ.match(str(k)) else pid[3:].isdigit())
+MOT = {"v": "victoire", "t1": "au moins un set", "t0": "victoire sans perdre un set", "tu": "1er set gagné"}
+FAIT = {"v": "a gagné", "t1": "a gagné un set", "t0": "a gagné sans perdre un set", "tu": "a gagné le 1er set"}
+NON = {"v": "n'a pas gagné", "t1": "n'a pas gagné de set", "t0": "a perdu un set", "tu": "n'a pas gagné le 1er set", "td": ": pas de set décisif", "tn": ": il y a eu un set décisif"}
+def mot(k): return MOT.get(str(k), "")
+def fait(k): return FAIT.get(str(k), "est passé")
+def non(k): k = str(k); return NON.get(k) or (": %s de %s jeux" % ("moins" if k[0] == "g" else "plus", virg(k)))
 def _deb(a): return tennis._dt(a.get("utc"))
 def _v(v, d=1): return (("%%.%df" % d) % v).replace(".", ",")
 # ------------------------------------------------------------------ Unibet : une page par match, lue doucement, seulement pour les matchs qui approchent
@@ -214,6 +223,37 @@ def juge(x, r=None):
     if k == "t0": return "g" if r["w"] == i and not a[1 - i] else "p"
     if k in ("td", "tn"): d = min(a) == max(a) - 1; return "g" if d == (k == "td") else "p"
     n = sum(p + q for p, q in S); return "g" if (n > float(k[1:])) == (k[0] == "g") else "p"
+def _direct(mid): return next((g for g in tennis.live() or [] if g["id"] == str(mid)), None)
+def en_jeu(mid, pid, k, p0):
+    """Ou en est un pari, pour « Mon ticket » : e (« » pas commence, L en cours, F fini), p sa chance, r g, p ou r (rembourse)."""
+    x = {"mid": str(mid), "pid": str(pid), "k": str(k)}; j = juge(x)
+    if j: return {"e": "F", "p": 0 if j == "p" else 100, "r": j}
+    g = _direct(mid)
+    if not g or g["etat"] != "LIVE": return {"e": "", "p": p0}
+    j = juge(x, {"s": g["s"], "w": None, "st": "R", "a": g["ext"], "b": g["dom"]})      # comme si le match s'arretait la : un pari deja joue compte
+    if j in ("g", "p"): return {"e": "L", "p": 100 if j == "g" else 0, "r": j}
+    p = TM.pct(g, str(pid)[3:], k, g.get("p")); return {"e": "L", "p": p0 if p is None else max(0.0, min(99.9, p))}
+def _score(g, i=0): return " ".join("%d-%d" % ((s[0], s[1]) if not i else (s[1], s[0])) for s in g.get("s") or [])
+def decide(x):
+    """Pour les alertes des tickets : (« g », « p », « r » ou « », le score)."""
+    j = en_jeu(x["mid"], x["pid"], x["k"], 50); g = _direct(x["mid"]); i = 1 if g and str(x["pid"])[3:] == str(g["dom"]) else 0
+    return j.get("r") or "", "Score : " + _score(g, i) if g and g.get("s") else ""
+def alertes():
+    """Les matchs du jour, pour prevenir ceux qui suivent un joueur : une alerte a la fin de son match."""
+    out = []; E = (tennis._lc["d"] or {}).get("eq") or {}
+    for g in tennis.live() or []:
+        fin = g["etat"] == "FINAL" and g.get("w") is not None; c = (g["ext"], g["dom"]); n = [(E.get(i) or {}).get("nc") or "?" for i in c]; st = {"W": ", forfait", "R": ", abandon"}.get(g.get("st"), "")
+        out.append({"cle": "tennis:" + g["id"], "s": "h", "lg": "tennis", "mid": g["id"], "fin": fin, "gagne": c[g["w"]] if fin else None, "mots": "tennis", "buts": {i: 1 for i in c} if fin else {},
+                    "dit": {i: "a gagné" if q == g["w"] else "a perdu" for q, i in enumerate(c)} if fin else {}, "scores": {i: ("%s contre %s%s." % (_score(g, q) or "Match", n[1 - q], st)) for q, i in enumerate(c)}, "txt": ""})
+    return out
+def meilleurs(d, k):
+    """Pour « Ameliore mon ticket » : les paris les plus probables d'un jour, un par match : [(rang du genre, match, pid, pari, %, cote, vraie cote ?)]."""
+    k = k if k in ("v", "t1", "t0", "tu") else "v"; now = datetime.now(timezone.utc) + timedelta(minutes=1); L = []; T = table() if H.get("ub_on") else {}
+    for z, g in enumerate([k] + ([] if k == "t1" else ["v" if k == "t0" else "t1"])):
+        for a in tennis._tous():
+            if a["night"] != d or not a.get("P") or a.get("et") != "FUT" or not _deb(a) or _deb(a) <= now: continue
+            p, c = max((TM.pct(a, c, g) or 0, c) for c in (a["ext"], a["dom"])); ct = ((T.get(a["id"]) or {}).get("eq:" + c) or {}).get(g); L.append((z, a, "eq:" + c, g, p, ct or H["cote"](p / 100), 1 if ct else 0))
+    return sorted(L, key=lambda x: (x[0], -x[4]))
 def table():
     """Toutes les vraies cotes lues, pour Mon ticket, le juste prix et la barre de recherche : {match: {pari sur un joueur ou « eq:N »: {pari: cote}}}"""
     if U.get("tk") == U["tok"] and "tb" in U: return U["tb"]

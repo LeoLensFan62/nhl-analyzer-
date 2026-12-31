@@ -526,6 +526,7 @@ def connu(d, mid, pid):
     mid, c = str(mid), str(pid)[3:]; h = MEM.M["h"]; E = (_lc["d"] or {}).get("eq") or {}
     if str(pid)[:3] != "eq:" or not MEM.M["ok"]: return None
     a = next((a for a in _tous() if a["id"] == mid), None)
+    bo = a.get("bo") if a else None
     if a: x, y, u, d = a["ext"], a["dom"], a["utc"], a["night"]
     else:
         k = MEM.M["vus"].get(mid)
@@ -534,7 +535,7 @@ def connu(d, mid, pid):
     if c != "N" and c not in (x, y): return None
     def f(i): e = E.get(i) or {}; k = h.ix.get(i); return (e.get("nom") or (h.nom[k] if k is not None else "?"), e.get("cp") or (h.pays[k] if k is not None else ""))
     (A, pa), (B, pb) = f(x), f(y); n, p, i = (_nf(A) + " – " + _nf(B), "", x) if c == "N" else (A, pa, x) if c == x else (B, pb, y)
-    return {"n": n, "eq": i, "sg": p.upper(), "A": _nf(A), "B": _nf(B), "m": d + "|" + x + "@" + y, "h": "" if a and a.get("tb") else _hm(u), "u": u, "lo": DRAP % p if p else "", "co": coul(p), "ph": (H["photo"](i) if c != "N" and H.get("photo") else "") or ""}
+    return {"n": n, "bo": bo, "eq": i, "sg": p.upper(), "A": _nf(A), "B": _nf(B), "m": d + "|" + x + "@" + y, "h": "" if a and a.get("tb") else _hm(u), "u": u, "lo": DRAP % p if p else "", "co": coul(p), "ph": (H["photo"](i) if c != "N" and H.get("photo") else "") or ""}
 def tete(pid, sg, s=0.0):
     """Pour l'image d'un ticket envoye : la photo libre du joueur, sinon son drapeau. b"" : pas encore pret."""
     b = H["octets"](pid) if H.get("octets") else None

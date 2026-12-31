@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 import rapide
 
 H = {}                 # outils donnes par serveur.py : pronos, bilan, pari, sec, fuseau, liste, photos, kv_get, kv_set
-SPORTS = ("nhl", "nba", "foot", "khl", "liiga")
+SPORTS = ("nhl", "nba", "foot", "tennis", "khl", "liiga")
 JOURS = ("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
 _J = {"d": None, "t": 0.0, "lu": 0, "ecrit": 0.0, "tk": ""}
 _lk = threading.Lock()
@@ -37,9 +37,12 @@ def _quand(t, now):
     n = (_jour(t) - _jour(now)).days
     return "" if n <= 0 else ("demain" if n == 1 else JOURS[_jour(t).weekday()])
 
-def _paris(D):
+def _seul(s, pid):
+    """Un pari sur un joueur ? (au tennis, chaque joueur est ecrit comme une equipe : « eq:numero »)"""
+    pid = str(pid or ""); return (pid[3:] if s == "tennis" and pid[:3] == "eq:" else pid).isdigit()
+def _paris(D, s=""):
     """Tous les paris simples sur un joueur, du plus probable au moins probable."""
-    L = [x for s in D.get("sec") or [] for x in s.get("p") or [] if isinstance(x, dict) and str(x.get("pid") or "").isdigit() and str(x.get("mid") or "").isdigit()]
+    L = [x for z in D.get("sec") or [] for x in z.get("p") or [] if isinstance(x, dict) and _seul(s, x.get("pid")) and str(x.get("mid") or "").isdigit()]
     return sorted(L, key=lambda x: -(x.get("pe") or 0))
 
 def _complet(s, D, x):
@@ -54,7 +57,7 @@ def _complet(s, D, x):
 
 def _plus_sur(s, D, now):
     """Le joueur qui a le plus de chances, dans un match pas encore commence. Tous commences : celui du jour, avec son resultat."""
-    L = _paris(D); heure = lambda x: H["sec"](x.get("utc"))
+    L = _paris(D, s); heure = lambda x: H["sec"](x.get("utc"))
     for V in ([x for x in L if heure(x) > now + 60], [x for x in L if 0 < heure(x) <= now + 60 and _jour(heure(x)) == _jour(now)]):
         for x in V[:12]:
             f = _complet(s, D, x)
@@ -178,7 +181,7 @@ def _liste():
     for z in H["liste"]():
         n = nu(z[4])
         if n: L.append((" " + n + " ",) + tuple(z))
-    if L: _I["L"] = L; _I["n"] = len({z[1] for z in L if z[3] == "p"} & {z[1] for z in L if z[3] == "t"})      # combien de sports ont leurs joueurs ET leurs equipes (lues un peu apres)
+    if L: _I["L"] = L; _I["n"] = len({z[1] for z in L if z[3] == "p"} & ({z[1] for z in L if z[3] == "t"} | {"tennis"}))      # combien de sports ont leurs joueurs ET leurs equipes (lues un peu apres)
     _I["t"] = t
 
 def liste_prete(s=2.5):
@@ -226,7 +229,7 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden&&NV.
 /* « Mon ticket » garde une copie avec seulement l'utile (s : un prono du site) */
 function jrId(x){x.id=[x.lg,x.d,x.mid,x.pid,x.k].join('|');var y={s:1};['id','lg','d','mid','pid','k','w','n','eq','A','B','m','h','u','p','c','ub','ph','lo','co'].forEach(function(k){y[k]=x[k];});PNX[x.id]=y;return x;}
 /* le nom court : « MacKinnon » (en KHL, le nom de famille est ecrit en premier) */
-function jrNom(x){var n=String(x.n||''),i=n.indexOf(' ');return /^eq:/.test(x.pid)||i<0?n:(x.lg==='khl'?n.slice(0,i):n.slice(i+1));}
+function jrNom(x){var n=String(x.n||''),i=n.indexOf(' ');return (x.lg==='tennis'?x.pid==='eq:N':/^eq:/.test(x.pid))||i<0?n:(x.lg==='khl'?n.slice(0,i):n.slice(i+1));}
 function jrParti(x){var t=Date.parse(x.u||'');return !!x.r||t<=Date.now();}
 function jrPc(p){return Math.round(p)+'<i>%</i>';}
 function jrMq(r){return '<i class="tk-r '+r+'">'+(r==='g'?'&#10003;':(r==='p'?'&#10007;':'&#8634;'))+'</i>';}
@@ -248,7 +251,7 @@ function jrBar(z){return '<span class="jr-b"><i style="width:'+Math.round(1000*z
 /* ---------- ce qui s'ouvre au doigt ---------- */
 function jrPlus(id){return '<button class="mbt pn-mb jr-a'+(pnA(id)?' on':'')+'" data-pn="'+esc(id)+'" aria-pressed="'+pnA(id)+'"><span>'+PNIC+'Ajouter à mon ticket</span><span>&#10003; Dans mon ticket</span></button>';}
 function jrFiche(i){var x=JR.p[i],a;if(!x)return;jrId(x);a=jrParti(x);feu(vHd(esc(x.n),JRN[x.s]+', '+esc(x.w),xAv(x.ph?[x.ph]:[],x.lo,x.co))+'<p class="mg">'+pnOu(x)+'</p><div class="mq d"><div><b>'+Math.round(x.pe)+'&nbsp;%</b><small>de chances</small></div><div><b>'+prC(x.c)+'</b><small>'+prCt(x)+'</small></div></div>'+(x.r?'<p>'+vRes(x.r)+'</p>':'')+smProno(x)+(a?'':jrPlus(x.id))+smPourquoi(x)+
-'<div class="mac"><button class="mbt" data-jrj="'+esc(x.lg+'-'+x.pid)+'">Voir toutes ses chances</button><button class="mbt" data-jrl="'+x.s+'">Tous les pronos '+JRN[x.s]+'</button></div>',x.n);}
+'<div class="mac"><button class="mbt" data-jrj="'+esc(x.lg+'-'+String(x.pid).replace('eq:',''))+'">Voir toutes ses chances</button><button class="mbt" data-jrl="'+x.s+'">Tous les pronos '+JRN[x.s]+'</button></div>',x.n);}
 /* tous les paris du ticket du jour d'un coup */
 function jrDedans(T){return T.L.every(function(x){return pnA(x.id);});}
 function jrTicket(){var T=JR.tk;if(!T)return;var W=T.L.map(function(x){jrId(x);return x.r?{r:x.r}:{p:x.pe,e:jrParti(x)?'L':''};}),a=T.L.some(jrParti);

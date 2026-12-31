@@ -23,9 +23,9 @@ var BA={L:[],n:0,c:null,t:0,p:'',ex:{}},BAX=0,BAK='';
 function baE(i){return document.getElementById(i);}
 function baLg(){return NV.v==='jour'?'tous':LG;}
 /* la barre est sur les pages principales ; ailleurs, la loupe ouvre le meme ecran */
-function baVoit(){var b=baE('bab'),o=!!VRAC[NV.v];if(!b)return;b.hidden=!o;document.body.classList.toggle('ba1',o);if(BAK!==NV.v+LG){BAK=NV.v+LG;BAX=0;}}
+function baVoit(){var b=baE('bab'),o=!!VRAC[NV.v];if(!b)return;b.hidden=!o;document.body.classList.toggle('ba1',o);if(BAK!==NV.v+LG){var x=BAK&&b.querySelector('.ba-x');BAK=NV.v+LG;BAX=0;if(x&&x.lastChild)x.lastChild.textContent='Pose ta question…';}}
 /* des idees de questions passent une fois dans la barre, puis elle se repose */
-function baIdees(){var s=XF?'foot':(NV.v==='jour'?'':LG);return s==='nba'?['Qui va marquer le plus de points ?','Un ticket NBA à cote 5','C’est quoi une pépite ?']:(s==='foot'?['Qui va marquer ce soir ?','Un ticket à cote 5','Mbappé joue quand ?']:['Qui va marquer ce soir ?','Un ticket à cote 5',s===''||s==='nhl'?'MacKinnon va marquer ?':'Le pari le plus sûr ?']);}
+function baIdees(){var s=XF?'foot':(NV.v==='jour'?'':LG);return s==='tennis'?['Le tennis aujourd’hui ?','Le pari le plus sûr au tennis','C’est quoi une pépite ?']:s==='nba'?['Qui va marquer le plus de points ?','Un ticket NBA à cote 5','C’est quoi une pépite ?']:(s==='foot'?['Qui va marquer ce soir ?','Un ticket à cote 5','Mbappé joue quand ?']:['Qui va marquer ce soir ?','Un ticket à cote 5',s===''||s==='nhl'?'MacKinnon va marquer ?':'Le pari le plus sûr ?']);}
 function baTour(){var b=baE('bab'),e=b&&!b.hidden&&b.querySelector('.ba-x'),L,n,o;if(!e||BAX<0||OV||document.hidden||sobre()||navY()>90)return;
 L=['Pose ta question…'].concat(baIdees());o=e.lastChild?e.lastChild.textContent:'';BAX=(BAX+1)%L.length;n=L[BAX];if(!BAX)BAX=-1;if(o!==n)e.innerHTML='<i class="s">'+esc(o)+'</i><i class="e">'+esc(n)+'</i>';}
 setInterval(baTour,3000);
@@ -112,7 +112,7 @@ return '<button class="ba-m" data-bam="'+esc(m.s+'~'+m.m)+'"><small'+(m.et==='li
 /* une ligne d'un classement, d'une liste */
 function baLigne(z){var h=(z.ph!==undefined||z.lo?xAv(z.ph?[z.ph]:[],z.lo,z.co):'')+'<span class="mtx"><b>'+baTx(z.n)+'</b>'+(z.t?'<small>'+baTx(z.t)+'</small>':'')+'</span>'+(z.v!=null&&z.v!==''?'<strong class="ba-n">'+baTx(z.v)+'</strong>':'');return z.o?'<button class="mli" data-bao="'+esc(z.o.join('|'))+'">'+h+'</button>':'<div class="mli">'+h+'</div>';}
 /* les gardiens, cote a cote (gardiens.py) */
-function baGar(G){var f=!/^(nhl|khl|liiga|nba)$/.test(G.lg),h='';if(f!==!!XF)return '<ul class="ba-l">'+G.L.map(function(g){return '<li>'+baLigne({n:g.n,t:(g.mj!=null?g.mj+' matchs':'')+(g.v!=null?', '+g.v+' victoires':''),v:g.pa!=null?gaF(g.pa,GAL.filter(function(z){return z[0]==='pa';})[0][3]):'',ph:g.ph,o:['p',G.lg,g.id]})+'</li>';}).join('')+'</ul>';
+function baGar(G){var f=!/^(nhl|khl|liiga|nba|tennis)$/.test(G.lg),h='';if(f!==!!XF)return '<ul class="ba-l">'+G.L.map(function(g){return '<li>'+baLigne({n:g.n,t:(g.mj!=null?g.mj+' matchs':'')+(g.v!=null?', '+g.v+' victoires':''),v:g.pa!=null?gaF(g.pa,GAL.filter(function(z){return z[0]==='pa';})[0][3]):'',ph:g.ph,o:['p',G.lg,g.id]})+'</li>';}).join('')+'</ul>';
 try{h=withLg(G.lg,function(){return gaTab(G.L)+gaVd(G.L);});}catch(e){}return '<div class="ba-ga">'+h.replace(/data-gap="/g,'data-bao="p|'+esc(G.lg)+'|')+'</div>';}
 /* un bouton sous la reponse */
 function baBtn(a,k){var t=baTx(a[0]);return a[1]==='url'?'<a class="mbt" href="'+esc(a[2])+(XF&&a[2]==='/demande'?'?foot':'')+'">'+t+'</a>':(a[1]==='tel'?'<a class="mbt p" href="tel:'+esc(String(a[2]).replace(/\s/g,''))+'">'+t+'</a>':(a[1]==='sm'?'<button class="mbt" data-sm="1">'+t+'</button>':(a[1]==='guide'?'<button class="mbt" data-guide="1">'+t+'</button>':(a[1]==='pno'?'<button class="mbt" data-pno="1">'+t+'</button>':'<button class="mbt" data-baa="'+k+'">'+t+'</button>'))));}
@@ -144,7 +144,7 @@ function baEu(v){return prE(v).replace(/,00$/,'')+' €';}
 
 /* ---------- ce qu'on touche ---------- */
 /* n'importe quelle page de n'importe quel sport, d'ici ou de l'autre cote (hockey et NBA d'un cote, foot de l'autre) */
-function baVa(s,v){var f=!/^(nhl|khl|liiga|nba)$/.test(s),l=s==='foot'?null:s;if(f===!!XF){navTo(v,null,l);return;}location.href=(f?'/foot/#':'/#')+v+(l?'-'+l:'');}
+function baVa(s,v){var f=!/^(nhl|khl|liiga|nba|tennis)$/.test(s),l=s==='foot'?null:s;if(f===!!XF){navTo(v,null,l);return;}location.href=(f?'/foot/#':'/#')+v+(l?'-'+l:'');}
 function baVaM(s,m){var f=s==='foot',l=f?m.split('|')[0]:s;if(f===!!XF)navTo('match',{m:m},l);else location.href=(f?'/foot/#m=':'/#m=')+l+'~'+m;}
 function baO(k){return BA.L.filter(function(o){return o.k===+k;})[0];}
 document.addEventListener('click',function(e){var t=e.target,b,z,o;if(!t||!t.closest)return;

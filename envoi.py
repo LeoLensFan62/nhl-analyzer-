@@ -24,15 +24,16 @@ ALPHA = "abcdefghjkmnpqrstuvwxyz23456789"          # pas de lettres qui se resse
 ID_RE = re.compile("^[" + ALPHA + "]{7}$")
 JOUR_RE = re.compile(r"^20\d\d-[01]\d-[0-3]\d$")
 PID_RE = re.compile(r"^(?:\d{1,14}|eq:[^\W_]{1,8})$")
-HOCKEY = {"nhl", "khl", "liiga"}
+HOCKEY = {"nhl", "khl", "liiga"}; ACCUEIL = HOCKEY | {"nba", "tennis"}          # les ligues de la page d'accueil ; les autres sont celles du foot
 MOTS = {"h": {"v": "gagne", "b": "marque", "a": "fait une passe", "p": "fait un point", "2": "fait 2 points ou plus"},
         "f": {"v": "gagne", "n": "après 90 minutes", "dc": "gagne ou fait match nul", "b": "marque", "a": "fait une passe", "d": "marque ou fait une passe", "2": "marque 2 buts ou plus"}}
 _NB = {"b": ("prend", "rebond", "rebonds"), "a": ("fait", "passe", "passes"), "p": ("marque", "point", "points"), "2": ("met", "panier à 3 points", "paniers à 3 points")}
 
 def init(**k): H.update(k)
 
-def mots(lg, k):
+def mots(lg, k, bo=None):
     """« fait un point » : les mots d'un pari, ou None si ce pari n'existe pas."""
+    if lg == "tennis": return H["ten"].texte(k, bo or 3) if H.get("ten") and H["ten"].est(k) else None
     if lg != "nba": return MOTS["h" if lg in HOCKEY else "f"].get(k)
     if k == "v": return "gagne"
     m = re.match(r"^([bap2])(\d{1,2})$", k)
@@ -54,9 +55,10 @@ def _pari(z):
     p, c = _nb(z[5], 1, 99), _nb(z[6], 1.01, 1000)
     if not re.match(r"^[a-z0-9]{2,8}$", lg) or not JOUR_RE.match(d) or not mid.isdigit() or not PID_RE.match(pid) or p is None or c is None: return None
     w = mots(lg, k); eq = pid[:3] == "eq:"
-    if not w or eq != (k in ("v", "n", "dc")) or (pid == "eq:N") != (k == "n"): return None
+    if not w or (not H["ten"].pid_ok(pid, k) if lg == "tennis" else eq != (k in ("v", "n", "dc")) or (pid == "eq:N") != (k == "n")): return None
     f = H["connu"](lg, d, mid, pid)
     if not f or not f.get("n"): return None
+    if f.get("bo"): w = mots(lg, k, f["bo"])
     x = {"lg": lg, "d": d, "mid": mid, "pid": pid, "k": k, "w": w, "p": int(round(p)), "c": round(c, 2), "ub": 1 if z[7] else 0}
     for q in ("n", "eq", "sg", "A", "B", "m", "h", "u", "ph", "lo", "co"): x[q] = str(f.get(q) or "")[:300]
     return x
@@ -118,7 +120,7 @@ def ticket(i):
         if not r: return None
         T = json.loads(r[0]); _garde(_tk, i, T, 200)
     return T
-def du_foot(T): return bool(T) and T["L"][0]["lg"] not in HOCKEY and T["L"][0]["lg"] != "nba"
+def du_foot(T): return bool(T) and T["L"][0]["lg"] not in ACCUEIL
 
 def _pc(p):
     v = 100 * p
@@ -162,7 +164,7 @@ def _og(base, ti, tx, img, url, plus=""):
             '<meta name="description" content="' + e(tx) + '"><meta property="og:url" content="' + e(base + url) + '"><meta property="og:image" content="' + e(base + img) + '"><meta property="og:image:type" content="image/jpeg">'
             '<meta property="og:image:width" content="%d"><meta property="og:image:height" content="%d"><meta name="twitter:card" content="summary_large_image">' % (LARG, HAUT) + plus)
 LARG, HAUT = 1200, 630
-MARQUE = ("PépiStat", "La chance de chaque joueur et de chaque match : hockey, basket et foot. Compose ton ticket, c’est gratuit et sans compte.")
+MARQUE = ("PépiStat", "La chance de chaque joueur et de chaque match : hockey, basket, tennis et foot. Compose ton ticket, c’est gratuit et sans compte.")
 TETE = "<!--og-->" + (_og(ADR, MARQUE[0], MARQUE[1], "/apercu.jpg", "/") if ADR else '<meta name="description" content="' + html.escape(MARQUE[1], quote=True) + '">') + "<!--/og-->"
 
 def base_de(h):
@@ -257,13 +259,13 @@ def _tuile(x, larg, haut, b):
             l, m = int(t.width * k + .99), int(t.height * k + .99); t = t.resize((l, m), Image.LANCZOS); im.paste(t, ((larg - l) // 2, (h - m) // 2 if y < 0 else y), t); ok = 1 if y < 0 or x["lg"] in HOCKEY or x["lg"] == "nba" else 2
         except Exception as e: print("apercu : photo KO", type(e).__name__)
     if not ok:
-        s, t = _tient(("Nul" if x["k"] == "n" else x["sg"] or nom[:3]).upper(), "t", 130, larg - 24, 40)
+        s, t = _tient(("Nul" if x["k"] == "n" else ("Sets" if x["k"][0] == "t" else "Jeux") if x["pid"] == "eq:N" else x["sg"] or nom[:3]).upper(), "t", 130, larg - 24, 40)
         _ecrit(D, larg / 2, h / 2 + t * .36, s, "t", t, "#0f1b2d" if _clair(q) else "#ffffff", "m")
     D.rectangle([0, haut - bas, larg, haut], fill="#ffffff")
     court = "Match nul" if x["k"] == "n" else (_court(x) if x["pid"][:3] == "eq:" else (nom.split()[0] if x["lg"] == "khl" else (nom.split(" ", 1)[1] if " " in nom else nom)))
     s, t = _tient(court.upper(), "t", 54, larg - 16, 28); _ecrit(D, larg / 2, haut - bas + 52, s, "t", t, "#0f1b2d", "m")
     _ecrit(D, larg / 2, haut - 16, "%d %%" % x["p"], "t", 50, "#c2410c", "m"); return im, ok == 2
-def _court(x): return x["A"] if x["A"] and x["A"] in x["n"] else (x["B"] if x["B"] and x["B"] in x["n"] else x["n"])
+def _court(x): return x["n"] if x["pid"] == "eq:N" else x["A"] if x["A"] and x["A"] in x["n"] else (x["B"] if x["B"] and x["B"] in x["n"] else x["n"])
 
 def _dessine(T, ok):
     """L'image d'un ticket, et vrai s'il y manque une photo pas encore prete."""
@@ -295,7 +297,7 @@ def _dessine_marque():
     """L'image du site lui-meme (quand on envoie juste son adresse)."""
     from PIL import ImageDraw
     im = _fond((12, 43, 97), (221, 74, 16)); D = ImageDraw.Draw(im); _pepite(D, 70, 90, 300)
-    _ecrit(D, 370, 300, "PépiStat", "t", 220, "#ffffff"); _ecrit(D, 96, 430, "La chance de chaque joueur", 800, 66, "#ffffff"); _ecrit(D, 96, 512, "Hockey, basket et foot", 800, 66, "#ffe08a")
+    _ecrit(D, 370, 300, "PépiStat", "t", 220, "#ffffff"); _ecrit(D, 96, 430, "La chance de chaque joueur", 800, 66, "#ffffff"); _ecrit(D, 96, 512, "Hockey, basket, tennis et foot", 800, 66, "#ffe08a")
     return _jpeg(im)
 def _prete(k):
     z = _im.get(k); s = z[1] - time.time() if z else 0
@@ -329,7 +331,7 @@ var EVR=null,EVT=null,EVE={},EVI=[];
 var EVIC='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10.500 13.500M21 3l-6.500 18-4-7.500L3 9.500z"/></svg>';
 function evLit(){var e=document.getElementById('t0'),o=null;if(e)try{o=JSON.parse(e.textContent);}catch(x){}return o&&o.i?o:null;}
 /* la ligue a ouvrir : celle du premier pari */
-function evLg(o){var l=o.L&&o.L[0]&&o.L[0].lg;return (XF?LGN[l]&&!LGN[l].fd:/^(nhl|khl|liiga|nba)$/.test(l))?l:LG;}
+function evLg(o){var l=o.L&&o.L[0]&&o.L[0].lg;return (XF?LGN[l]&&!LGN[l].fd:/^(nhl|khl|liiga|nba|tennis)$/.test(l))?l:LG;}
 function evCharge(){var o=evLit(),l=pnLit('pne');EVI=Array.isArray(l)?l:[];if(!o)return;var L=Array.isArray(o.L)?o.L:[];L.forEach(function(x){x.id=[x.lg,x.d,x.mid,x.pid,x.k].join('|');});EVR={i:String(o.i),m:+o.m||5,p:+o.p||0,c:+o.c||1,L:pnBonL(L)};if(o.ct)EVR.ct=EVR.c;}
 function evBtn(k,t){return '<button class="mbt pn-mb" data-evt="'+esc(k)+'">'+EVIC+(t||'Envoyer à un pote')+'</button>';}
 
@@ -355,7 +357,7 @@ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeT
 function evReste(){return EVR.L.filter(function(x,i){var w=pnVal(x),t=Date.parse(x.u||'');return !w.r&&!w.e&&!(t<=Date.now());});}
 function evFini(T,E){var g=E.r==='g',r=E.r==='r',a=' Il avait '+pnPh(T.p)+'&nbsp;% de chances.';return '<div class="pn-g '+(g?'n1':(r?'n2':'n4'))+'"><b class="pn-p">'+(g?'&#10003;':(r?'&#8634;':'&#10007;'))+'</b><div><b>'+(g?'Ticket passé !':(r?'Remboursé':'Ticket raté'))+'</b><span>'+
 (g?pnEu(T.m)+' donnaient '+pnEu(T.m*E.c)+'.'+a:(r?'La mise est rendue.':E.ok+' sur '+T.L.length+(E.ok>1?' sont passés.':' est passé.')+a))+'</span></div></div>';}
-function evQuoi(){return '<div class="card ev-q"><h2>PépiStat, c’est quoi ?</h2><p>Un site gratuit qui calcule la chance de chaque joueur et de chaque match : hockey, basket et foot. Sans compte, sans argent.</p><button class="mbt" data-pnv="">Faire mon ticket</button><button class="mbt" data-vv="tips">Voir les pronos du jour</button></div>';}
+function evQuoi(){return '<div class="card ev-q"><h2>PépiStat, c’est quoi ?</h2><p>Un site gratuit qui calcule la chance de chaque joueur et de chaque match : hockey, basket, tennis et foot. Sans compte, sans argent.</p><button class="mbt" data-pnv="">Faire mon ticket</button><button class="mbt" data-vv="tips">Voir les pronos du jour</button></div>';}
 function rRecu(){if(!PNX)return '<p class="mvide">Chargement…</p>';if(!EVR||!EVR.L.length)return '<h1>Ticket introuvable</h1><p class="mvide">Ce lien ne marche plus. Demande à ton pote de te le renvoyer.</p>'+evQuoi();
 pnRegle();var T=EVR,E=pnEtat(T),n=T.L.length,R=E.r?[]:evReste(),moi=EVI.indexOf(T.i)>=0,mis=PNT.some(function(z){return z.de===T.i;}),
 h='<h1>'+(moi?'Ce que voit ton pote':'Le ticket de ton pote')+'</h1><p class="x-sub">'+pnN(n)+', pour de faux, sans argent.</p>'+(E.r?evFini(T,E):pnGros(E.p,E.l?'. <b class="mdi">C’est en direct.</b>':''));

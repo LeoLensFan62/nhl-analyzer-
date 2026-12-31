@@ -129,7 +129,7 @@ _M = [(n, re.compile(" (?:" + p + ")(?= )"), seul, r) for n, p, seul, r in _M]
 _DEF = re.compile(r" (?:(?:que|comment|qu est ce qui|quoi)(?: \w+){0,3} deroul\w*|(?:qu est ce qui|que|il) (?:se )?(?:arrive\w*|passe\w*)|il arrive quoi|comment (?:lire|marche|marchent|fonctionne\w*|ca marche|se calcule\w*|est calcule\w*|sont calcule\w*|calculer|on calcule)|a quoi (?:sert|servent|ca sert)|ca sert a quoi|difference entre|regles?|pas compris|comprends? (?:pas|rien)|c est a dire|ca veut dire) ")
 _NON = re.compile(r" (?:le|la|les) (?:plus|moins) (?:s|p|r|f|b)\w+| meilleure?s? | (?:ton|ta|tes|mon|mes) | prochaine?s? | propose\w* | donne moi | fais moi ")
 def _sport(Q, lg):
-    S = Q["S"]; return "foot" if S == ["foot"] or (not S and lg and lg not in ("nhl", "khl", "liiga", "nba", "tous")) else "nba" if S == ["nba"] or (not S and lg == "nba") else "hockey" if S or lg in ("nhl", "khl", "liiga") else ""
+    S = Q["S"]; return "foot" if S == ["foot"] or (not S and lg and lg not in ("nhl", "khl", "liiga", "nba", "tous", "tennis")) else "nba" if S == ["nba"] or (not S and lg == "nba") else "hockey" if S or lg in ("nhl", "khl", "liiga") else ""
 def _special(n, Q, lg):
     """Les mots qui changent selon le sport ou le nombre ecrit."""
     s = _sport(Q, lg); T = Q["T"]
@@ -220,7 +220,7 @@ _A = [
     (r"(?:mode fluide|animations?|saccade\w*)", 0, _r("Dans « Plus », « Mode fluide » enlève les animations.", (), [NAV("Ouvrir « Plus »", "plus")])),
     (r"(?:lire (?:le |un |les |des )?(?:tableaux?|pronos?|stats|chiffres|pourcent)|debutant\w*|debuter|guide|tuto\w*|comprendre (?:le site|les pronos|les pourcent|les stats|les paris))", 0, _r("Commence par « Lire un prono » : tous les mots en simple, avec un exemple.", ["Et tu peux me demander un mot précis, par exemple « c'est quoi une cote ? »."], [("Lire un prono", "sm", ""), ("Le guide complet", "guide", "")], ["C'est quoi une cote ?", "C'est quoi une pépite ?"])),
     (r"(?:mis(?:es?)? a jour|actualis\w*|rafraichi\w*|(?:quand|a quelle heure|quelle heure) (?:sortent|arrivent|sort|arrive|sont)" + _G + r"(?:pronos?|pepites?|tickets?|compos?|compositions?|alignements?))", 0, _r("Les pronos sont prêts plusieurs heures avant les matchs, puis se mettent à jour tout seuls.", ["Les compositions officielles : environ 1 heure avant au foot, peu avant le match au hockey et au basket."])),
-    (r"quel(?:le)?s? (?:sports?|ligues?|championnats?|competitions?)", 0, _r("Hockey, basket et foot.", ["Hockey : NHL, KHL et Liiga. Basket : NBA.", "Foot : Ligue 1, Premier League, Liga, Serie A, Bundesliga, coupes d'Europe et Coupe de France."])),
+    (r"quel(?:le)?s? (?:sports?|ligues?|championnats?|competitions?)", 0, _r("Hockey, basket, tennis et foot.", ["Hockey : NHL, KHL et Liiga. Basket : NBA. Tennis : ATP et WTA, les 500 meilleurs.", "Foot : Ligue 1, Premier League, Liga, Serie A, Bundesliga, coupes d'Europe et Coupe de France."])),
     (r"(?:pronos?|pepites?|tickets? (?:du site|securite|fun)|conseils?)", 2, _r("Dans la page « Pronos », en bas de l'écran.", (), [NAV("Ouvrir les pronos", "tips")])),
     (r"(?:gardiens?|goals?)", 2, _r("Dans la page d'un match, sous « Les gardiens ». Et dans la page de chaque équipe.", ["Tu peux aussi me demander « le gardien de Montréal ce soir »."])),
     (r"(?:classements?)", 2, _r("Dans « Plus », touche « Classement ».", (), [NAV("Voir le classement", "class")])),

@@ -9,7 +9,7 @@
 #  Quand le site n'a pas compris, une IA peut aider : seulement si elle est allumee (ia.py).
 # =====================================================================
 import math, re, sys, threading, time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import arret, jour, lexique, mieux, questions, rapide, sujets, tickets
 try: import ia          # le bot IA, eteint tant qu'il n'a pas de cle
@@ -968,7 +968,7 @@ def ensemble(Q, V):
 def _sports(Q, lg, tout=True):
     """Les sports concernes : ceux de la question, sinon celui de la page, sinon tous."""
     if Q["S"]: return [s for s in SPORTS if s in Q["S"]]
-    s = "foot" if lg and lg not in HOCKEY and lg not in ("nba", "tous") else lg
+    s = "foot" if lg and lg not in HOCKEY and lg not in ("nba", "tous", "tennis") else lg
     return [s] if s in SPORTS else list(SPORTS)
 def _soiree(S, j, lgf=None):
     L = []
@@ -1259,11 +1259,11 @@ def _pas_compris(Q, lg):
     for m, L in Q["flou"]: P += L
     if P: return R("Je ne trouve personne à ce nom. Tu parlais peut-être de :", qui=_choix(P[:4]), s=exemples(lg)[:2])
     if Q["reste"]: return R("Je ne connais pas « %s »." % " ".join(Q["reste"][:3]), d=["Vérifie l'orthographe, ou essaie seulement le nom de famille."], s=exemples(lg)[:3], a=[["Demander à l'admin", "url", "/demande"]], k="inconnu")
-    return R("Je n'ai pas compris cette question.", d=["Je réponds sur le hockey, la NBA et le foot.", "Essaie avec un nom de joueur, une équipe, ou un mot comme « ticket » ou « pépite »."], s=exemples(lg)[:3], a=[["Demander à l'admin", "url", "/demande"]], k="inconnu")
+    return R("Je n'ai pas compris cette question.", d=["Je réponds sur le hockey, la NBA, le tennis et le foot.", "Essaie avec un nom de joueur, une équipe, ou un mot comme « ticket » ou « pépite »."], s=exemples(lg)[:3], a=[["Demander à l'admin", "url", "/demande"]], k="inconnu")
 def _attend(Q, lg):
     """Le site vient de demarrer : le sport demande est-il deja lu ? Sinon son nom (la page redemandera)."""
     if jour._I["n"] >= len(SPORTS): return ""
-    S = list(Q["S"]) or ([] if Q["J"] or Q["E"] else [lg if lg in SPORTS else "foot"] if lg and lg != "tous" else []); X = questions._X["a"]
+    S = list(Q["S"]) or ([] if Q["J"] or Q["E"] else [lg if lg in SPORTS else "foot"] if lg and lg not in ("tous", "tennis") else []); X = questions._X["a"]
     for w in Q["W"]:          # « lakers », « wemby » : un surnom connu, mais pas encore de NBA
         v = questions.ALIAS.get(w)
         if v and w not in X and not (Q["J"] or Q["E"]): S.append(re.split("[:>]", v)[0])
@@ -1287,6 +1287,8 @@ def suivis(f, Q):
     if not Z: return None
     k0 = Q["k"] if Q["k"] not in (None, "v", "n") else None; J = Q["j"]; a = jour._jour(time.time()); A, B = (J["a"], J["b"]) if J["dit"] else (a, a); V = []; R_ = []; P = _photo(Z)
     for z in Z:
+        if z[1] == "tennis":          # il est son equipe
+            m = _ten_match(z[4]) if H.get("ten") else None; R_.append({"n": z[5], "v": pc(m[1]) if m and m[1] is not None else "", "t": maj(quand(m[3])) + " contre " + m[2] if m else "Pas de match prévu", "ph": P.get(cle(z)) or "", "lo": z[8], "co": z[9], "o": lien(z)}); continue
         M = prochain(z[1], equipe_de(z), z[2]); p = dans(M, z[4])[0] if M else None; O = None if not M else M["B"] if M["A"]["c"] == equipe_de(z) else M["A"]; ab = M and p is not None and etat(M, p)[0] == "abs"
         k = genre(z[1], k0 or {"nba": "p", "foot": "b"}.get(z[1], "p"), Q, p) if p and not ab else None; v = chance(M, p, k) if k else None; x = pari(M, z[4], k, v) if v and M["et"] == "pre" else None
         y = en_jeu(M, z[4], k, v) if v else None
@@ -1298,8 +1300,45 @@ def suivis(f, Q):
     else: t = "Pas de % pour tes joueurs en ce moment."
     if S_: R_ += [{"n": _nomx(x), "t": maj(quand(H["sec"](x["u"]))), "ph": x["ph"], "lo": x["lo"], "co": x["co"], "o": ["p", x["lg"], x["pid"]]} for _j, _v, x in sorted((y for y in V if y not in S_), key=lambda y: y[2]["u"])]
     return R(t, L=L, R=R_[:12], a=[["Mes joueurs et alertes", "nav", "mes"]], s=["Tous ensemble ?"] if 1 < len(L) < 7 else [], c={"k": k0})
+def _ten_match(i):
+    """Le prochain match d'un joueur de tennis : (match, sa chance, son adversaire, l'heure). None s'il n'en a pas."""
+    t = H["ten"].tennis; E = (t._lc["d"] or {}).get("eq") or {}
+    for a in t._tous():
+        if i in (a["ext"], a["dom"]) and a.get("et") != "FINAL": q = 0 if i == a["ext"] else 1; o = a["dom"] if q == 0 else a["ext"]; return a, (a.get("P") or {}).get("v", [None, None])[q], (E.get(o) or {}).get("nom") or "?", H["sec"](a["utc"]) or 0
+    return None
+def _ten_joueur(z):
+    n = z[5]; M = _ten_match(z[4]); voir = [["Voir sa fiche", "ouvre"] + lien(z)]
+    if not M: return R("Pas de match prévu pour %s dans les prochains jours." % n, d=["%s." % maj(z[6])], a=voir)
+    a, p, o, t = M; live = a["id"] in {g["id"] for g in H["live"]("tennis") if g.get("etat") == "LIVE"}; x = None; m = a["night"] + "|" + a["ext"] + "@" + a["dom"]
+    if p is not None and not live and t > time.time():
+        c = ((H["uo"]("tennis") or {}).get(a["id"]) or {}).get("eq:" + z[4], {}).get("v"); x = H["pari"](["tennis", a["night"], a["id"], "eq:" + z[4], "v", max(1, min(99, tickets.ent(p))), c or H["ten"].H["cote"](p / 100), 1 if c else 0])
+        if x: x.update(s="tennis", pe=round(p, 1), r="", q="")
+    q = "en ce moment" if live else "aujourd'hui, l'heure n'est pas encore connue," if a.get("tb") else quand(t)
+    return R("%s joue %s contre %s%s." % (n, q, o, " : %s de chances de gagner" % pc(p) if p is not None and not live else ""), d=["%s." % maj(z[6])], L=[x] if x else [], a=[["Voir le match", "match", "tennis", m]] + voir)
+def _tennis(Q, lg):
+    """Le tennis : un joueur, ou les pronos du jour. None : la question parle d'autre chose."""
+    if not H.get("ten"): return None
+    V = [z for z in Q["J"] if z[1] == "tennis"]; T = Q["T"]; dit = " tennis " in T
+    if V and len(V) == len(Q["J"] + Q["E"]) and not (Q["F"] & {"detresse", "accro", "mineur"}):
+        x = _ten_joueur(V[0]); return x
+    if Q["J"] or Q["E"] or not (dit or (lg == "tennis" and re.search(r" (?:matchs?|joue|jouent|surs?|paris?|pronos?|pepites?|gagne\w*|programme|aujourd|demain|soir) ", T) and not Q["S"] and not (Q["F"] & {"def", "comment", "moi_ticket", "moi_budget", "moi_gains", "moi_fav", "detresse", "accro", "mineur"}))): return None
+    voir = [["Les matchs de tennis", "va", "tennis", "matchs"], ["Tous les pronos tennis", "va", "tennis", "tips"]]
+    if not _pret("tennis"): return R("Je lis encore les matchs de tennis. Réessaie dans une minute.", a=voir[:1])
+    now = time.time(); L = []; vu = set()
+    for D in _safe(jour.H["pronos"], "tennis") or []:
+        for y in jour._paris(D, "tennis"):
+            if y["mid"] in vu or (H["sec"](y.get("utc")) or 0) < now + 60 or ("pepite" in Q["F"] and not y.get("pep")): continue
+            f = jour._complet("tennis", D, y)
+            if f: vu.add(y["mid"]); f["q"] = jour._quand(H["sec"](f["u"]) or now, now); L.append(f)
+            if len(L) > 2: break
+        if L: break
+    if L: return R("%s : %s, %s." % ("La pépite du tennis" if "pepite" in Q["F"] else "Le plus sûr au tennis", _nomx(L[0]) + " " + L[0]["w"], pc(L[0]["pe"])), L=L, a=voir)
+    t = [d for d in (H["donnees"]("tennis").get("av") or []) if d.get("games")]
+    return R("Pas de pépite au tennis pour le moment." if "pepite" in Q["F"] else "Pas de pari de tennis à proposer pour le moment.", d=["Prochains matchs %s." % jour_txt(date.fromisoformat(t[0]["date"]))] if t and "pepite" not in Q["F"] else [], a=voir[:1])
 def choisit(Q, lg):
     """La bonne reponse pour cette question."""
+    x = _tennis(Q, lg)
+    if x: return x
     F = Q["F"]; T = Q["T"]; J, E = Q["J"], Q["E"]; k = Q["k"]; W = Q["W"]; court = len(W) <= 3; nom = bool(J or E); j = Q["j"]
     if "detresse" in F: return lexique.DETRESSE
     if "accro" in F and (not nom or re.search(r" (?:j ai (?:tout )?perdu|me refaire|mes pertes|endett\w*|dettes?|accros?|addict\w*|arreter) ", " " + " ".join(W) + " ")): return lexique.ACCRO
@@ -1318,9 +1357,9 @@ def choisit(Q, lg):
     if x: return x
     if not nom:
         if "garanti" in F: x = surs(Q, lg); return dict(x, t="Non : aucun pari n'est sûr à 100\u00a0%, et aucune méthode ne gagne à tous les coups.", d=["Le plus probable en ce moment : %s." % (_nomx(x["L"][0]) + ", " + pc(x["L"][0]["pe"]))] if x.get("L") else [])
-        if "ailleurs" in F: return R("Je connais le hockey (NHL, KHL, Liiga), la NBA et le foot. Pas ce sport-là.", s=exemples(lg)[:3], k="hors")
+        if "ailleurs" in F: return R("Je connais le hockey (NHL, KHL, Liiga), la NBA, le tennis et le foot. Pas ce sport-là.", s=exemples(lg)[:3], k="hors")
         if "heure_" in F: n = datetime.now(H["fuseau"]); return R("Il est %s à Paris." % n.strftime("%H:%M"), d=["On est %s %d %s %d." % (JOURS[n.weekday()], n.day, MOIS[n.month - 1], n.year)], s=["Les matchs du soir"])
-        if "hors" in F: return R("Je connais seulement le hockey, la NBA et le foot.", d=["Pour le reste, je préfère ne rien inventer."], s=exemples(lg)[:3], k="hors")
+        if "hors" in F: return R("Je connais seulement le hockey, la NBA, le tennis et le foot.", d=["Pour le reste, je préfère ne rien inventer."], s=exemples(lg)[:3], k="hors")
         if "mise" in F and "ticket" not in F and len([1 for v, u in Q["N"] if u == "euros"]) < 2 and not re.search(r" (?:sur )?(?:qui|quoi) ", T): return lexique.MISE
     if "chaine" in F and re.search(r" (?:chaine|canal|dazn|bein|tele|television|streaming|stream|diffus)", T): return R("Je ne connais pas les chaînes de télé, seulement l'heure des matchs.", E=[_match(M) for M in [prochain(z[1], equipe_de(z), z[2]) for z in (J + E)[:1]] if M], s=["Les matchs du soir"])
     if "champion" in F and not J and not (F & {"matchs"}) and re.search(r" (?:champion|titre|stanley|remporter|gagner la|trophee|ballon|mvp)", T): x = classement(Q, lg) if not E else _rang(cote_eq(E[0][1], Q["lg"] if Q["lg"] and any(r[0] == E[0][4] for r in _rangs("foot", Q["lg"])) else E[0][2], E[0][4]), []); return dict(x, t="Je ne sais pas qui sera champion : le site calcule les matchs un par un.", d=["Pour le moment : " + bas(x["t"])])
@@ -1392,7 +1431,7 @@ def choisit(Q, lg):
 def exemples(lg=""):
     """Des questions qui marchent ce soir, avec de vrais noms."""
     def go():
-        X = []; s = "foot" if lg and lg not in HOCKEY and lg not in ("nba", "tous") else lg; P = sorted((x for x in (jour._J["d"] or {}).get("p") or [] if (s not in SPORTS or x["s"] == s) and H["sec"](x.get("u")) > time.time() + 300), key=lambda x: SPORTS.index(x["s"]) if x["s"] in SPORTS else 9)
+        X = []; s = "foot" if lg and lg not in HOCKEY and lg not in ("nba", "tous", "tennis") else lg; P = sorted((x for x in (jour._J["d"] or {}).get("p") or [] if (s not in SPORTS or x["s"] == s) and H["sec"](x.get("u")) > time.time() + 300), key=lambda x: SPORTS.index(x["s"]) if x["s"] in SPORTS else 9)
         for x in P[:2]:
             f = str(x["n"]).split(" "); f = f[0] if x["lg"] == "khl" else " ".join(f[1:]) or f[0]; X.append("%s va marquer %s?" % (f, "ce soir " if jour._jour(H["sec"](x["u"])) == jour._jour(time.time()) else "") if x["s"] != "nba" else "Combien de points pour %s ?" % f)
         a = jour._jour(time.time()); L = [M for q in ([s] if s in SPORTS else ("nhl", "foot")) for M in (_safe(matchs, q, (a, a), None, 0) or []) if ouverts(M)]
@@ -1455,7 +1494,7 @@ def repond(q, lg="", C=None, e=None, f=None):
     if not jour.liste_prete(): return {"ok": True, "att": 1, "t": "Je me réveille, la réponse arrive…"}
     q = str(q or "").strip()[:200]
     if len(jour.nu(q)) < 2: return {"ok": True, "ex": exemples(lg)}
-    s = "foot" if lg and lg not in HOCKEY and lg not in ("nba", "tous") else lg; Z = [z for z in (trouve(x) for x in (e or [])[:4]) if z]
+    s = "foot" if lg and lg not in HOCKEY and lg not in ("nba", "tous", "tennis") else lg; Z = [z for z in (trouve(x) for x in (e or [])[:4]) if z]
     if not Z and isinstance(C, dict) and C.get("q"):          # on attendait un nom : « Tu parles de qui ? »
         z = _repond_choix(q, C)
         if z: return repond(str(C["q"]), lg, None, [cle(z)], f)
@@ -1490,7 +1529,7 @@ def faits(Q, lg):
     a = jour._jour(time.time()); X = []; vu = set(); s_ = _joue(_soir())
     def sous(titre, q, z=None):
         l = z[2] if z else lg
-        def go(): return choisit(questions.comprends(q + (" " + z[5] if z else ""), (z[1] if z[1] == "foot" else l) if z else (lg if lg in SPORTS else "foot" if lg and lg != "tous" else ""), a, s_, [z] if z else ()), l)
+        def go(): return choisit(questions.comprends(q + (" " + z[5] if z else ""), (z[1] if z[1] == "foot" else l) if z else (lg if lg in SPORTS else "foot" if lg and lg not in ("tous", "tennis") else ""), a, s_, [z] if z else ()), l)
         t = en_clair(_safe(go) or {})
         if len(t) > 3 and t not in vu: vu.add(t); X.append("[%s]\n%s" % (titre, t))
     for z in Q["J"][:3]:

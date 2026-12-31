@@ -61,8 +61,8 @@ i=document.getElementById('pxco');if(i){if(f||i!==document.activeElement)i.value
 /* ---------- quels paris paient le mieux ? ---------- */
 /* P.rt : la moyenne de toutes les vraies cotes du soir (serveur). Rien en KHL et en Liiga : pas de vraies cotes de joueurs */
 function pxR(P){var R=P&&P.ok&&P.rt;return R&&R.L&&R.L.length>1?R:null;}
-function pxNom(k){return (XF?{b:'Un but',a:'Une passe',d:'But ou passe','2':'2 buts ou +',v:'Le résultat'}:(LG==='nba'?{p:'Points',b:'Rebonds',a:'Passes','2':'À 3 points',v:'La victoire'}:{b:'Un but',a:'Une passe',p:'Un point','2':'2 points ou +',v:'La victoire'}))[k]||k;}
-function pxOu(P){return prSoir(P)+(XF?' au foot':' en '+(LG==='nhl'?'NHL':esc(ligNom())));}
+function pxNom(k){return (LG==='tennis'&&!XF?{v:'La victoire',t1:'Au moins un set',t0:'Sans perdre un set',tu:'Le 1er set',td:'Un set décisif',tn:'Pas de set décisif',g:'Plus de jeux',h:'Moins de jeux'}:XF?{b:'Un but',a:'Une passe',d:'But ou passe','2':'2 buts ou +',v:'Le résultat'}:(LG==='nba'?{p:'Points',b:'Rebonds',a:'Passes','2':'À 3 points',v:'La victoire'}:{b:'Un but',a:'Une passe',p:'Un point','2':'2 points ou +',v:'La victoire'}))[k]||k;}
+function pxOu(P){return prSoir(P)+(XF?' au foot':LG==='tennis'?' au tennis':' en '+(LG==='nhl'?'NHL':esc(ligNom())));}
 function pxBa(P){var R=pxR(P);return '<b class="px-t">Pour 100 € joués '+pxOu(P)+', il en revient environ…</b><ul class="px-b">'+R.L.map(function(z){return '<li><span>'+pxNom(z[0])+'</span><i><u style="width:'+Math.max(2,Math.min(100,z[1]))+'%"></u></i><b>'+z[1]+' €</b></li>';}).join('')+'</ul><p>Calculé avec les % du site et '+R.n+' vraies cotes de '+R.m+'&nbsp;match'+(R.m>1?'s':'')+'.</p><p>Ça ne fait pas gagner à coup sûr. Mais à chance égale, autant prendre le pari le mieux payé.</p>';}
 /* dans Pronos, Securite : la carte. Sous le tableau : une ligne, qui ouvre la fenetre */
 function pxCarte(P){return pxR(P)?'<div class="card px-g">'+pxBa(P)+'</div>':'';}

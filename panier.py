@@ -149,7 +149,7 @@ function pnGd(v){var a=v>=1e9?[1e9,' Md']:[1e6,' M'],n=v/a[0];return n>=1000?'10
 function pnC(c){return c>=999999.5?pnGd(c):(c>=100?tkMil(c):prC(c));}
 function pnEu(v){return (v>=999999.5?pnGd(v):(v>=1000?tkMil(v):prE(v).replace(/,00$/,'')))+'&nbsp;€';}
 function pnN(n){return n+' pari'+(n>1?'s':'');}
-function pnOu(x){var n=(x.lg==='nhl'||x.lg==='nba')&&x.h&&x.h<'09',j=x.d===caJour(),d=x.d?new Date(x.d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric'}):'';return esc(x.A)+' – '+esc(x.B)+(d?', '+(j?(n?'cette nuit':'aujourd’hui'):(n?'nuit du ':'')+esc(d).replace(' ','&nbsp;'))+(x.h?', '+esc(x.h):''):'');}
+function pnOu(x){var t=x.lg==='tennis'&&Date.parse(x.u||''),z=t?new Date(t):0,q=z?z.getFullYear()+'-'+('0'+(z.getMonth()+1)).slice(-2)+'-'+('0'+z.getDate()).slice(-2):x.d,n=(x.lg==='nhl'||x.lg==='nba')&&x.h&&x.h<'09',j=q===caJour(),d=q?new Date(q+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric'}):'';return esc(x.A)+' – '+esc(x.B)+(d?', '+(j?(n?'cette nuit':'aujourd’hui'):(n?'nuit du ':'')+esc(d).replace(' ','&nbsp;'))+(x.h?', '+esc(x.h):''):'');}
 
 /* ---------- ajouter, enlever ---------- */
 function pnTouche(id){var x=PNX[id],i=-1,e;PN.L.forEach(function(y,j){if(y.id===id)i=j;});if(i>=0){PN.L.splice(i,1);pnDit('');}

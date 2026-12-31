@@ -2599,7 +2599,9 @@ def pepites_hockey():
     L=[tuple(z)+(True,) for z in L]
     if nba is not None: L=sorted(L+nba_pronos.pep_lignes(DB),key=lambda z:z[1],reverse=True)
     if tennis is not None: L=sorted(L+tennis_pronos.pep_lignes(DB),key=lambda z:z[1],reverse=True)
-    PV={lg_:{k:(z[0],z[2],z[3]) for k,z in (nc_preuve("pep",lg_) or {}).items() if z and z[0]} for lg_ in LGS_H}; PV={k:v for k,v in PV.items() if v}; j_=datetime.now(FUSEAU)
+    PV={lg_:{k:(z[0],z[2],z[3]) for k,z in (nc_preuve("pep",lg_) or {}).items() if z and z[0]} for lg_ in LGS_H if lg_!="tennis"}; z_=[z for z in (nc_preuve("pep","tennis") or {}).values() if z and z[0]] if tennis is not None else []; n_=sum(z[0] for z in z_)
+    if n_: PV["tennis"]={"p":(n_,sum(z[0]*z[2] for z in z_)/n_,sum(z[0]*z[3] for z in z_)/n_)}      # hommes et femmes ensemble
+    PV={k:v for k,v in PV.items() if v}; j_=datetime.now(FUSEAU)
     return recap_pep.bilan(L,(("nhl","NHL"),("khl","KHL"),("liiga","Liiga"),("nba","NBA"),("tennis","Tennis")),PV or None,
                          (j_-timedelta(days=recap_pep.JOURS)).strftime("%Y-%m-%d"),(j_-timedelta(days=1)).strftime("%Y-%m-%d"),sport="h")
 def fiab_joueurs(lg):
@@ -6088,6 +6090,7 @@ def al_buts_hockey(lgs):
     out=[]
     for lg,fn in (("nhl",get_scores_cached),("khl",k_live),("liiga",liiga.live if liiga else None)):
         if lg in lgs and fn: out+=[_al_match(lg,g) for g in fn() or [] if isinstance(g,dict)]
+    if "tennis" in lgs and tennis is not None: out+=tennis_pronos.alertes()      # tennis : la fin du match
     if "nba" in lgs and nba is not None:      # NBA : pas une alerte par panier, mais une tous les 10 points
         for g in nba.live() or []:
             p_=g.get("per") or 0; fin=g.get("etat")=="FINAL"
@@ -6161,7 +6164,7 @@ def ev_res(L):
     R=carnet.regle([c for c,h in zip(C,H_) if h],_nuit_prono,_pr_jambes,_res_pari)
     if FOOT is not None and not all(H_): R.update(carnet.regle([c for c,h in zip(C,H_) if not h],FOOT._nuit_prono,FOOT._fpr_jambes,FOOT._res_pari))
     return [R.get(c) for c in C]
-if envoi is not None: envoi.init(db=DB,connu=ev_connu,tete=ev_tete,res=ev_res,limite=rl_count,ajoute=rl_add,ip=client_ip)
+if envoi is not None: envoi.init(ten=tennis_pronos,db=DB,connu=ev_connu,tete=ev_tete,res=ev_res,limite=rl_count,ajoute=rl_add,ip=client_ip)
 # ---- aujourd'hui, tous les sports sur une page (jour.py) : les pronos deja prets, et la liste des joueurs pour chercher partout ----
 def jr_pronos(lg):
     """Les pronos deja prets d'un sport, sans rien recalculer. Juste apres un demarrage : ceux enregistres avant l'arret."""
@@ -6264,15 +6267,15 @@ def rp_pepites():
     return {"h":recap_pep.servir("h",pepites_hockey),"f":recap_pep.servir("f",FOOT.pepites_foot) if FOOT is not None else None}
 if reponses is not None and reponses.ia is not None: reponses.ia.init(kv_get=_kv_get,kv_set=_kv_set,limite=rl_count,ajoute=rl_add)      # le bot IA : eteint sans cle
 if reponses is not None and jour is not None and envoi is not None:
-    reponses.init(cinq=lambda c: (club_cached(c) or {}).get("last5"),coach=rp_coach,tops_gardiens=rp_tops_gardiens if gardiens is not None else None,tops_club=rp_tops_club,identite=lambda pid: FOOT.identite(pid) if FOOT is not None else None,loin=rp_loin,pret=rp_pret,donnees=rp_donnees,avenir=rp_avenir,live=rp_live,uo=rp_uo,fiche=rp_fiche,blesses=rp_blesses,pepites=rp_pepites,hier=lambda s: hier(s) if s!="foot" and rp_pret(s) else None,pronos=jr_pronos,bilan=jr_bilan,
+    reponses.init(ten=tennis_pronos,cinq=lambda c: (club_cached(c) or {}).get("last5"),coach=rp_coach,tops_gardiens=rp_tops_gardiens if gardiens is not None else None,tops_club=rp_tops_club,identite=lambda pid: FOOT.identite(pid) if FOOT is not None else None,loin=rp_loin,pret=rp_pret,donnees=rp_donnees,avenir=rp_avenir,live=rp_live,uo=rp_uo,fiche=rp_fiche,blesses=rp_blesses,pepites=rp_pepites,hier=lambda s: hier(s) if s!="foot" and rp_pret(s) else None,pronos=jr_pronos,bilan=jr_bilan,
                   absent=lambda f: FOOT.al_absent(f) if f["lg"] not in LGS_H and FOOT is not None else al_absent(f),buts=lambda s: al_buts_foot() if s=="foot" else al_buts_hockey((s,)),
                   gardiens=lambda s,lg,c: (FOOT.gardiens_de(lg,c) if FOOT is not None else []) if s=="foot" else gardiens.equipe(lg,c),foot=lambda: FOOT,photos=jr_photos,pari=envoi._pari,sec=envoi._sec,fuseau=FUSEAU,
                   nba_pct=nba_pronos.pct if nba is not None else None,limite=rl_count,ajoute=rl_add,ip=client_ip)
-    mieux.init(reponses); arret.init(reponses)
+    mieux.init(reponses,tennis_pronos); arret.init(reponses,tennis_pronos)
 else: reponses=None
 def al_en_cours(): return _nhl_live() or _khl_live() or _liiga_live() or _nba_live() or _ten_live() or (FOOT is not None and FOOT.al_en_cours())
 if alertes is not None:
-    alertes.veille.init(pari=envoi._pari if envoi is not None else (lambda z: None),res=ev_res,nba=al_nba,sec=envoi._sec if envoi is not None else (lambda u: 0))
+    alertes.veille.init(ten=tennis_pronos,pari=envoi._pari if envoi is not None else (lambda z: None),res=ev_res,nba=al_nba,sec=envoi._sec if envoi is not None else (lambda u: 0))
     alertes.init(db=DB,kv_get=_kv_get,kv_set=_kv_set,post=lambda *a,**k: requests.post(*a,**k),fuseau=FUSEAU,buts_hockey=al_buts_hockey,buts_foot=al_buts_foot,absent_hockey=al_absent,absent_foot=lambda f: FOOT.al_absent(f) if FOOT is not None else None,en_cours=al_en_cours)
     alertes.rdv.init(reponses,pronos=jr_pronos,garde=lambda s,d: _nuit_prono(s,d) if s!="foot" else FOOT._nuit_prono("foot",d) if FOOT is not None else None,res=ev_res,complet=jour._complet if jour is not None else (lambda s,D,x: None),sec=envoi._sec if envoi is not None else (lambda u: 0),fuseau=FUSEAU,pret=rp_pret)
 if demandes is not None:
