@@ -1,4 +1,4 @@
-import http.server, socketserver, requests, math, json, time, sys, os, threading, re
+import http.server, socketserver, requests, reseau, math, json, time, sys, os, threading, re
 import hashlib, hmac, secrets, random, urllib.parse, gzip, base64, html as _html
 try: _ICI = os.path.dirname(os.path.abspath(__file__))
 except NameError: _ICI = os.getcwd()
@@ -126,7 +126,7 @@ def getj(url,tries=2,timeout=12):
     err=None
     for i in range(tries):
         try:
-            r=requests.get(url,timeout=timeout,headers=UA)
+            r=reseau.get(url,timeout=timeout,headers=UA)
             if r.status_code==200: return r.json()
             err=Exception("HTTP "+str(r.status_code)+" sur "+url)
             if r.status_code==404: break
@@ -1015,7 +1015,7 @@ def _clk_info(m):
     if c.get("inIntermission") is True: o["inter"]=1
     return o
 def get_scores(jour="now"):
-    gs=requests.get("https://api-web.nhle.com/v1/score/"+jour,timeout=20).json().get("games",[])
+    gs=reseau.get("https://api-web.nhle.com/v1/score/"+jour,timeout=20).json().get("games",[])
     out=[]
     for m in gs:
         at=m.get("awayTeam",{}) or {}; ht=m.get("homeTeam",{}) or {}
@@ -1038,9 +1038,9 @@ def _nhl_eq_ligne(e):
     if e.get("homeWins") is not None and e.get("roadWins") is not None: t["hv"]=[int(e["homeWins"]),int(e.get("homeLosses") or 0)+int(e.get("homeOtLosses") or 0)]; t["av"]=[int(e["roadWins"]),int(e.get("roadLosses") or 0)+int(e.get("roadOtLosses") or 0)]      # [victoires, defaites] a domicile, puis a l'exterieur
     return t
 def get_data():
-    st=requests.get("https://api-web.nhle.com/v1/standings/now",timeout=30).json().get("standings",[])
-    sc=requests.get("https://api-web.nhle.com/v1/schedule/now",timeout=30).json().get("gameWeek",[])
-    try: ld=requests.get("https://api-web.nhle.com/v1/skater-stats-leaders/current?categories=goals,assists,points&limit=40",timeout=30).json()
+    st=reseau.get("https://api-web.nhle.com/v1/standings/now",timeout=30).json().get("standings",[])
+    sc=reseau.get("https://api-web.nhle.com/v1/schedule/now",timeout=30).json().get("gameWeek",[])
+    try: ld=reseau.get("https://api-web.nhle.com/v1/skater-stats-leaders/current?categories=goals,assists,points&limit=40",timeout=30).json()
     except Exception: ld={}
     eq={}
     for e in st:
@@ -1135,7 +1135,7 @@ def lv_payload(lg,lv,v=""):
     return dict({"ok":True,"v":c[1],"same":1} if (v and v==c[1]) else {"ok":True,"v":c[1],"live":lv},**x)
 def get_standings_light():
     try:
-        st=requests.get("https://api-web.nhle.com/v1/standings/now",timeout=20).json().get("standings",[])
+        st=reseau.get("https://api-web.nhle.com/v1/standings/now",timeout=20).json().get("standings",[])
     except Exception:
         return []
     return [{"ab":txt(e.get("teamAbbrev"),"?"),"v":e.get("wins",0),"d":e.get("losses",0),"dp":e.get("otLosses",0),"pts":e.get("points",0)} for e in st]
@@ -1251,7 +1251,7 @@ def khl_shape(x,d=0):
 def khl_probe(name,path,params):
     t=time.time(); st={"nom":name,"url":path+("?"+urllib.parse.urlencode(params) if params else "")}
     try:
-        r=requests.get(KHL_API+path,params=params,headers=KHL_UA,timeout=15)
+        r=reseau.get(KHL_API+path,params=params,headers=KHL_UA,timeout=15)
         st["http"]=r.status_code; st["ms"]=int((time.time()-t)*1000)
         try: j=r.json()
         except Exception:
@@ -1347,7 +1347,7 @@ def liiga_probe(name,path,params=None,essai=False):
     t=time.time(); st={"nom":name,"url":path+("?"+urllib.parse.urlencode(params) if params else "")}
     if essai: st["essai"]=True
     try:
-        r=requests.get(LIIGA+path,params=params,headers=LIIGA_UA,timeout=25)
+        r=reseau.get(LIIGA+path,params=params,headers=LIIGA_UA,timeout=25)
         st["http"]=r.status_code; st["ms"]=int((time.time()-t)*1000); st["ko"]=len(r.content)//1024
         try: j=r.json()
         except Exception:
@@ -1499,7 +1499,7 @@ def kget(path,params,timeout=15,tries=2):
     err=None
     for i in range(tries):
         try:
-            r=requests.get(KHL_API+path,params=params,headers=KHL_UA,timeout=timeout)
+            r=reseau.get(KHL_API+path,params=params,headers=KHL_UA,timeout=timeout)
             if r.status_code==200: return r.json()
             err=Exception("HTTP "+str(r.status_code)+" sur "+path)
             if r.status_code in (400,404): break
@@ -3185,7 +3185,7 @@ def _nhls_urls(s_):
             ("adresse 3 (sans tri)",NHLS+"?isAggregate=false&isGame=false&start=0&limit=50&cayenneExp=gameTypeId=2"+q+"seasonId="+s_)]
 def _get_msg(url,timeout=15):
     """GET JSON. En cas de refus, renvoie aussi le message d'erreur de la NHL (pour le diagnostic)."""
-    r=requests.get(url,timeout=timeout,headers=UA)
+    r=reseau.get(url,timeout=timeout,headers=UA)
     code=getattr(r,"status_code",0); j=None
     try: j=r.json()
     except Exception: j=None
@@ -5274,9 +5274,9 @@ API={("POST","/api/question"):(api_question,0),("POST","/api/direct"):(api_direc
      ("GET","/api/admin"):(api_admin,2),("POST","/api/admin/reset"):(api_admin_reset,2),("POST","/api/admin/delete"):(api_admin_delete,2)}
 
 if liiga is not None:
-    liiga.init(req=requests, FUSEAU=FUSEAU, JOURS=JOURS, analyse=lambda *a_,**k_: analyse_match(*a_,lg="liiga",**k_))
+    liiga.init(req=reseau, FUSEAU=FUSEAU, JOURS=JOURS, analyse=lambda *a_,**k_: analyse_match(*a_,lg="liiga",**k_))
 if magnus is not None:
-    magnus.init(req=requests, FUSEAU=FUSEAU, JOURS=JOURS, kv_get=_kv_get, kv_set=_kv_set, analyse=lambda *a_,**k_: analyse_match(*a_,lg="magnus",**k_))
+    magnus.init(req=reseau, FUSEAU=FUSEAU, JOURS=JOURS, kv_get=_kv_get, kv_set=_kv_set, analyse=lambda *a_,**k_: analyse_match(*a_,lg="magnus",**k_))
 
 # ===================== NBA =====================
 def _nba_analyse(m,ex,eq,E,bl): return nba_match.analyse(E,m,ex,eq,bl,nba.NUM,{c:nba.effectif(c,attendre=False) for c in (m["dom"],m["ext"])})
@@ -5284,13 +5284,13 @@ def _nba_evenement(h,garde):
     if menage is not None: return menage.evenement(h,garde)
     evs=((_ub_state(h) or {}).get("EventsDetail") or {}).get("events") or []; return evs[0] if evs else None
 if nba is not None:
-    nba.init(req=requests,FUSEAU=FUSEAU,JOURS=JOURS,kv_get=_kv_get,kv_set=_kv_set,memoire=nba_memoire.pour,analyse=_nba_analyse,tetes=lambda E: nba_match.tetes(E,nba.NUM,nba.PHOTO) if E else {},lois=nba_match.lois)
+    nba.init(req=reseau,FUSEAU=FUSEAU,JOURS=JOURS,kv_get=_kv_get,kv_set=_kv_set,memoire=nba_memoire.pour,analyse=_nba_analyse,tetes=lambda E: nba_match.tetes(E,nba.NUM,nba.PHOTO) if E else {},lois=nba_match.lois)
     nba_memoire.init(kv_get=_kv_get,kv_set=_kv_set,apres=nba.perime)
     nba_pronos.init(norm=_ub_norm,evenement=_nba_evenement,ub_get=_ub_get,ub_dt=_ub_dt,ub_pause=UB_PAUSE,ub_on=UB_ON,rendre=menage.rendre if menage is not None else None,FUSEAU=FUSEAU,gamma=PR_GAMMA,cote=pr_cote,evmin=PR_EVMIN,choisir=_pr_choisir,
                     avantage=_pr_avantage,groupes=PR_GROUPE,mesure=_pep_mesure,tranche=_nc_tranche,preuve=nc_preuve,vc=NC_V,tickets=tickets,leg=_pr_leg)
 # ===================== TENNIS =====================
 if tennis is not None:
-    tennis.init(req=requests,FUSEAU=FUSEAU,JOURS=JOURS,kv_get=_kv_get,kv_set=_kv_set,analyse=tennis_match.analyse,chances=tennis_match.chances)
+    tennis.init(req=reseau,FUSEAU=FUSEAU,JOURS=JOURS,kv_get=_kv_get,kv_set=_kv_set,analyse=tennis_match.analyse,chances=tennis_match.chances)
     tennis_memoire.init(kv_get=_kv_get,kv_set=_kv_set,apres=tennis.perime)
     tennis_pronos.init(norm=_ub_norm,evenement=_nba_evenement,ub_get=_ub_get,ub_dt=_ub_dt,ub_pause=UB_PAUSE,ub_on=UB_ON,rendre=menage.rendre if menage is not None else None,FUSEAU=FUSEAU,gamma=PR_GAMMA,cote=pr_cote,evmin=PR_EVMIN,
                        avantage=_pr_avantage,groupes=PR_GROUPE,mesure=_pep_mesure,tranche=_nc_tranche,vc=NC_V,leg=_pr_leg)
@@ -5302,7 +5302,7 @@ def _pu(nom,url,params=None,headers=None,essai=False):
     t=time.time(); st={"nom":nom,"url":url.split("//",1)[-1][:110]+(("?"+urllib.parse.urlencode(params)) if params else "")}
     if essai: st["essai"]=True
     try:
-        r=requests.get(url,params=params,headers=headers or ESPN_UA,timeout=25)
+        r=reseau.get(url,params=params,headers=headers or ESPN_UA,timeout=25)
         st["http"]=getattr(r,"status_code",0); st["ms"]=int((time.time()-t)*1000)
         st["ko"]=len(getattr(r,"content",b"") or (getattr(r,"text","") or "").encode())//1024
         try: j=r.json()
@@ -5674,11 +5674,11 @@ def compos_diag_cached(force=False):
         _cd["t"]=time.time(); return _cd["d"]
 
 if compos is not None:
-    compos.init(req=requests, UA=ESPN_UA, FUSEAU=FUSEAU, getj=getj, NHL=NHL,
+    compos.init(req=reseau, UA=ESPN_UA, FUSEAU=FUSEAU, getj=getj, NHL=NHL,
                 eq_nhl=lambda: (get_data_cached() or {}).get("eq"), roster_nhl=lambda: players_index()[0],
                 kd=kd, kget=kget, k_cached=k_cached, khl_unwrap=khl_unwrap, liiga=liiga, magnus=magnus)
 if kl_memoire is not None:
-    kl_memoire.init(req=requests,kv_get=_kv_get,kv_set=_kv_set,apres=kl_apres,jeux={"khl":_kl_khl,"liiga":(liiga.pour_memoire if liiga is not None else (lambda: None)),"magnus":(magnus.pour_memoire if magnus is not None else (lambda: None))},
+    kl_memoire.init(req=reseau,kv_get=_kv_get,kv_set=_kv_set,apres=kl_apres,jeux={"khl":_kl_khl,"liiga":(liiga.pour_memoire if liiga is not None else (lambda: None)),"magnus":(magnus.pour_memoire if magnus is not None else (lambda: None))},
                     feuille={"liiga":(lambda g: liiga.feuille(g["S"],g["id"],86400)),"magnus":(lambda g: magnus.lit(magnus.pour_calcul(g)))})
 if nhl_match is not None:
     nhl_memoire.init(getj=getj,kv_get=_kv_get,kv_set=_kv_set,apres=nc_apres)
@@ -6383,7 +6383,7 @@ def cj_photo(lg,L):
     """NHL : la photo de match de la NHL. Liiga : celle de la ligue. KHL : une photo libre de Wikipedia si elle existe (une seule demande par jour)."""
     if lg=="nhl":
         for x in L[:8]:
-            try: r=requests.head(CJ_ACT%x["id"],headers={"User-Agent":"Mozilla/5.0 (compatible; HockeyAnalyzer/1.0)"},timeout=8,allow_redirects=False); ok=r.status_code==200 and str(r.headers.get("etag") or "").strip('W/"')[:8] not in CJ_ARENE
+            try: r=reseau.head(CJ_ACT%x["id"],headers={"User-Agent":"Mozilla/5.0 (compatible; HockeyAnalyzer/1.0)"},timeout=8,allow_redirects=False); ok=r.status_code==200 and str(r.headers.get("etag") or "").strip('W/"')[:8] not in CJ_ARENE
             except Exception: ok=False
             if ok: x["ph"]=[CJ_ACT%x["id"],CJ_VISAGE%x["id"]]; x["op"]=CJ_CADRE.get(str(x["id"])); break
         else: x=L[0]; x["ph"]=[CJ_VISAGE%x["id"]]

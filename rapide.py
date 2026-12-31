@@ -190,6 +190,7 @@ def _fait(t, i):
         _ses[0].headers["User-Agent"] = UA
     with _ses[0].get(url, timeout=20, stream=True) as r:
         if r.status_code in (403, 404):
+            if 0 < int(r.headers.get("Content-Length") or 0) < 20000: r.content      # reponse lue jusqu'au bout : la connexion resservira
             if len(_abs) > 4000:
                 _abs.clear()
             _abs[(t, i)] = time.time()

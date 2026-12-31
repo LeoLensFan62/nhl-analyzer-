@@ -8,16 +8,21 @@
 #  Avec ce fichier :
 #   - au demarrage, le site telecharge UNE copie compressee de la base ;
 #   - il travaille ensuite sur cette copie locale (rapide et gratuit) ;
-#   - toutes les heures, s'il y a du nouveau, il renvoie une copie a Neon ;
+#   - toutes les heures, s'il y a du nouveau, il envoie a Neon SEULEMENT CE
+#     QUI A CHANGE (la base est coupee en blocs de 4 Ko, comme un puzzle) ;
 #   - compte cree, pari joue : copie envoyee sous 2 minutes ;
 #   - juste avant chaque arret (mise en ligne, redemarrage), il envoie
 #     une derniere copie : rien n'est perdu.
 #  Neon dort donc presque tout le temps.
 #
+#  Pourquoi des blocs : Render offre 5 Go d'envoi par mois. En decembre 2026
+#  la base entiere partait toutes les heures (7 Mo, doubles par l'ecriture en
+#  texte) : 14 Mo par heure, 10 Go par mois, et Render a mis le site en pause le 31.
+#
 #  Pour revenir a l'ancien fonctionnement : variable DB_ECO = 0 sur Render.
 #  Etat : page Diagnostic du site (ligne « Base de données »).
 # =====================================================================
-import os, sys, re, time, json, zlib, hashlib, threading, secrets, signal, sqlite3
+import os, sys, re, time, json, zlib, hashlib, threading, secrets, signal, sqlite3, base64, struct
 
 DB_URL = (os.environ.get("DATABASE_URL") or "").strip()
 def _env_f(k, d):
@@ -30,7 +35,8 @@ RELEVE_S = 600.0          # apres le chargement : 10 min a guetter la derniere c
 RELEVE_PAS = 15.0
 REESSAI = 300.0           # envoi rate : nouvel essai 5 min plus tard
 GARDER = 3                # copies gardees dans Neon pour chaque base
-MORCEAU = 4 << 20         # la copie compressee est envoyee en morceaux de 4 Mo
+BLOC = 4096               # la base est coupee en blocs de 4 Ko (une page sqlite) ; un bloc deja dans Neon n'est jamais renvoye
+TH = 12                   # longueur du nom d'un bloc (debut de son sha256)
 ARRET_MAX = 25.0          # Render coupe le serveur 30 s apres le signal d'arret
 NIVEAU, NIVEAU_ARRET = 6, 1
 INST = secrets.token_hex(4)   # nom de ce serveur (change a chaque demarrage)
@@ -88,13 +94,15 @@ def _pg():
         cur = cx.cursor()
         cur.execute("CREATE TABLE IF NOT EXISTS eco_copie(id BIGSERIAL PRIMARY KEY,nom TEXT NOT NULL,inst TEXT NOT NULL,t BIGINT NOT NULL,"
                     "final INTEGER NOT NULL DEFAULT 0,brut BIGINT NOT NULL,taille BIGINT NOT NULL,nb INTEGER NOT NULL,sha TEXT NOT NULL)")
-        cur.execute("CREATE TABLE IF NOT EXISTS eco_morceau(copie BIGINT NOT NULL,n INTEGER NOT NULL,data BYTEA NOT NULL,PRIMARY KEY(copie,n))")
+        cur.execute("CREATE TABLE IF NOT EXISTS eco_morceau(copie BIGINT NOT NULL,n INTEGER NOT NULL,data BYTEA NOT NULL,PRIMARY KEY(copie,n))")          # anciennes copies (entieres), encore lisibles
+        cur.execute("CREATE TABLE IF NOT EXISTS eco_bloc(nom TEXT NOT NULL,h BYTEA NOT NULL,data BYTEA NOT NULL,PRIMARY KEY(nom,h))")
+        cur.execute("ALTER TABLE eco_copie ADD COLUMN IF NOT EXISTS blocs BYTEA")          # la liste des blocs, dans l'ordre (vide : ancienne copie)
         cur.close(); _FIL["schema"] = True
     return cx
 _COLS = ("id", "inst", "t", "final", "brut", "taille", "nb", "sha")
 def _metas(cur, nom, n=GARDER):
-    cur.execute("SELECT " + ",".join(_COLS) + " FROM eco_copie WHERE nom=%s ORDER BY id DESC LIMIT %s", (nom, int(n)))
-    return [dict(zip(_COLS, r)) for r in cur.fetchall()]
+    cur.execute("SELECT " + ",".join(_COLS) + ",blocs IS NOT NULL FROM eco_copie WHERE nom=%s ORDER BY id DESC LIMIT %s", (nom, int(n)))
+    return [dict(zip(_COLS + ("neuf",), r)) for r in cur.fetchall()]
 def _effacer(p):
     try: os.remove(p)
     except OSError: pass
@@ -121,28 +129,51 @@ def _quand(t):
 def _log(*a):
     try: print("Mode économe :", *a, flush=True)
     except Exception: pass
-def _compresser(src, dst, niveau):
-    co = zlib.compressobj(niveau); h = hashlib.sha256(); brut = taille = 0
-    with open(src, "rb") as f, open(dst, "wb") as g:
+def _decouper(src):
+    """Le nom de chaque bloc du fichier, dans l'ordre, et le sha256 du tout."""
+    L = []; h = hashlib.sha256(); brut = 0
+    with open(src, "rb") as f:
         while True:
-            b = f.read(1 << 20)
+            b = f.read(BLOC)
             if not b: break
-            brut += len(b); z = co.compress(b)
-            if z: h.update(z); g.write(z); taille += len(z)
+            L.append(hashlib.sha256(b).digest()[:TH]); h.update(b); brut += len(b)
+            if len(L) % 256 == 0: time.sleep(0)
+    return L, brut, h.hexdigest()
+_VERROU = "SELECT pg_advisory_xact_lock(7205100)"          # deux serveurs (mise en ligne) n'ecrivent jamais les blocs en meme temps
+_LISTE = "SELECT DISTINCT substring(c.blocs FROM i*%d+1 FOR %d) FROM eco_copie c CROSS JOIN LATERAL generate_series(0,c.nb-1) i WHERE " % (TH, TH)
+def _blocs_envoyer(cur, nom, src, L, voulus, zp, niveau):
+    """Envoie ces blocs-la. Au format binaire : 1 octet compte pour 1 octet (en texte, il en faut 2). Renvoie {bloc: taille}."""
+    T = {}; n_ = nom.encode()
+    with open(src, "rb") as f, open(zp, "wb") as g:
+        g.write(b"PGCOPY\n\xff\r\n\0" + struct.pack("!ii", 0, 0))
+        for i, h in enumerate(L):
+            if h not in voulus or h in T: continue
+            f.seek(i * BLOC); z = zlib.compress(f.read(BLOC), niveau); T[h] = len(z)
+            g.write(struct.pack("!hi", 3, len(n_)) + n_ + struct.pack("!i", TH) + h + struct.pack("!i", len(z)) + z)
             time.sleep(0)
-        z = co.flush(); h.update(z); g.write(z); taille += len(z)
-    return brut, taille, h.hexdigest(), max(1, -(-taille // MORCEAU))
-def _envoyer(cx, nom, zp, brut, taille, sha, nb, final):
-    import psycopg2
+        g.write(struct.pack("!h", -1))
+    if T:
+        with open(zp, "rb") as g: cur.copy_expert("COPY eco_bloc(nom,h,data) FROM STDIN WITH (FORMAT binary)", g)
+    return T
+def _envoyer(cx, nom, src, zp, L, brut, sha, connus, final, niveau):
+    """Une copie de plus dans Neon : seulement les blocs qui n'y sont pas. Renvoie (n° de la copie, {bloc: taille}, octets envoyes)."""
     cx.autocommit = False
     try:
-        cur = cx.cursor()
-        cur.execute("INSERT INTO eco_copie(nom,inst,t,final,brut,taille,nb,sha) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
-                    (nom, INST, int(time.time()), 1 if final else 0, brut, taille, nb, sha))
+        cur = cx.cursor(); cur.execute(_VERROU)
+        T = {h: connus[h] for h in L if h in connus}; doute = list({h for h in L if h not in T})
+        for k in range(0, len(doute), 500):          # un bloc inconnu de ce serveur est peut-etre deja la
+            cur.execute("SELECT h,length(data) FROM eco_bloc WHERE nom=%s AND h IN (SELECT decode(x,'base64') FROM unnest(%s) x)", (nom, [base64.b64encode(h).decode() for h in doute[k:k + 500]]))
+            T.update((bytes(h), int(n)) for h, n in cur.fetchall())
+        N = _blocs_envoyer(cur, nom, src, L, {h for h in doute if h not in T}, zp, niveau); T.update(N); envoi = sum(N.values())
+        cur.execute("INSERT INTO eco_copie(nom,inst,t,final,brut,taille,nb,sha,blocs) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,decode(%s,'base64')) RETURNING id",
+                    (nom, INST, int(time.time()), 1 if final else 0, brut, sum(T.values()), len(L), sha, base64.b64encode(b"".join(L)).decode()))
         cid = cur.fetchone()[0]
-        with open(zp, "rb") as f:
-            for n in range(nb):
-                cur.execute("INSERT INTO eco_morceau(copie,n,data) VALUES(%s,%s,%s)", (cid, n, psycopg2.Binary(f.read(MORCEAU))))
+        for essai in range(2):          # Neon verifie lui-meme que chaque bloc de la liste existe
+            cur.execute("SELECT l.h FROM (" + _LISTE + "c.id=%s) l(h) LEFT JOIN eco_bloc b ON b.nom=%s AND b.h=l.h WHERE b.h IS NULL", (cid, nom))
+            m = {bytes(x[0]) for x in cur.fetchall()}
+            if not m: break
+            if essai: raise Exception("copie incomplète : %d bloc(s) manquant(s)" % len(m))
+            N = _blocs_envoyer(cur, nom, src, L, m, zp, niveau); T.update(N); envoi += sum(N.values())
         cx.commit()          # tout ou rien : une copie coupee en route n'existe pas
     except Exception:
         try: cx.rollback()
@@ -151,17 +182,29 @@ def _envoyer(cx, nom, zp, brut, taille, sha, nb, final):
     finally:
         try: cx.autocommit = True
         except Exception: pass
-    try:                     # menage : on garde les GARDER dernieres copies
-        cur = cx.cursor()
+    try: _ranger(cx, nom)
+    except Exception as e: _log("ménage des vieilles copies raté :", cause(e))
+    return cid, T, envoi
+def _ranger(cx, nom):
+    """On garde les GARDER dernieres copies, et seulement les blocs dont elles ont besoin."""
+    cx.autocommit = False
+    try:
+        cur = cx.cursor(); cur.execute(_VERROU)
         cur.execute("SELECT id FROM eco_copie WHERE nom=%s ORDER BY id DESC OFFSET %s", (nom, GARDER))
         vieux = [r[0] for r in cur.fetchall()]
         if vieux:
             cur.execute("DELETE FROM eco_morceau WHERE copie = ANY(%s)", (vieux,))
             cur.execute("DELETE FROM eco_copie WHERE id = ANY(%s)", (vieux,))
-        cur.execute("DELETE FROM eco_morceau WHERE copie NOT IN (SELECT id FROM eco_copie)")
-    except Exception as e:
-        _log("ménage des vieilles copies raté :", cause(e))
-    return cid
+            cur.execute("DELETE FROM eco_bloc b WHERE b.nom=%s AND b.h NOT IN (" + _LISTE + "c.nom=%s AND c.blocs IS NOT NULL)", (nom, nom))
+            cur.execute("DELETE FROM eco_morceau WHERE copie NOT IN (SELECT id FROM eco_copie)")
+        cx.commit()
+    except Exception:
+        try: cx.rollback()
+        except Exception: pass
+        raise
+    finally:
+        try: cx.autocommit = True
+        except Exception: pass
 def _valeur(v):
     if isinstance(v, memoryview): return bytes(v)
     n = type(v).__name__
@@ -177,6 +220,8 @@ class Copie:
         self.ref = 0                  # n° de la copie Neon sur laquelle ce serveur est base
         self.ref_t = 0.0; self.charge_t = 0.0; self.charge_meta = None
         self.base = None              # compteur de changements sqlite a la derniere copie
+        self.connus = {}              # les blocs de cette copie (nom -> taille) : deja dans Neon, inutile de les renvoyer
+        self.octets = 0               # tout ce qui est parti vers Neon depuis le demarrage
         self.force = False            # sauvegarde a faire meme sans changement
         self.urgent_t = None; self.dern_urgent = 0.0
         self.sauve = None; self.err = ""; self.err_t = 0.0; self.reessai_t = 0.0
@@ -206,7 +251,7 @@ class Copie:
                     try:
                         tmp = self._telecharger(cur, m)
                         _effacer_base(self.chemin); os.replace(tmp, self.chemin)
-                        self.origine = "neon"; self.charge_meta = m; err = None; break
+                        self.origine = "neon"; self.charge_meta = m; self.connus = self._lus; err = None; break
                     except Exception as e:
                         err = e; _log("copie n°%s illisible :" % m["id"], cause(e))
                         _effacer(self.chemin + ".charge")
@@ -273,7 +318,8 @@ class Copie:
             except Exception: pass
         return n
     def _telecharger(self, cur, m):
-        tmp = self.chemin + ".charge"
+        tmp = self.chemin + ".charge"; self._lus = {}
+        if m.get("neuf"): return self._telecharger_blocs(cur, m, tmp)
         do = zlib.decompressobj(); h = hashlib.sha256()
         with open(tmp, "wb") as f:
             for n in range(int(m["nb"])):
@@ -288,6 +334,24 @@ class Copie:
             try: f.write(do.flush())
             except zlib.error: raise Exception("copie abîmée (fin illisible)")
         if h.hexdigest() != m["sha"] or not do.eof: raise Exception("copie abîmée")
+        return self._verifier(tmp)
+    def _telecharger_blocs(self, cur, m, tmp):
+        h = hashlib.sha256(); nb = int(m["nb"]); lus = {}; PAS = 256
+        with open(tmp, "wb") as f:
+            for a in range(0, nb, PAS):
+                cur.execute("SELECT i,b.h,b.data FROM eco_copie c CROSS JOIN generate_series(%s,%s) i JOIN eco_bloc b ON b.nom=c.nom AND b.h=substring(c.blocs FROM i*" + str(TH) + "+1 FOR " + str(TH) + ") WHERE c.id=%s ORDER BY i",
+                            (a, min(nb, a + PAS) - 1, m["id"]))
+                R = cur.fetchall()
+                if [x[0] for x in R] != list(range(a, min(nb, a + PAS))): raise Exception("copie incomplète (blocs manquants)")
+                for _i, k, z in R:
+                    z = bytes(z)
+                    try: b = zlib.decompress(z)
+                    except zlib.error: raise Exception("copie abîmée (décompression impossible)")
+                    lus[bytes(k)] = len(z); h.update(b); f.write(b)
+        if h.hexdigest() != m["sha"]: raise Exception("copie abîmée")
+        self._verifier(tmp); self._lus = lus
+        return tmp
+    def _verifier(self, tmp):
         c = sqlite3.connect(tmp)
         try: c.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
         finally: c.close()
@@ -326,7 +390,7 @@ class Copie:
                 self.base = st.cx.total_changes; self.force = False
         finally:
             _effacer(tmp)
-        self.ref = m["id"]; self.ref_t = time.time(); self.charge_meta = m; self.urgent_t = None; self.recharges += 1
+        self.ref = m["id"]; self.ref_t = time.time(); self.charge_meta = m; self.connus = self._lus; self.urgent_t = None; self.recharges += 1
         self._ecrire_info(self.ref)
         _log("« %s » : copie n°%s de l'ancien serveur reprise (%s)" % (self.nom, m["id"], _mo(m["taille"])))
     def _sauver1(self, cx, final):
@@ -338,15 +402,13 @@ class Copie:
         tmp = self.chemin + ".copie"; zp = self.chemin + ".z"
         urg = self.urgent_t is not None and time.time() >= self.urgent_t
         try:
-            n = self._copier(tmp)
-            brut, taille, sha, nb = _compresser(tmp, zp, NIVEAU_ARRET if final else NIVEAU)
-            _effacer(tmp)
-            cid = _envoyer(cx, self.nom, zp, brut, taille, sha, nb, final)
+            n = self._copier(tmp); L, brut, sha = _decouper(tmp)
+            cid, T, envoi = _envoyer(cx, self.nom, tmp, zp, L, brut, sha, self.connus, final, NIVEAU_ARRET if final else NIVEAU)
         finally:
             _effacer(tmp); _effacer(zp)
-        self.base = n; self.force = False; self.ref = cid; self.ref_t = time.time(); self.urgent_t = None
+        self.base = n; self.force = False; self.ref = cid; self.ref_t = time.time(); self.urgent_t = None; self.connus = T; self.octets += envoi
         if urg: self.dern_urgent = time.time()
-        self.sauve = {"t": time.time(), "brut": brut, "taille": taille, "duree": time.time() - t0, "final": final, "id": cid}
+        self.sauve = {"t": time.time(), "brut": brut, "taille": envoi, "total": sum(T.values()), "duree": time.time() - t0, "final": final, "id": cid}
         self.n_ok += 1; self.err = ""; self.reessai_t = 0.0
         self._ecrire_info(cid)
         return "ok"
@@ -372,7 +434,7 @@ def sauver(lot, final=False):
                 try:
                     res[c.nom] = c._sauver1(cx, final)
                     if res[c.nom] == "ok":
-                        _log("copie « %s » envoyée%s (%s, %.0f s)" % (c.nom, " avant l'arrêt" if final else "", _mo(c.sauve["taille"]), c.sauve["duree"]))
+                        _log("copie « %s » envoyée%s (%s, %.0f s)" % (c.nom, " avant l'arrêt" if final else "", _mo(c.sauve["taille"]) + " sur " + _mo(c.sauve["total"]), c.sauve["duree"]))
                 except Exception as e:
                     c.err = str(e)[:300]; c.err_t = time.time(); c.n_ko += 1; c.reessai_t = time.time() + REESSAI; res[c.nom] = "ko"
                     _log("envoi de « %s » raté :" % c.nom, cause(e))
@@ -469,7 +531,7 @@ def texte(nom):
     else: p.append("1re mise en route : %d ligne(s) reprises des tables Neon" % c.migres)
     if c.recharges: p.append("copie de l'ancien serveur reprise ✓")
     if c.sauve:
-        p.append("dernière sauvegarde vers Neon %s (%s, %.0f s)" % (_ilya(c.sauve["t"]), _mo(c.sauve["taille"]), c.sauve["duree"]))
+        p.append("dernière sauvegarde vers Neon %s (%s de nouveau sur %s, %.0f s ; %s envoyés depuis le démarrage)" % (_ilya(c.sauve["t"]), _mo(c.sauve["taille"]), _mo(c.sauve["total"]), c.sauve["duree"], _mo(c.octets)))
     else:
         p.append("pas encore de sauvegarde depuis le démarrage")
     if c.err and c.err_t > (c.sauve or {}).get("t", 0):

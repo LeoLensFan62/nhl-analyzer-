@@ -6,7 +6,7 @@
 # fiabilite et risques. Fichiers : foot_serveur.py (ce fichier), foot_page.py, foot_design.py.
 # Ils se mettent a cote du serveur.py du hockey : le foot s'ouvre a l'adresse /foot/ du meme site.
 # (seul, il marche aussi : python foot_serveur.py)
-import http.server, socketserver, requests, math, json, time, sys, os, threading, re
+import http.server, socketserver, requests, reseau, math, json, time, sys, os, threading, re
 import hashlib, hmac, secrets, random, urllib.parse, gzip, unicodedata, html as _html
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -157,7 +157,7 @@ def getj(url, params=None, tries=2, timeout=15, quiet=False):
     last = None
     for i in range(tries):
         try:
-            r = requests.get(url, params=params, headers=UA, timeout=timeout)
+            r = reseau.get(url, params=params, headers=UA, timeout=timeout)
             if r.status_code == 200:
                 js = r.json()
                 with _netlk: NET["ok"] += 1; NET["t"] = time.time()
@@ -4762,7 +4762,7 @@ def diag_espn():
             nav = p.pop("_nav", None)
             hd = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
                   "Accept": "*/*", "Accept-Language": "fr-FR,fr;q=0.9"} if nav else UA
-            r = requests.get(url, params=p, headers=hd, timeout=15)
+            r = reseau.get(url, params=p, headers=hd, timeout=15)
             txt = "%d ms" % ((time.time() - t0) * 1000)
             if r.status_code == 200:
                 try:
