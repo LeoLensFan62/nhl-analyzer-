@@ -4873,9 +4873,9 @@ def _pr_nuit_cour(lg):
     if lg=="nba": return (nba._lc.get("d") or {}).get("night") or ""
     if lg=="tennis": return (tennis._lc.get("d") or {}).get("night") or ""
     return ((_cache.get("d") or {}).get("night")) or ""
-def pr_regle(lg="nhl"):
+def pr_regle(lg="nhl",depuis=None):
     """Apres les matchs : chaque prono passe (g), rate (p) ou rembourse (r : le joueur n'a pas joue). Lu dans le suivi des joueurs."""
-    J=datetime.now(FUSEAU); debut=(J-timedelta(days=8)).strftime("%Y-%m-%d"); vieux=(J-timedelta(days=2)).strftime("%Y-%m-%d"); abandon=(J-timedelta(days=6)).strftime("%Y-%m-%d")
+    J=datetime.now(FUSEAU); debut=depuis or (J-timedelta(days=8)).strftime("%Y-%m-%d"); vieux=(J-timedelta(days=2)).strftime("%Y-%m-%d"); abandon=(J-timedelta(days=6)).strftime("%Y-%m-%d")
     try: rows=DB.q("SELECT night,data,fige FROM prono WHERE lg=? AND regle=0 AND night>=?",(lg,debut),"all") or []
     except Exception as e:
         print("pronostics reglement lecture KO",lg,e); return 0
@@ -6472,6 +6472,16 @@ try:
     import econome     # a l'arret (mise en ligne, redemarrage) : derniere copie envoyee a Neon
     if econome.installer_arret(): print("Mode econome : derniere copie envoyee a Neon a chaque arret")
 except ImportError: econome=None
+try:
+    import anciennes     # une seule fois : les donnees de l'ancienne base (4 au 20 decembre 2026), sans rien ecraser
+    def _anc_suite(D):
+        """Les soirees remises mais jamais jugees le sont tout de suite ; les resumes gardes en memoire sont refaits."""
+        for lg_ in ("nhl","khl","liiga"): safe(pr_regle,lg_,"2026-12-01")
+        for c_ in (_h2s,_prj,_pj_cache): c_.clear()
+        for z in _prb.values(): z["t"]=0.0
+        if recap_pep is not None: recap_pep._c.clear()
+    anciennes.boucle(DB,ADMIN_USER,_anc_suite)
+except ImportError: pass
 if menage is not None: menage.surveiller(getattr(econome,"vite",None))      # memoire trop haute : menage, puis sauvegarde de precaution
 with socketserver.ThreadingTCPServer(("0.0.0.0",PORT),H_SITE) as s:
     s.serve_forever()
