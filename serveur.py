@@ -388,6 +388,22 @@ def roster(team):
             if not x.get("id"): continue
             out.append({"id":x.get("id"),"n":(pname(x.get("firstName"))+" "+pname(x.get("lastName"))).strip(),"t":team,"p":x.get("positionCode") or dp,"no":x.get("sweaterNumber"),"ph":x.get("headshot") or "","c":x.get("birthCountry") or "","b":x.get("birthDate") or ""})
     return out
+# Un joueur blesse pour longtemps (ou suspendu) sort de l'effectif actif : sans cette liste, la recherche ne le trouve plus. Il vient des stats de son equipe (5 matchs ou plus cette saison).
+_hors={}
+def hors_de(team,ici):
+    d=getj("https://api-web.nhle.com/v1/club-stats/"+team+"/now"); out=[]; vu={x["id"] for x in ici}
+    for grp,dp in (("skaters","C"),("goalies","G")):
+        for x in d.get(grp) or []:
+            i=x.get("playerId")
+            if i and i not in vu and _n(x.get("gamesPlayed"))>=(5 if dp!="G" else 3): out.append({"id":i,"n":(pname(x.get("firstName"))+" "+pname(x.get("lastName"))).strip(),"t":team,"p":x.get("positionCode") or dp,"no":None,"ph":x.get("headshot") or "","c":"","b":"","h":1})
+    return out
+def hors_effectif():
+    """Les joueurs qui ont joue cette saison mais ne sont dans aucun effectif actif en ce moment (un joueur echange est deja dans sa nouvelle equipe)."""
+    vu={x["id"] for v in list(_ros.values()) for x in v[1]}; out=[]
+    for L in list(_hors.values()):
+        for x in L:
+            if x["id"] not in vu: vu.add(x["id"]); out.append(x)
+    return out
 _ros={}; _lk_ros=threading.Lock()
 def players_index():
     eqk=list((((_cache.get("d") or {}).get("eq")) or {}).keys())
@@ -398,7 +414,11 @@ def players_index():
             todo=[t for t in teams if stale(t)]
             if todo:
                 def one(t):
-                    try: return roster(t)
+                    try:
+                        r=roster(t)
+                        try: _hors[t]=hors_de(t,r)
+                        except Exception as e: print("hors effectif KO",t,type(e).__name__)
+                        return r
                     except Exception as e:
                         print("effectif KO",t,e); return None
                 with ThreadPoolExecutor(max_workers=6) as exe:
@@ -5993,7 +6013,7 @@ class H(http.server.BaseHTTPRequestHandler):
             try: lst,okt,nt=players_index()
             except Exception as e:
                 print("index joueurs KO",e); lst,okt,nt=[],0,32
-            dd=json.dumps({"ok":len(lst)>0,"p":lst,"teams_ok":okt,"teams":nt}, ensure_ascii=True).encode("utf-8")
+            dd=json.dumps({"ok":len(lst)>0,"p":lst+hors_effectif(),"teams_ok":okt,"teams":nt}, ensure_ascii=True).encode("utf-8")
             self._out(dd,"application/json; charset=utf-8"); return
         if self.path.startswith("/player?"):
             pid=""
@@ -6221,7 +6241,7 @@ def jr_liste():
             for i,p in enumerate((D.get(k) or [])[:20]): top[str(p.get("id"))]=max(top.get(str(p.get("id")),0),0.9-i*0.02)
         for i,v in jr_poids(lg,D): top[i]=max(top.get(i,0),v)
         for c,t in E.items(): yield (lg,lg,"t",str(c),t.get("nom") or str(c),"Équipe de "+nom,"",t.get("logo") or "",C.get(c) or "#2b2a55",0.95,str(c))
-        for p in ([p for v in list(_ros.values()) for p in v[1]] if lg=="nhl" else list(fiches_ligue(lg).values())):
+        for p in ([p for v in list(_ros.values()) for p in v[1]]+hors_effectif() if lg=="nhl" else list(fiches_ligue(lg).values())):
             i=str(p.get("id") or ""); c=p.get("t"); t=E.get(c) or {}
             if i and p.get("n"): yield (lg,lg,"p",i,p["n"],(t.get("nom") or str(c or ""))+", "+nom,CJ_VISAGE%i if lg=="nhl" else str(p.get("ph") or ""),t.get("logo") or "",C.get(c) or "#2b2a55",top.get(i,0),str(c or ""))
     if tennis is not None and tennis._lc["d"]: yield from tennis.pour_recherche()

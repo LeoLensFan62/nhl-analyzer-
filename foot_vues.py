@@ -163,7 +163,7 @@ var p=r.p,c=r.c,e=fEt(c),z=fCompte(c)(id),h=vHd(esc(p.nom),esc(tnom(r.eq))+(POS[
 h+='<p class="mg">'+(r.dom?'Contre ':'Chez ')+esc(tnom(r.opp))+(e==='F'?', match terminé':(e==='L'?', match en cours':', '+esc((c.d===today()?'aujourd’hui':(c.d?dlong(c.d):''))+(c.hr?' à '+c.hr:''))))+'</p>';
 h+='<div class="mq">'+VTYP.map(function(t){var o=e&&vOk(t[0],z);return '<div><b>'+vPc(p[t[0]])+'</b><small>'+(o?'<span class="mok">&#10003; '+t[1]+'</span>':t[1])+'</small></div>';}).join('')+'</div>';
 if(e&&(z[0]||z[1]))h+='<p class="mok">&#10003; '+vFait(z)+(e==='L'?' pour l’instant':'')+'</p>';else if(e==='F')h+='<p class="mg">Ni but, ni passe.</p>';
-if(e!=='F'){h+=smJoueur(p.dec,'un but ou une passe')+pnFiche(c,null,p,r.eq,e);if(p.off===1)h+='<p class="mok">&#10003; Titulaire</p>';else if(p.off===0)h+='<p class="mav">Remplaçant : il commence sur le banc.</p>';else if(p.tit===0)h+='<p class="mav">Pas sûr d’être titulaire.</p>';if(p.min)h+='<p class="mg">Temps de jeu prévu : environ '+p.min+' min.</p>';
+if(e!=='F'){h+=smJoueur(p.dec,'un but ou une passe')+moH(p,'b')+pnFiche(c,null,p,r.eq,e);if(p.off===1)h+='<p class="mok">&#10003; Titulaire</p>';else if(p.off===0)h+='<p class="mav">Remplaçant : il commence sur le banc.</p>';else if(p.tit===0)h+='<p class="mav">Pas sûr d’être titulaire.</p>';if(p.min)h+='<p class="mg">Temps de jeu prévu : environ '+p.min+' min.</p>';
 vPepM(c).forEach(function(o){if(o.id===id)pp=o;});if(pp)h+='<p>'+GEM+' <b>Pépite.</b> '+xRai(pp.w)+'</p>';}
 h+='<div class="mac"><button class="mbt p" data-fic="'+esc(id)+'" data-plg="'+esc(c.lg||lg)+'">Voir sa fiche complète</button>'+(typeof FA!=='undefined'&&FA?faBtn(id,p.nom,r.eq,c.lg||lg):'')+'</div>';feu(h,p.nom);}
 

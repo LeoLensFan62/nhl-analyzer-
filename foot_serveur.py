@@ -1601,7 +1601,7 @@ def _analyse(lg, m, xi):
                     else: continue
                 elif S["flag"] == "susp": continue
                 elif S["flag"] == "abs": pj *= 0.3
-                Lj.append({"id": pid, "pos": S["pos"], "tit": t_, "ptit": max(0.02, min(0.98, S["ptit"] / pj if pj > 0 and S["flag"] != "abs" else S["ptit"])), "pj": pj})
+                Lj.append({"id": pid, "pos": S["pos"], "tit": t_, "ptit": max(0.02, min(0.98, S["ptit"] / pj if pj > 0 and S["flag"] != "abs" else S["ptit"])), "pj": pj, "ch": 1 if (S.get("f5") or [0, 0])[0] >= 5 and S["f5"][1] >= 3 else 0})
             with FC.S.lk: PR = FC.joueurs(fc_mem(D), FC.jour_n(D), tid, lam, Lj)
         for pid, S in J_.items():
             emin = S["emin"]; ptit = S["ptit"]; off = None
@@ -1617,6 +1617,7 @@ def _analyse(lg, m, xi):
             L.append({"id": pid, "nom": S["nom"], "pos": S["pos"], "but": int(round(p["but"] * 100)), "passe": int(round(p["passe"] * 100)),
                       "dec": int(round(p["dec"] * 100)), "dbl": int(round(p["dbl"] * 100)), "et": int(round(p["et"] * 100)), "p2": int(round(p["p2"] * 100)), "min": int(round(emin)), "tit": 1 if ptit >= 0.6 else (0 if ptit < 0.35 else None),
                       "g": S["g"], "a": S["a"], "mj": S["mj"], "ab": S["flag"] if S["flag"] and ids is None else "", "off": off})
+            L[-1]["ts"] = [S["g"], S["sh"], S["mj"], S["a"]]      # sa saison : tous les combien il marque ou fait une passe
             if S.get("f5"): L[-1]["f5"] = S["f5"]
             if nc:          # les memes % que ci-dessus, avec 1 chiffre de plus (pronos) ; « pt » : s'il est titulaire (passeur et decisif sont rembourses sinon), sert seulement a choisir
                 T_ = p["t"]; L[-1]["pr"] = {k_: tickets.comme(100 * p[c_], L[-1][c_]) for k_, c_ in (("b", "but"), ("a", "passe"), ("d", "dec"), ("2", "dbl"), ("e", "et"), ("p", "p2"))}
@@ -2382,7 +2383,7 @@ def carte(lg, m, n_j=5):
     q = r.get("rq")
     if q: c["rq"] = {"p": q["p"], "pr": q["pr"], "nv": q["nv"], "f": q["f"][:5], "n": q["n"]}
     for cote in ("h", "a"):
-        c["j" + cote] = [{k: p[k] for k in ("id", "nom", "pos", "but", "passe", "dec", "dbl", "tit", "off", "min", "f5") if k in p} for p in (r.get("j" + cote) or [])[:n_j]]
+        c["j" + cote] = [{k: p[k] for k in ("id", "nom", "pos", "but", "passe", "dec", "dbl", "tit", "off", "min", "f5", "ts") if k in p} for p in (r.get("j" + cote) or [])[:n_j]]
     c["off"] = 1 if ((r.get("ch") or {}).get("off") and (r.get("ca") or {}).get("off")) else 0
     c["nab"] = [len(r.get("absh") or []), len(r.get("absa") or [])]
     cx = r.get("cx") or {}

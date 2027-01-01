@@ -74,7 +74,7 @@ RX = {k: _rx(v) for k, v in {
     "pepite": r"pepites?|outsiders?|surprises?|surprenan\w*|gross?es? cotes?|belles? cotes?|cotes? (?:elevees?|hautes?|interessantes?)|values?|inattendu\w*|coups? (?:tordu|de poker)|underdogs?|sous cotes?",
     "ticket": r"tickets?|combines?|combinaisons?|multiples?|coupons?|grilles?|multi",
     "fun": r"fun|fous?|folle|risques?|risquee?s?|gros|enormes?|jackpot|delire|ose",
-    "stats": r"stats|saison|moyennes?|forme|derniers matchs|serie|nombre de|historique|carriere|fiche|profil|perfs?|performances?|chiffres|combien de (?:buts?|points?|passes?|rebonds?|matchs?)|combien (?:de fois )?(?:il )?a(?: t il)? marque",
+    "stats": r"tous les combien|toutes les combien|stats|saison|moyennes?|forme|derniers matchs|serie|nombre de|historique|carriere|fiche|profil|perfs?|performances?|chiffres|combien de (?:buts?|points?|passes?|rebonds?|matchs?)|combien (?:de fois )?(?:il )?a(?: t il)? marque",
     "blesse": r"blesse\w*|blessures?|absents?|absences?|forfaits?|infirmerie|dispo\w*|indispo\w*|titulaires?|remplacants?|compos?|composition\w*|suspendu\w*|alignements?|line ?ups?|retour|revient|joue(?:ra)? t il|va(?: t il)? jouer|manque\w*|manquant\w*|convoque\w*|sur le banc|malades?",
     "gardien": r"gardiens?|goalies?|goalers?|portiers?|keepers?|arrets?|blanchissages?|clean sheets?",
     "classement": r"classements?|classee?s?|premiers? (?:du|de|en|au)|leaders?|rangs?|positions?|tableau|places?|qui est (?:premier|en tete|dernier)|en tete|derniers? (?:du|de|de la|en|au) (?:championnat|classement|ligue|premier|serie|liga|bundesliga|nhl|khl|nba|liiga|magnus|l1|pl)|lanterne rouge|relega\w*",

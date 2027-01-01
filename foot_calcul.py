@@ -4,6 +4,7 @@
 #  - chaque passe qui amene un tir compte aussi, meme quand le tir est rate : c'est ce qui manquait pour les passeurs ;
 #  - une memoire par equipe (attaque, defense), par joueur et par tireur de penalty, qui oublie doucement les vieux matchs ;
 #  - la forme du moment de chaque equipe (qualite des tirs de ses derniers matchs) ;
+#  - un buteur en feu (3 buts ou plus sur ses 5 derniers matchs) : il etait annonce a 28,7 % et marquait 33,9 % du temps (688 cas) -> petit bonus ;
 #  - AUCUNE cote dans les 5 championnats (depuis le 01/01/2027). En Coupe d'Europe seulement, les cotes d'avant-match des 2 equipes (ESPN)
 #    aident a comparer des clubs de pays differents : sans elles, le favori gagne 54 fois sur 100 au lieu de 62 (318 matchs rejoues).
 # Les % d'un joueur sont ses chances S'IL JOUE. Tout est calcule avec ce qui etait connu AVANT le jour du match.
@@ -294,7 +295,7 @@ def _p(lg_, la_):
 def joueurs(M, t0, tid, lam, L):
     """L : [{"id","pos","tit": 1 titulaire officiel / 0 remplacant officiel / None pas encore de compo, "ptit": chance d'etre titulaire s'il joue, "pj": chance de jouer}]
     -> {pid: {"but",...} (s'il joue) avec aussi "t" (s'il est titulaire)}. lam : buts attendus de l'equipe."""
-    R = []; som = mn = 0.0
+    R = []; som = mn = 0.0; CH = {x["id"] for x in L if x.get("ch")}      # « ch » : 3 buts ou plus sur ses 5 derniers matchs
     for x in L:
         rg, ra, ms, mb, n, gp = M.taux(x["id"], t0, x.get("pos") or "")
         if gp == "G" or x.get("pos") == "G": continue
@@ -304,7 +305,7 @@ def joueurs(M, t0, tid, lam, L):
     k = 900.0 / max(450.0, mn); som = max(0.12, som * k); e90 = lam / LREF      # 10 joueurs de champ x 90 minutes
     nrm = (lam * (1 - P["ppen"] * 0.78) * 0.975 / max(0.3, som * e90)) ** P["th"]; nrm = min(1.6, max(0.6, nrm)); O = {}
     for pid, rg, ra, ms, mb, pt, n, gp in R:
-        ug = P["cg"] * (rg * nrm) ** P["gg"] * e90; ua = P["ca"] * (ra * nrm ** P["ta"]) ** P["ga"] * e90; pe = M.part_pen(tid, pid) * P["ppen"] * 0.78 * lam
+        ug = P["cg"] * (rg * nrm) ** P["gg"] * e90 * (P.get("chaud", 1.0) if pid in CH else 1.0); ua = P["ca"] * (ra * nrm ** P["ta"]) ** P["ga"] * e90; pe = M.part_pen(tid, pid) * P["ppen"] * 0.78 * lam
         t_, b_ = ((ug + pe) * ms / 90.0, ua * ms / 90.0), ((ug * P["fb"] + pe) * mb / 90.0, ua * P["fba"] * mb / 90.0); T, B = _p(*t_), _p(*b_); s0 = {c: pt * T[c] + (1 - pt) * B[c] for c in T}
         if P.get("ar"): sp = M.part_pen(tid, pid); T, B = _p(*_corrige(*t_, rg, ra, ms, n, sp, lam, gp, 1)), _p(*_corrige(*b_, rg, ra, mb, n, sp, lam, gp, 0))
         o = {c: pt * T[c] + (1 - pt) * B[c] for c in T}; o["t"] = T

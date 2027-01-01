@@ -334,6 +334,19 @@ def _fiche(z, s=3.0):
         d = H["fiche"](z[1], z[2], z[4])
         if d: _C[k] = (time.time(), d)
     rapide.a_cote("question fiche %s %s" % (z[1], z[4]), lit, s); v = _C.get(k); return v[1] if v else None
+def tous_les(n, m, un, des):
+    """« 1 but tous les 3 matchs » : la moyenne dite avec des matchs entiers (meme regle que moF, panier.py)"""
+    r = m / n; v = n / m
+    if r > 40: return "%s en %d matchs" % (plur(n, un, des), m)
+    if r < .95: return "%s %s par match" % (nb(v), des if v >= 1.95 else un)
+    return "1 %s par match" % un if r < 1.2 else "2 %s tous les 3 matchs" % des if r < 1.75 else "1 %s tous les 2 matchs" % un if r < 2.25 else "2 %s tous les 5 matchs" % des if r < 2.75 else "1 %s tous les %d matchs" % (un, int(r + .5))
+def _moyenne(b, a, g, k=None):
+    """la phrase « en moyenne » d'un joueur : buts, passes, matchs"""
+    if g < 5 or not (a or b): return []
+    L = [tous_les(b, g, "but", "buts")] if b else []; P = [tous_les(a, g, "passe", "passes")] if a else []
+    L = P + L if k == "a" else L + P; q = re.compile(r" (par match|tous les \d+ matchs)$"); z = [(q.search(x) or [0, ""])[1] for x in L]
+    if len(L) == 2 and z[0] and z[0] == z[1]: L[0] = q.sub("", L[0])
+    return ["En moyenne : %s." % " et ".join(L)]
 def _saison(z, k=None):
     """(phrase principale, petites phrases) de la saison d'un joueur ; None si la fiche n'est pas arrivee."""
     F = _fiche(z); n = _nomj(z); s = z[1]
@@ -346,8 +359,8 @@ def _saison(z, k=None):
     if s == "foot":
         S = F.get("S") or {}; g = int(S.get("mj") or 0); L = (F.get("der") or [])[:5]
         if not g: return "%s n'a pas encore joué cette saison." % n, []
-        a, b = plur(S.get("g") or 0, "but"), plur(S.get("a") or 0, "passe décisive", "passes décisives")
-        return ("%s a marqué %s en %s cette saison%s." % (n, a, plur(g, "match"), ", avec " + b if S.get("a") else "") if k in ("b", None, "d") else "%s a fait %s en %s cette saison, avec %s." % (n, b, plur(g, "match"), a)), (["Ses %d derniers matchs, toutes compétitions : %s et %s." % (len(L), plur(sum(x.get("g") or 0 for x in L), "but"), plur(sum(x.get("a") or 0 for x in L), "passe"))] if len(L) > 1 else [])
+        a, b = plur(S.get("g") or 0, "but"), plur(S.get("a") or 0, "passe décisive", "passes décisives"); MO = _moyenne(int(S.get("g") or 0), int(S.get("a") or 0), g, k)
+        return ("%s a marqué %s en %s cette saison%s." % (n, a, plur(g, "match"), ", avec " + b if S.get("a") else "") if k in ("b", None, "d") else "%s a fait %s en %s cette saison, avec %s." % (n, b, plur(g, "match"), a)), MO + (["Ses %d derniers matchs, toutes compétitions : %s et %s." % (len(L), plur(sum(x.get("g") or 0 for x in L), "but"), plur(sum(x.get("a") or 0 for x in L), "passe"))] if len(L) > 1 else [])
     if s == "nhl":
         c = F.get("cur") or {}; g, b, a, p = (int(c.get(q) or 0) for q in ("gamesPlayed", "goals", "assists", "points")); L = F.get("last") or []
         if c.get("savePctg") is not None and not c.get("shots"): return "%s cette saison : %s, %s, %s\u00a0%% d'arrêts." % (n, plur(g, "match"), plur(int(c.get("wins") or 0), "victoire"), nb(100 * float(c["savePctg"]))), ["%s buts encaissés par match." % nb(float(c.get("goalsAgainstAvg") or 0), 2)]
@@ -356,6 +369,7 @@ def _saison(z, k=None):
     if not g: return "%s n'a pas encore joué cette saison." % n, []
     L = L[:5]; t = {"b": "%s a marqué %s en %s cette saison." % (n, plur(b, "but"), plur(g, "match")), "a": "%s a fait %s en %s cette saison." % (n, plur(a, "passe"), plur(g, "match"))}.get(k) or "%s a %s en %s cette saison : %s et %s." % (n, plur(p, "point"), plur(g, "match"), plur(b, "but"), plur(a, "passe"))
     D = ["Avec %s et %s." % ((plur(a, "passe") if k == "b" else plur(b, "but")), plur(p, "point"))] if k in ("b", "a") else []
+    D = _moyenne(b, a, g, k) + D
     if len(L) > 1: D.append("Ses %d derniers matchs : %s et %s." % (len(L), plur(sum(int(x.get("g") or 0) for x in L), "but"), plur(sum(int(x.get("a") or 0) for x in L), "passe")))
     return t, D
 def _fait(s, r):
@@ -1268,8 +1282,12 @@ def _attend(Q, lg):
     """Le site vient de demarrer : le sport demande est-il deja lu ? Sinon son nom (la page redemandera)."""
     if jour._I["n"] >= len(jour.SPORTS): return ""
     S = list(Q["S"]) or ([] if Q["J"] or Q["E"] else [lg if lg in SPORTS else "foot"] if lg and lg not in ("tous", "tennis") else []); X = questions._X["a"]
+    lus = None
     for w in Q["W"]:          # « lakers », « wemby » : un surnom connu, mais pas encore de NBA
         v = questions.ALIAS.get(w)
+        if v and w not in X:          # ce sport n'a pas encore ses joueurs dans la liste : ne pas repondre avec quelqu'un qui a presque ce nom
+            lus = {z[1] for z in jour._I["L"] if z[3] == "p"} if lus is None else lus; s = re.split("[:>]", v)[0]
+            if s in SPORTS and s not in lus: return s
         if v and w not in X and not (Q["J"] or Q["E"]): S.append(re.split("[:>]", v)[0])
     return next((s for s in S if s in SPORTS and not _pret(s)), "")
 def _choix(L):
@@ -1394,7 +1412,7 @@ def choisit(Q, lg):
             return R("%s et %s ne jouent pas l'un contre l'autre prochainement." % (Le(P[0][0]), le(P[1][0])), d=["Voici le prochain match de chacun."] if P[0][1] and P[1][1] else [], E=[_match(M) for _x, M in P if M], s=["%s %s gagner ?" % (Le(P[0][0]), acc(P[0][0], "vont", "va")), "Qui va marquer pour %s ?" % le(P[1][0])])
         if "ticket" in F and k != "v" and not (F & {"stats"}): M = prochain(E[0][1], E[0][4], E[0][2]); return _joueurs_de(M, k or ("b" if E[0][1] == "foot" else "p"), ("A",) if M["A"]["c"] == E[0][4] else ("B",)) if M and M["et"] == "pre" else equipe(Q, E[0])
         return sujets.doute(Q, equipe(Q, E[0]))
-    if Q["reste"] and len(W) <= 5 and not (F & {"salut", "merci", "cava", "bye", "quies", "aide", "blague"}): return _pas_compris(Q, lg)
+    if Q["reste"] and (len(W) <= 5 or re.search(r" tou(?:s|tes) les combien ", Q["T"])) and not (F & {"salut", "merci", "cava", "bye", "quies", "aide", "blague"}): return _pas_compris(Q, lg)
     # ---- plus de nom : la soiree
     if "fiable" in F and "pepite" not in F: return bilan(Q, lg, j["t"] == "hier")
     m = re.search(r" (?:(triples?|hat ?tricks?|coup du chapeau)|doubles?) ", T)
