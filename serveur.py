@@ -1991,6 +1991,7 @@ except ImportError: cartes=None
 import tickets         # les tickets securite et fun, 3 par cote (hockey, NBA et foot)
 import prix            # le juste prix, et quels paris paient le mieux (hockey, NBA et foot)
 import gardiens        # les gardiens, cote a cote (NHL, KHL et foot)
+import tirs            # les tirs du match : combien, quand, et qui (hockey et foot)
 import mieux           # ameliore mon ticket : qui mettre a la place du pari le plus risque
 import arret           # j'arrete mon ticket ou pas ? la chance de chaque pari en direct, et le juste prix
 _ca_lk=threading.Lock()
@@ -5996,6 +5997,10 @@ class H(http.server.BaseHTTPRequestHandler):
             q_=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             r_=gardiens.payload(q_.get("lg",[""])[0],q_.get("eq",[""])[0])
             return self._out(json.dumps(r_,ensure_ascii=True,separators=(",",":")),"application/json; charset=utf-8",cache="private, max-age=300" if r_.get("ok") else "no-store")
+        if self.path.split("?",1)[0]=="/tirs.json":      # les tirs d'un match, par periode et par joueur
+            q_=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
+            r_=tirs.payload(q_.get("lg",[""])[0] if q_.get("lg",[""])[0]!="foot" else "",q_.get("id",[""])[0],q_.get("v",[""])[0][:12])
+            return self._out(json.dumps(r_,ensure_ascii=True,separators=(",",":")),"application/json; charset=utf-8",cache="private, max-age=600" if r_.get("ok") and r_.get("fin") else "no-store")
         if self.path.split("?",1)[0]=="/mieux.json":     # ameliore mon ticket : les meilleurs du soir pour un genre de pari
             q_=urllib.parse.parse_qs(self.path.split("?",1)[1]) if "?" in self.path else {}
             r_=mieux.payload(*[q_.get(c_,[""])[0] for c_ in ("lg","d","k")])
@@ -6253,6 +6258,13 @@ def jr_photos(L):
     P=FOOT.photos_pour([z[4] for z in F]); return {(z[2],z[4]):("/foot/"+P[z[4]] if P[z[4]].startswith("ph/") else P[z[4]]) for z in F if P.get(z[4])}
 if jour is not None: jour.init(pronos=jr_pronos,bilan=jr_bilan,pari=envoi._pari if envoi is not None else (lambda z: None),sec=envoi._sec if envoi is not None else (lambda u: 0),fuseau=FUSEAU,liste=jr_liste,photos=jr_photos,kv_get=lambda k:(_kv_get(k) or (None,))[0],kv_set=_kv_set)
 gardiens.init(club=club_cached,journal=lambda i: _glog(i,_saison_nhl(),2)[0],effectif=lambda c: (_ros.get(c) or (0,[]))[1],khl=k_cached,magnus=magnus,equipes=lambda lg: ((_cache["d"] if lg=="nhl" else (magnus._lc["d"] if magnus is not None else None) if lg=="magnus" else (_kc["d"] or {}).get("K")) or {}).get("eq"))
+def _tirs_liiga(i):
+    S=liiga._lc["d"]["S"]; d=liiga.feuille(S,i,15); return tirs.liiga(liiga._get("/shotmap/%s/%s"%(S,i)),d.get("game") or {},(d.get("homeTeamPlayers") or [])+(d.get("awayTeamPlayers") or []))
+def _tirs_magnus(i):
+    m=(magnus._pg["d"] or {}).get(str(i)) or {}; F=magnus.detail(i,86400 if m.get("etat")=="FINAL" and (magnus._det.get(str(i)) or [0,{}])[1].get("et")=="FINAL" else 15)
+    return tirs.magnus(F,magnus._chrono(F,1200 if m.get("gt")==3 else 300)[0] if F["et"]=="LIVE" else 0)
+tirs.init(nhl=lambda i: tirs.nhl(getj(NHL+"/gamecenter/"+i+"/play-by-play",tries=1,timeout=10)),khl=lambda i: tirs.khl(kd(kget("/event_v2.json",{"id":i,"locale":"en"}))),
+    liiga=_tirs_liiga if liiga is not None else None,magnus=_tirs_magnus if magnus is not None else None)
 # ---- la barre de recherche qui repond (reponses.py) : les memes donnees que les pages, rien de plus ----
 def rp_pret(s):
     """Ce sport est-il deja lu ? (apres un demarrage, ils arrivent un par un)"""

@@ -513,6 +513,8 @@ import budget as _bu       # mon budget du mois, et ou part l'argent (budget.py)
 CSS=CSS+_bu.CSS; JS=_bu.JS+JS          # au debut du script : « Bilan » peut etre la premiere page dessinee
 import gardiens as _ga     # les gardiens, cote a cote (gardiens.py)
 CSS=CSS+_ga.CSS; JS=JS+_ga.JS
+import tirs as _ti          # les tirs du match : combien, quand, et qui (tirs.py)
+CSS=CSS+_ti.CSS; JS=JS+_ti.JS
 import eclat as _ec          # l'eclat : affiche du soir, carte de collection, podiums, confettis (eclat.py)
 CSS=CSS+_ec.CSS; JS=_ec.JS+JS
 import rapide as _rp        # les photos legeres (rapide.py)

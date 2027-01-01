@@ -139,7 +139,7 @@ def feuille(d, gid):
     h, a = str(q(d.get("receveur")) or ""), str(q(d.get("visiteur")) or ""); c = {h: 0, a: 1}; k = lambda e: c.get(str(q(e.get("equipe")) or ""), -1)
     s = {str(x.get("equipe_id")): _i(x.get("score")) for x in d.get("scores") or [] if isinstance(x, dict)}; ck = d.get("chronometre") or {}
     F = {"i": gid, "h": h, "a": a, "sc": [s.get(h, 0), s.get(a, 0)], "et": "FINAL" if d.get("est_terminee") else ("LIVE" if d.get("est_debute") else "FUT"),
-         "ck": [_i(ck.get("milisecondes_total")), 1 if ck.get("en_pause") else 0, ck.get("reference_debut"), 1 if d.get("est_en_pause") else 0], "J": [], "P": [], "K": [], "B": [], "N": []}
+         "ck": [_i(ck.get("milisecondes_total")), 1 if ck.get("en_pause") else 0, ck.get("reference_debut"), 1 if d.get("est_en_pause") else 0], "J": [], "P": [], "K": [], "B": [], "N": [], "T": []}      # T : chaque tir [periode, cote, tireur] (pour tirs.py, pas garde avec les feuilles rangees)
     ev = sorted((e for e in d.get("evenements") or [] if isinstance(e, dict)), key=lambda e: _i(e.get("temps"))); R = {}; part = {}; G = {}
     for j in d.get("joueurs") or []:
         i, cc = j.get("id"), c.get(str(j.get("equipe_id")), -1); po = {"GB": "G", "D": "D"}.get((j.get("position") or {}).get("code"), "A")
@@ -159,7 +159,7 @@ def feuille(d, gid):
         if y == "BUT":
             b = q(e.get("buteur")); A_ = [x for x in (q(z) for z in e.get("assistants") or []) if x]; su = str((e.get("surnombre") or {}).get("code") or "") if isinstance(e.get("surnombre"), dict) else ""; n[cc] += 1
             g = q(e.get("gardien")) or (cage(1 - cc, t) if not e.get("joueurs_moins_ids") else None)
-            F["B"].append([t, cc, b, A_, su, 0 if g else 1])
+            F["B"].append([t, cc, b, A_, su, 0 if g else 1]); F["T"].append([min(4, max(0, t - 1) // 1200 + 1), cc, b])
             if b in R: R[b][3] += 1; R[b][5] += 1; R[b][8] += 1 if su[:3] == "SUP" else 0
             for x in A_:
                 if x in R: R[x][4] += 1
@@ -174,6 +174,7 @@ def feuille(d, gid):
             x = q(e.get("tireur")); g = q(e.get("gardien")) or cage(1 - cc, t)
             if x in R: R[x][5] += 1
             if g in G: G[g][2] += 1
+            F["T"].append([min(4, max(0, t - 1) // 1200 + 1), cc, x])
         elif y == "SANCTION":
             x = q(e.get("joueur")); m_ = _i(e.get("temps_penalite"))
             if not m_: continue

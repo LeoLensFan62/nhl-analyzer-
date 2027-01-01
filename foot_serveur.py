@@ -39,6 +39,7 @@ import rapide               # la vitesse : reponse immediate aux visiteurs, phot
 import tickets              # les tickets securite et fun, 3 par cote (commun avec le hockey)
 import prix                 # le juste prix, et quels paris paient le mieux (commun avec le hockey)
 import gardiens             # les gardiens, cote a cote (commun avec le hockey)
+import tirs                 # les tirs du match : combien, quand, et qui (commun avec le hockey)
 import envoi                # envoyer un ticket a un pote (commun avec le hockey)
 import veille               # les tickets suivis par les alertes (commun avec le hockey)
 LIGUES = OrderedDict([
@@ -4986,6 +4987,14 @@ def r_match(qs):
 @route("/team.json")
 def r_team(qs):
     x = equipe(_lg(qs), _digits(qs.get("id"))); return {"ok": x is not None, "t": x}
+def _tirs_foot(k):
+    lg, eid = k.split(":", 1)
+    return tirs.foot(_summ(lg, eid)) if lg in E and eid in E[lg].m else None
+tirs.init(foot=_tirs_foot)
+@route("/tirs.json")
+def r_tirs(qs):
+    """Les tirs d'un match : combien, a quelle mi-temps, et qui."""
+    return tirs.payload("foot", _lg(qs) + ":" + _digits(qs.get("id")), str(qs.get("v") or "")[:12])
 @route("/gardiens.json")
 def r_gardiens(qs):
     """Les gardiens d'un ou deux clubs, dans cette competition."""

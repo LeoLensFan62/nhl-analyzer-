@@ -208,7 +208,7 @@ return h+'<div class="mdeux">'+[a.ext,a.dom].map(function(c){return '<button cla
 function rMatch(){loadPro();var k=(NV.x||{}).m,z=vTrouve(k);if(VMK!==k){VMK=k;VTY='point';VTOUT=0;TBE='';}
 if(!z){hierLoad();if(LG==='nhl'&&!AV){avSoon();return '<p class="mvide">Chargement du match…</p>';}return '<p class="mvide">'+(HIER[LG]?'Ce match n’est plus affiché.':'Chargement du match…')+'</p>';}
 var a=z.a,m=z.m,e=vEtat(m),X={m:m,e:e,j:z.j,c:vCompte(a,m,z.j),pe:{}},G=vPepM(a,z.j,z.n),n=G.length;G.forEach(function(o){X.pe[o.id]=1;});
-var aP=(a.je||[]).concat(a.jd||[]).some(function(p){return p.point!=null;}),h=vPati(a,z.j,z.n,0,1)+(e||!vFav(a)?'':smMatch(100-Math.round(+a.pd),Math.round(+a.pd),null,vCourt(a.ext),vCourt(a.dom)))+(z.j==='h'?'':pnBtn(a,z.n,e))+(a.gtl?gtNote(a):'')+vButs(a,X)+vJoueurs(a,X);
+var aP=(a.je||[]).concat(a.jd||[]).some(function(p){return p.point!=null;}),h=vPati(a,z.j,z.n,0,1)+(e||!vFav(a)?'':smMatch(100-Math.round(+a.pd),Math.round(+a.pd),null,vCourt(a.ext),vCourt(a.dom)))+(z.j==='h'?'':pnBtn(a,z.n,e))+(a.gtl?gtNote(a):'')+vButs(a,X)+tiBloc((m||{}).id,[a.ext,a.dom],e,vSerie(a))+vJoueurs(a,X);
 if(n)h+='<h2 class="x-gt">'+GEM+(n>1?'Les pépites':'La pépite')+' du match</h2><div class="x-pl'+(G.some(function(o){return xTy(vPho(o.id)||'x.png')==='ph';})?' v':'')+'">'+G.slice(0,4).map(function(o,i){return vOr(o,i,2,'data-pid="'+esc(o.id)+'"');}).join('')+'</div>';
 else if(aP)h+='<p class="x-sub x-np">'+GEM+'Pas de pépite dans ce match.</p>';
 return h+vMatch(a,X);}
@@ -225,6 +225,7 @@ h+='<p class="mg">'+(r.dom?'Contre ':'Chez ')+esc(vNom(r.opp))+(e==='F'?', match
 if(p.ab)h+='<p class="mav">Absent'+(p.bl?' : '+esc(p.bl):'')+'.</p>';
 else h+='<div class="mq">'+VTYP.map(function(t){var o=e&&vOk(t[0],c);return '<div><b>'+q(t[0])+'</b><small>'+(o?'<span class="mok">&#10003; '+t[1]+'</span>':t[1])+'</small></div>';}).join('')+'</div>';
 if(e&&(c[0]||c[1]))h+='<p class="mok">&#10003; '+vFait(c)+(e==='L'?' pour l’instant':'')+'</p>';else if(e==='F')h+='<p class="mg">'+(p.jou===0?'Il n’a pas joué.':'Ni but, ni passe.')+'</p>';
+if(e&&m)h+=tiJou(m.id,id);
 if(!p.ab&&e!=='F'){if(p.pj!=null&&p.pj<90)h+='<p class="mav">Pas sûr de jouer : '+Math.round(p.pj)+'&nbsp;% de chances d’être sur la glace.</p>';
 h+=smJoueur(p.point,'au moins 1 point')+moH(p,'b')+(r.j==='h'?'':pnFiche(a,r.jour,p,r.eq,e));
 if(p.cf!=null)h+='<p class="mg">'+cfDots(p.cf)+' Confiance '+CFL[p.cf]+((p.cfr||[]).length&&CFR[p.cfr[0]]?' : '+CFR[p.cfr[0]]:'')+'</p>';
