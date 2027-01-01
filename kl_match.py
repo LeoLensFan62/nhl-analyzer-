@@ -29,7 +29,7 @@ def _joueur(E,x,serie=False):
     o["pj"]=int(round(100*x["pj"])); o["n"]=n
     if E.lg=="khl": o["ro"]=[_r1(x["ro"][0]),_r1(x["ro"][1]),0,0]
     elif x["ro"][0]: o["li"]=x["ro"][0]
-    if m: o["ts"]=[s[1],s[3],m]
+    if m: o["ts"]=[s[1],s[3],m,s[2]]
     h=j["h"] if j else []
     if len(h)>=3:
         o["f5"]=[len(h),sum(z[0] for z in h),sum(z[1] for z in h),sum(z[0]+z[1] for z in h),sum(z[2] for z in h)]

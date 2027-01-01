@@ -3,7 +3,9 @@
 #  - chaque tir est juge sur sa qualite (d'ou, pied ou tete, contre-attaque...) : bien plus fiable que les seuls buts ;
 #  - chaque passe qui amene un tir compte aussi, meme quand le tir est rate : c'est ce qui manquait pour les passeurs ;
 #  - une memoire par equipe (attaque, defense), par joueur et par tireur de penalty, qui oublie doucement les vieux matchs ;
-#  - les cotes d'avant-match (donnees publiques d'ESPN) donnent un 2e avis sur le nombre de buts attendus.
+#  - la forme du moment de chaque equipe (qualite des tirs de ses derniers matchs) ;
+#  - AUCUNE cote dans les 5 championnats (depuis le 01/01/2027). En Coupe d'Europe seulement, les cotes d'avant-match des 2 equipes (ESPN)
+#    aident a comparer des clubs de pays differents : sans elles, le favori gagne 54 fois sur 100 au lieu de 62 (318 matchs rejoues).
 # Les % d'un joueur sont ses chances S'IL JOUE. Tout est calcule avec ce qui etait connu AVANT le jour du match.
 # Sans ce fichier ou sans foot_depart.json, le site garde l'ancien calcul.
 import json, math, os, re, threading
@@ -148,25 +150,26 @@ def implique(c):
     if len(_IMP) > 3000: _IMP.clear()
     _IMP[k] = r = ((lo + hi) / 2, tot - (lo + hi) / 2)
     return r
-def melange(lh, la, c):
-    """Buts attendus : notre calcul et les cotes d'avant-match, les deux avis reunis."""
-    if not c: return lh, la
-    x, y = implique(c); w = P.get("pm", 0.7)
+def melange(lh, la, c, dom=True):
+    """Buts attendus : notre calcul seul dans les championnats ; en Coupe d'Europe, reuni avec les cotes d'avant-match des 2 equipes."""
+    w = P.get("pm", 0.0) if dom else P.get("pmc", 0.7)
+    if not c or not w: return lh, la
+    x, y = implique(c)
     return lh ** (1 - w) * x ** w, la ** (1 - w) * y ** w
 
-def nette(lh, la):
+def nette(lh, la, seul=False):
     """Le resultat du match : les favoris gagnent un peu plus souvent que ce que donnent les buts attendus (verifie sur 2 saisons). -> buts attendus, ecart x P["net"]"""
-    r = (lh / la) ** ((P.get("net", 1.0) - 1) / 2); return lh * r, la / r
+    r = (lh / la) ** ((P.get("nets" if seul else "net", 1.0) - 1) / 2); return lh * r, la / r
 
 # ---------------- la memoire ----------------
 # equipe : [buts pour, attendus, buts contre, attendus, jour, saison, depart attaque, depart defense]
 # joueur : [matchs joues (ponderes), qualite des tirs, buts, tirs cadres, qualite des passes, passes decisives, passes amenant un tir, jour, poste, {postes}, min titulaire, n, min remplacant, n]
 class Memoire:
-    def __init__(self): self.eq = {}; self.lg = {}; self.j = {}; self.pen = {}; self.nb = 0
+    def __init__(self): self.eq = {}; self.lg = {}; self.j = {}; self.pen = {}; self.fo = {}; self.nb = 0
     def copie(self):
         o = Memoire(); o.nb = self.nb
         o.eq = {k: list(v) for k, v in self.eq.items()}; o.lg = {k: list(v) for k, v in self.lg.items()}
-        o.j = {k: v[:9] + [dict(v[9])] + v[10:] for k, v in self.j.items()}; o.pen = {k: dict(v) for k, v in self.pen.items()}
+        o.j = {k: v[:9] + [dict(v[9])] + v[10:] for k, v in self.j.items()}; o.pen = {k: dict(v) for k, v in self.pen.items()}; o.fo = {k: list(v) for k, v in self.fo.items()}
         return o
     # -- equipes --
     def _eq(self, t, t0, an):
@@ -183,7 +186,13 @@ class Memoire:
         s = self.eq.get(t); K = P["Kt"]
         if s is None: return P["pa"], P["pd"]
         f = math.exp(-LN2 / P["Hte"] * max(0, t0 - s[4])) * (P["cs"] if s[5] != an else 1.0)
-        return (f * s[0] + K * s[6]) / (f * s[1] + K), (f * s[2] + K * s[7]) / (f * s[3] + K)
+        x, y = self.forme(t, an)
+        return x * (f * s[0] + K * s[6]) / (f * s[1] + K), y * (f * s[2] + K * s[7]) / (f * s[3] + K)
+    def forme(self, t, an):
+        """Ses derniers matchs de la saison (qualite des tirs, compares a ce qu'on attendait) -> (attaque, defense), 1 = comme d'habitude."""
+        z = self.fo.get(t); g = P.get("fg", 0.0); K = P.get("fk", 8.0)
+        if not g or not z or z[4] != an: return 1.0, 1.0
+        return ((z[0] + K) / (z[1] + K)) ** g, ((z[2] + K) / (z[3] + K)) ** g
     def moyennes(self, lg):
         L = self.lg.get(lg)
         return (L[0] / L[2], L[1] / L[2]) if L else (1.50, 1.22)
@@ -219,7 +228,7 @@ class Memoire:
             ah, dh = (sh[0] + K * sh[6]) / (sh[1] + K), (sh[2] + K * sh[7]) / (sh[3] + K); aa, da = (sa[0] + K * sa[6]) / (sa[1] + K), (sa[2] + K * sa[7]) / (sa[3] + K)
             lh, la = mh * ah * da, ma * aa * dh
         else: lh, la = lam or (1.6, 1.25)
-        lh, la = melange(lh, la, x.get("c")); XP = x.get("p"); G = x.get("g") or {}
+        l0, l1 = lh, la; lh, la = melange(lh, la, x.get("c"), dom); XP = x.get("p"); G = x.get("g") or {}
         for t, l_ in ((h, lh), (a, la)):
             e90 = l_ / LREF
             for r in rows:
@@ -245,6 +254,9 @@ class Memoire:
             w = P["wg"]; T = x.get("T")
             xh = w * m["bh"] + (1 - w) * (T[0] * 1.03 + 0.8 * T[2]) if T else m["bh"]; xa = w * m["ba"] + (1 - w) * (T[1] * 1.03 + 0.8 * T[3]) if T else m["ba"]
             sh[0] += xh; sh[1] += mh * da; sh[2] += xa; sh[3] += ma * aa; sa[0] += xa; sa[1] += ma * dh; sa[2] += xh; sa[3] += mh * ah
+            f = 0.5 ** (1 / P.get("fd", 10.0))
+            for t, v in ((h, (xh, l0, xa, l1)), (a, (xa, l1, xh, l0))):      # la forme du moment : elle repart de zero a chaque saison
+                z = self.fo.get(t); z = z if z and z[4] == an else [0.0] * 4; self.fo[t] = [q * f + w_ for q, w_ in zip(z, v)] + [an]
             L[0] = L[0] * 0.997 + m["bh"]; L[1] = L[1] * 0.997 + m["ba"]; L[2] = L[2] * 0.997 + 1
         self.nb += 1
     # -- sauver / relire --

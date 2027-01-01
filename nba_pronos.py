@@ -246,9 +246,9 @@ def victoires(d, outs=False, nmax=99, now=None):
         t = _deb(a)
         if a.get("gt") not in (None, 3) or not a.get("nc") or not t or now >= t - timedelta(minutes=5): continue
         for dom in (True, False):
-            p0 = tickets.equipe(a["pd"], dom) / 100; ps = a.get("pd0", a["pd"]); ps = (ps if dom else 100 - ps) / 100; moi, lui = (a["dom"], a["ext"]) if dom else (a["ext"], a["dom"]); c = ((UBV.get(a["id"]) or {}).get("fa") or {}).get(moi); ub = bool(c)
+            p0 = tickets.equipe(a["pd"], dom) / 100; moi, lui = (a["dom"], a["ext"]) if dom else (a["ext"], a["dom"]); c = ((UBV.get(a["id"]) or {}).get("fa") or {}).get(moi); ub = bool(c)
             pe = p0          # le % affiche : celui de la page du match
-            if c: pb = min(.97, c ** (-1 / H["gamma"])); pm = (ps + pb) / 2      # pour choisir : notre calcul seul et la cote Unibet, a egalite
+            if c: pb = min(.97, c ** (-1 / H["gamma"])); pm = (p0 + pb) / 2      # pour choisir : notre calcul et la cote Unibet, a egalite
             else: pb = pm = p0; c = H["cote"](p0)
             if (outs and not .20 <= pe <= .44) or (not outs and (pe < .55 or c < 1.08)) or (ub and not outs and pm * c < .85): continue
             w = ["Le site voit %s gagner contre %s dans %d %% des cas (prolongation comprise)%s" % (nba.NOM[moi], nba.NOM[lui], round(100 * p0), " ; la cote Unibet (%s) en suppose %d %%" % (_v(c, 2), round(100 * pb)) if ub else "")]
@@ -286,7 +286,7 @@ def calcul(d):
         elif k == "surs":      # les plus grosses chances d'abord, meme avec les vraies cotes ; un seul pari a 3 points au plus
             L = choisir([x for x in C if x["k"][0] != "2"], f, nmax, deja, cle=lambda x: (-x["pe"], -x["ev"])); o = {}
             if len(L) < nmax: L += choisir([x for x in C if x["k"][0] == "2" and x["pid"] not in {y["pid"] for y in L}], f, 1, deja, cle=None)
-        else: L = choisir(C, f, nmax, deja, cle=None if ubm else etoile); o = {}
+        else: L = choisir(C, f, nmax, deja, cle=etoile); o = {}      # sans regarder la cote
         sec.append(dict({"k": k, "t": titre, "s": sous, "p": [_fin(x) for x in L]}, **o))
     fav = victoires(d); V = []
     for f in (lambda: _db(C), lambda: fav[:2], lambda: _bas(C, sec)):

@@ -130,7 +130,7 @@ def joueur(x,C,R,serie,cp=False):
     # de quoi l'expliquer
     o["pj"]=int(round(100*x["pj"])); o["n"]=n; o["ro"]=[_r1(I["te"]),_r1(I["teL"]),_r1(I["sh"]*C["tp"]),_r1(I["shL"]*C["tp"])]      # minutes attendues ce soir : egalite (et d'habitude), avantage numerique (et d'habitude)
     if p and m>0:
-        o["ts"]=[t[1],t[3],m]; o["oc"]=_r1(t[5]); h=p["h"]
+        o["ts"]=[t[1],t[3],m,t[2]]; o["oc"]=_r1(t[5]); h=p["h"]
         if len(h)>=3:
             o["f5"]=[len(h),sum(z[1] for z in h),sum(z[2] for z in h),sum(z[1]+z[2] for z in h),sum(z[3] for z in h)]
             if m>=5: o["tm"]=[int(round(sum(z[4] for z in h)/len(h))),int(round(t[4]/m))]

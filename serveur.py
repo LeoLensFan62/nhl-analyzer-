@@ -4673,7 +4673,7 @@ def _var_vainqueur(lg,night,x):
     return dom if rows[0][1]=="d" else (ext if rows[0][1]=="e" else None)
 def _pr_choisir(cands,flt,nmax,deja,par_match=2,cle=None):
     out=[]; pm={}
-    for x in sorted([x for x in cands if flt(x)],key=cle or (lambda x:(-x["ev"],-x["pe"]))):
+    for x in sorted([x for x in cands if flt(x)],key=cle or (lambda x:(-x["pe"],-x["ev"]))):      # le % du site d'abord : la cote ne choisit pas les joueurs
         if x["pid"] in deja or pm.get(x["mid"],0)>=par_match: continue
         out.append(x); deja.add(x["pid"]); pm[x["mid"]]=pm.get(x["mid"],0)+1
         if len(out)>=nmax: break

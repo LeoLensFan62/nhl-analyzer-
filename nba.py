@@ -94,31 +94,7 @@ def _match(e):
         m["gt"] = 3; b = note.lower(); m["gtl"] = next((v for k, v in TOURS if k in b), "Play-in" if ts == 5 else "Playoffs"); sr = c.get("series") or {}
         if sr.get("summary") and ts == 3:
             w = {str(x.get("id")): _i(x.get("wins")) for x in sr.get("competitors") or []}; m["gts"] = "%s %d - %d %s" % (ext, w.get(NUM[ext], 0), w.get(NUM[dom], 0), dom)
-    o = next((x for x in c.get("odds") or [] if isinstance(x, dict)), None)
-    if o: m["cote"] = [o.get("spread"), o.get("overUnder")]
     return m
-_cot = {"d": None, "t": 0.0}
-def cote_avant(m):
-    """La cote d'avant-match (ecart et total annonces par ESPN) disparait au coup d'envoi : on garde la derniere vue, pour que le % affiche ne change pas une fois le match commence."""
-    if _cot["d"] is None:
-        try: kv = H["kv_get"]("nba:cot") if H.get("kv_get") else None; _cot["d"] = {k: v for k, v in ((kv[0] if kv else None) or {}).items() if isinstance(v, list) and len(v) == 3}
-        except Exception as e: print("NBA cotes en base illisibles", type(e).__name__); return m
-    D = _cot["d"]; v = m.get("cote")
-    if m["etat"] == "FUT":
-        if v and v[0] is not None and v[1] and (D.get(m["id"]) or [])[:2] != v:
-            D[m["id"]] = [v[0], v[1], m["night"]]
-            for k in [k for k, x in D.items() if x[2] < min(m["night"], nuit()) and (date.fromisoformat(nuit()) - date.fromisoformat(x[2])).days > 3]: del D[k]
-            _cot["ch"] = 1
-        elif not v and m["id"] in D: m["cote"] = D[m["id"]][:2]
-    else:      # match commence ou fini : jamais une cote du direct
-        m.pop("cote", None)
-        if m["id"] in D: m["cote"] = D[m["id"]][:2]
-    return m
-def _cotes_garde():
-    if _cot.get("ch") and time.time() - _cot["t"] > 600 and H.get("kv_set"):
-        _cot["ch"] = 0; _cot["t"] = time.time()
-        try: H["kv_set"]("nba:cot", _cot["d"])
-        except Exception as e: print("NBA cotes : sauvegarde KO", type(e).__name__)
 def _lit_jour(t):
     L = []
     for e in (json.loads(t).get("events") or []):
@@ -285,9 +261,9 @@ def build():
         for k in ("gt", "gtl", "gts"):
             if m.get(k): ex[k] = m[k]
         if avec and t: ex["jour"] = H["JOURS"][t.weekday()] + " " + t.strftime("%d/%m")
-        return ana(cote_avant(m), ex, eq, _mem(m["night"]), bl)
+        return ana(m, ex, eq, _mem(m["night"]), bl)
     an = [un(m, 0) for m in auj]; av = [{"date": j, "games": [un(m, 1) for m in L]} for j, L in suite]
-    _cotes_garde(); live = [leger(m) for m in auj]; T = H["tetes"](E) if H.get("tetes") else {}
+    live = [leger(m) for m in auj]; T = H["tetes"](E) if H.get("tetes") else {}
     y = saison(n0); ser = any(m["ty"] == 3 for m in auj) or any(m["ty"] == 3 for _j, L in suite for m in L)
     return {"night": n0, "saison": ("Playoffs %d-%d" if ser else "Saison régulière %d-%d") % (y - 1, y), "S": y, "eq": eq, "an": an, "av": av, "live": live, "but": T.get("b") or [], "pas": T.get("a") or [], "poi": T.get("p") or [], "tro": T.get("2") or [],
             "al": H["lois"](E) if H.get("lois") else None, "maj": P.strftime("%H:%M")}

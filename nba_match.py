@@ -93,13 +93,11 @@ def analyse(E, m, ex, eq, bl, num, eff=None):
     E = pour(E, m.get("an")); dom, ext = m["dom"], m["ext"]; r = {"dom": dom, "ext": ext, "heure": ex.get("heure"), "nf": 1, "ha": True}; r.update(ex)
     if E is None or not E.C.get("st"): r.update(pd=50, xd=None, xe=None, jd=[], je=[], att=1); return r
     h, a = num[dom], num[ext]; eff = eff or {}; Z = {t: dispos(E, num[t], (bl or {}).get(t), eff.get(t)) for t in (dom, ext)}
-    z = E.equipes(h, a, m["night"], Z[dom][0], Z[ext][0], m.get("neutre")); mg = E.marge(z); q0 = mg[3]; av2 = E.avis(mg, m.get("cote")); q = av2[3] if av2 else q0; pd = 100 * q
+    z = E.equipes(h, a, m["night"], Z[dom][0], Z[ext][0], m.get("neutre")); mg = E.marge(z); pd = 100 * mg[3]      # aucune cote dans le calcul (depuis le 01/01/2027)
     c = E.C["eq"]; lg = lambda e: 1 / (1 + math.exp(-c["k"] * e)); p = z["poss"] / 100; e = 0.0; av = .5; pas = []
     for k, v in (("nniv", c["n"] * (z["nh"] - z["na"]) * p + c.get("q", 0) * z["q"]), ("ndom", c["d"] * z["dom"]), ("nfat", c["b"] * ((z["ra"] == 1) - (z["rh"] == 1))), ("nabs", c["v"] * (z["c"][0]["v"] - z["c"][1]["v"]) + c.get("j", 0) * E.dj(z))): e += v; pas.append((k, lg(e) - av)); av = lg(e)
-    if av2: pas.append(("ncot", q - q0))
     pi = int(math.floor(_r1(pd) + .5)); fav = "d" if pi >= 50 else "e"; pf = max(pi, 100 - pi); sg = 1.0 if fav == "d" else -1.0
-    ma = av2 or mg; r.update(pd=_r1(pd), xd=_r1(ma[1]), xe=_r1(ma[2]), rd=z["rh"], re=z["ra"], nc=1, k=c["k"])
-    if av2: r["pd0"] = _r1(100 * q0)      # notre calcul seul, sans la cote : sert a choisir les paris (nba_pronos.victoires), jamais affiche
+    r.update(pd=_r1(pd), xd=_r1(mg[1]), xe=_r1(mg[2]), rd=z["rh"], re=z["ra"], nc=1, k=c["k"])
     NX = {}; pep = {}
     for cote, t, o, co in (("d", dom, ext, 0), ("e", ext, dom, 1)):
         D, PO, INC, ABS = Z[t]; L = E.joueurs(num[t], num[o], z, co, D, mg); J = []; A = []; brut = {}

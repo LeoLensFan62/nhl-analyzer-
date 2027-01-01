@@ -100,12 +100,6 @@ class Memoire:
         C=s.C.get("eq") or {"n":1.0,"d":2.3,"b":1.2,"v":.35,"k":.125}; p=z["poss"]/100
         m=C["n"]*(z["nh"]-z["na"])*p+C["d"]*z["dom"]+C["b"]*((z["ra"]==1)-(z["rh"]==1))+C["v"]*(z["c"][0]["v"]-z["c"][1]["v"])+C.get("q",0)*z["q"]+C.get("j",0)*s.dj(z)
         t=2*z["e"]*p+(z["nh"]+z["na"])*p; return m,(t+m)/2,(t-m)/2,1/(1+math.exp(-C["k"]*m))
-    def avis(s,mg,cote):
-        """Le 2e avis, pour la victoire seulement : la cote d'avant-match (ecart et total de points annonces par ESPN) compte pour 60 %. -> comme marge, ou None sans cote"""
-        try: e,t=-float(cote[0]),float(cote[1])
-        except (TypeError,ValueError,IndexError): return None
-        if abs(e)>40 or not 150<t<320: return None
-        m=.4*mg[0]+.6*e; t=.4*(mg[1]+mg[2])+.6*t; return m,(t+m)/2,(t-m)/2,.5*(1+math.erf(m/(12*math.sqrt(2))))
     def dj(s,z):
         """Ce que valent les joueurs disponibles ce soir, l'equipe a domicile moins l'autre (par match)."""
         a,b=z["c"][0]["j"],z["c"][1]["j"]; return a-b if a is not None and b is not None else 0.0

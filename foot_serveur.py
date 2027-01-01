@@ -1464,6 +1464,8 @@ def _effectif(lg, srcs, tid, D):
             if r[J_POS]: poss[r[J_POS]] = poss.get(r[J_POS], 0) + 1
         pi = next((E[x].pl[pid] for x in srcs if pid in E[x].pl), None) or {}
         pos = max(poss, key=poss.get) if poss else (pi.get("pos") or "M")
+        d_ = [r for r in sorted(rows, key=lambda r: r[J_DATE]) if r[J_MIN] > 0][-5:]      # ses 5 derniers matchs joues : les vrais chiffres
+        if len(d_) >= 3: S["f5"] = [len(d_), sum(r[J_G] for r in d_), sum(r[J_A] for r in d_)]
         S.update({"emin": emin, "ptit": ptit, "pj": sum(b for a, b in zip(m5, w) if a > 0) / sw, "flag": flag, "pos": pos, "nom": pi.get("nom") or "?", "d5": m5})
         out[pid] = S; tot += S["g"] + 0.5 * S["a"]
     return {"j": out, "n": len(G), "tot": tot}
@@ -1562,12 +1564,12 @@ def _analyse(lg, m, xi):
     shh = min(0.4, sum(x["sh"] * (0.7 if x["r"].startswith("n'a pas") else 1.0) for x in absh))
     sha = min(0.4, sum(x["sh"] * (0.7 if x["r"].startswith("n'a pas") else 1.0) for x in absa))
     lh *= 1 - 0.5 * shh; la *= 1 - 0.5 * sha
-    lh = max(0.2, min(4.0, lh)); la = max(0.2, min(4.0, la)); nc = nc_ok(); oc = _cotes_av(m) if nc else None
+    lh = max(0.2, min(4.0, lh)); la = max(0.2, min(4.0, la)); nc = nc_ok(); oc = _cotes_av(m) if nc and est_europe(lg) else None      # aucune cote dans les championnats
     if nc:
         if est_europe(lg): rc = FC.P.get("rc", 0.5); lh = 1.6 * (lh / 1.6) ** rc; la = 1.25 * (la / 1.25) ** rc
-        lh, la = FC.melange(lh, la, oc); lh = max(0.2, min(5.0, lh)); la = max(0.2, min(5.0, la))
+        lh, la = FC.melange(lh, la, oc, False); lh = max(0.2, min(5.0, lh)); la = max(0.2, min(5.0, la))
     jh, ja = lh, la      # buts attendus pour les joueurs ; pour le resultat du match, les favoris sont un peu plus nets
-    if nc: lh, la = FC.nette(lh, la)
+    if nc: lh, la = FC.nette(lh, la, not oc)
     p1, pn, p2, o25, btts, sc = dixon(lh, la)
     P = pct3(p1, pn, p2)
     fav = "1" if P[0] >= P[2] else "2"
@@ -1615,6 +1617,7 @@ def _analyse(lg, m, xi):
             L.append({"id": pid, "nom": S["nom"], "pos": S["pos"], "but": int(round(p["but"] * 100)), "passe": int(round(p["passe"] * 100)),
                       "dec": int(round(p["dec"] * 100)), "dbl": int(round(p["dbl"] * 100)), "et": int(round(p["et"] * 100)), "p2": int(round(p["p2"] * 100)), "min": int(round(emin)), "tit": 1 if ptit >= 0.6 else (0 if ptit < 0.35 else None),
                       "g": S["g"], "a": S["a"], "mj": S["mj"], "ab": S["flag"] if S["flag"] and ids is None else "", "off": off})
+            if S.get("f5"): L[-1]["f5"] = S["f5"]
             if nc:          # les memes % que ci-dessus, avec 1 chiffre de plus (pronos) ; « pt » : s'il est titulaire (passeur et decisif sont rembourses sinon), sert seulement a choisir
                 T_ = p["t"]; L[-1]["pr"] = {k_: tickets.comme(100 * p[c_], L[-1][c_]) for k_, c_ in (("b", "but"), ("a", "passe"), ("d", "dec"), ("2", "dbl"), ("e", "et"), ("p", "p2"))}
                 L[-1]["pt"] = {k_: round(100 * T_[c_], 1) for k_, c_ in (("a", "passe"), ("d", "dec"), ("e", "et"), ("p", "p2"))}
@@ -2379,7 +2382,7 @@ def carte(lg, m, n_j=5):
     q = r.get("rq")
     if q: c["rq"] = {"p": q["p"], "pr": q["pr"], "nv": q["nv"], "f": q["f"][:5], "n": q["n"]}
     for cote in ("h", "a"):
-        c["j" + cote] = [{k: p[k] for k in ("id", "nom", "pos", "but", "passe", "dec", "dbl", "tit", "off", "min")} for p in (r.get("j" + cote) or [])[:n_j]]
+        c["j" + cote] = [{k: p[k] for k in ("id", "nom", "pos", "but", "passe", "dec", "dbl", "tit", "off", "min", "f5") if k in p} for p in (r.get("j" + cote) or [])[:n_j]]
     c["off"] = 1 if ((r.get("ch") or {}).get("off") and (r.get("ca") or {}).get("off")) else 0
     c["nab"] = [len(r.get("absh") or []), len(r.get("absa") or [])]
     cx = r.get("cx") or {}
@@ -4351,7 +4354,7 @@ def _fvar_regle_res(lg, eid, x):
     return "g" if (moi > lui or (x.get("k") == "dc" and moi == lui)) else "p"
 def _fpr_choisir(cands, flt, nmax, deja, par_match=2, cle=None):
     out = []; pm = {}
-    for x in sorted([x for x in cands if flt(x)], key=cle or (lambda x: (-x["ev"], -x["pe"]))):
+    for x in sorted([x for x in cands if flt(x)], key=cle or (lambda x: (-x["pe"], -x["ev"]))):      # le % du site d'abord : la cote ne choisit pas les joueurs
         if x["pid"] in deja or pm.get(x["mid"], 0) >= par_match: continue
         out.append(x); deja.add(x["pid"]); pm[x["mid"]] = pm.get(x["mid"], 0) + 1
         if len(out) >= nmax: break
